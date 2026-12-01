@@ -169,7 +169,7 @@ public class OverlayService extends AccessibilityService {
             return;
         }
         if ("battery_style".equals(key) && batteryIcon != null) {
-            batteryIcon.setStyle(opt("battery_style", 0, 0, 39));
+            batteryIcon.setStyle(opt("battery_style", 0, 0, 49));
             scheduleRebuild(); // Refresh spacing when switching portrait/landscape.
             return;
         }
@@ -218,7 +218,8 @@ public class OverlayService extends AccessibilityService {
     private static boolean isUprightBatteryStyle(int style) {
         switch (style) {
             case 5: case 6: case 7: case 12: case 13:
-            case 14: case 15: case 17: case 18: case 19: return true;
+            case 14: case 15: case 17: case 18: case 19:
+            case 40: case 41: case 46: case 47: return true;
             default: return false;
         }
     }
@@ -308,7 +309,7 @@ public class OverlayService extends AccessibilityService {
 
         batteryIcon = new BatteryIcon(this);
         batteryIcon.setFontSp(opt("battery_text_size", 18, 7, 22));
-        batteryIcon.setStyle(opt("battery_style", 0, 0, 39));
+        batteryIcon.setStyle(opt("battery_style", 0, 0, 49));
         // Use physical display width in dp to separate cover and unfolded layouts.
         // A fold/unfold geometry change already triggers a rebuild of this overlay.
         int screenWidthDp = Math.round(getScreenSize()[0] / getResources().getDisplayMetrics().density);
@@ -316,7 +317,7 @@ public class OverlayService extends AccessibilityService {
         int width = opt("battery_size_" + screenKey, 40, 28, 90);
         int batteryHeight = opt("battery_height_" + screenKey, Math.max(19, width / 2), 16, 60);
         // TEST18: style 17 is a circular ring; avoid reserving a wide, empty battery slot.
-        int selectedBatteryStyle = opt("battery_style", 0, 0, 39);
+        int selectedBatteryStyle = opt("battery_style", 0, 0, 49);
         // TEST33: compact circular assets 24 and 33 to their actual diameter.
         // Other styles keep TEST32's independent width/height sliders.
         boolean compactRound = selectedBatteryStyle == 23 || selectedBatteryStyle == 32 || selectedBatteryStyle == 31;
@@ -329,7 +330,9 @@ public class OverlayService extends AccessibilityService {
             ? Math.min(width, batteryHeight + 4)
             : (selectedBatteryStyle == 39
                 ? Math.min(width, Math.round(batteryHeight * 1.5f) + 4)
-                : width);
+                : (selectedBatteryStyle == 48 || selectedBatteryStyle == 49)
+                    ? Math.min(width, Math.round(batteryHeight * 1.15f) + 6)
+                    : width);
         LinearLayout.LayoutParams batteryLp = new LinearLayout.LayoutParams(dp(displayedBatteryWidth), dp(batteryHeight));
         // TEST15: upright styles sit directly next to the 4G/5G label.
         batteryLp.leftMargin = dp((selectedBatteryStyle == 16 || selectedBatteryStyle == 20 || selectedBatteryStyle == 21 || selectedBatteryStyle == 22 || selectedBatteryStyle == 23 || selectedBatteryStyle == 30 || selectedBatteryStyle == 31 || selectedBatteryStyle == 32) ? 2
@@ -785,9 +788,10 @@ public class OverlayService extends AccessibilityService {
     /** Filled Samsung-like pill, battery percentage rendered INSIDE the outline. */
     static final class BatteryIcon extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final android.graphics.Bitmap[] test30Bitmaps = new android.graphics.Bitmap[20];
+        private final android.graphics.Bitmap[] test30Bitmaps = new android.graphics.Bitmap[30];
         // TEST40: retain TEST39's existing bounds; also cache style 32's transparent margins.
-        private final Rect[] test39VisibleBounds = new Rect[20];
+        private final Rect[] test39VisibleBounds = new Rect[30];
+        // TEST46: original reference images 41–50 are decoded only when selected.
         private int level = -1;
         private int color = 0xFFFF8A80;
         private int numberColor = Color.WHITE;
@@ -889,7 +893,7 @@ public class OverlayService extends AccessibilityService {
             }
             // TEST15: move upright artwork toward the 4G label; the original
             // artwork was centered in a wide 200-unit drawing area.
-            if (isUprightBatteryStyle(style)) canvas.translate(-36f, 0f);
+            if (style < 40 && isUprightBatteryStyle(style)) canvas.translate(-36f, 0f);
 
 if (style == 37) {
     // TEST32: remove the extra 115% zoom that clipped style 38.
@@ -903,7 +907,7 @@ float pct=Math.max(0,Math.min(100,level))/100f;
             int tint=followRainbow?color:cyan;
             // TEST30: use the approved V4 transparent PNGs for styles 21–40.
             // Keep the original 1–20 vector drawing code unchanged.
-            if (style >= 20 && style <= 39) {
+            if (style >= 20 && style <= 49) {
                 int assetIndex = style - 20;
                 if (test30Bitmaps[assetIndex] == null) {
                     int drawableId = getResources().getIdentifier(
@@ -970,7 +974,30 @@ float pct=Math.max(0,Math.min(100,level))/100f;
                         src = test39VisibleBounds[assetIndex];
                     }
                     RectF bounds;
-                    if (style == 23 || style == 32) {
+                    if (style >= 40 && style <= 49) {
+                        // TEST46: fit each imported reference without distorting it.
+                        // Upright cylinders remain left, with the live percent right.
+                        float ratio = artwork.getWidth() /
+                            (float)Math.max(1, artwork.getHeight());
+                        float desiredH = h * 0.92f;
+                        float desiredW = Math.min(w * 0.95f, desiredH * ratio);
+                        float xCenter = w * 0.50f;
+                        if (isUprightBatteryStyle(style)) {
+                            desiredW = Math.min(w * 0.44f, desiredH * ratio);
+                            xCenter = w * 0.29f;
+                        }
+                        float unitsW = 200f * desiredW / Math.max(w, 1f);
+                        float unitsH = 100f * (desiredW / ratio) / Math.max(h, 1f);
+                        if (unitsH > 95f) {
+                            unitsW *= 95f / unitsH;
+                            unitsH = 95f;
+                        }
+                        float centerUnitsX = 200f * xCenter / Math.max(w, 1f);
+                        bounds = new RectF(centerUnitsX - unitsW / 2f,
+                            50f - unitsH / 2f,
+                            centerUnitsX + unitsW / 2f,
+                            50f + unitsH / 2f);
+                    } else if (style == 23 || style == 32) {
                         // 24 and 33: exact same 100x100 circle viewport as 17.
                         bounds = new RectF(50f, 0f, 150f, 100f);
                     } else if (style == 31) {
@@ -1320,7 +1347,7 @@ if (style == 37) {
             }
             // TEST33: charging highlight for imported 21–40 artwork.
             // Retain style 38's original rainbow perimeter animation unchanged.
-            if (charging && style >= 20 && style <= 39 && style != 37) {
+            if (charging && style >= 20 && style <= 49 && style != 37) {
                 float phase33 = (System.currentTimeMillis() % 1400L) / 1400f;
                 float pulse33 = 0.5f + 0.5f * (float)Math.sin(phase33 * Math.PI * 2.0);
                 boolean round33 = style == 22 || style == 23 || style == 31 || style == 32;
@@ -1372,7 +1399,7 @@ if (style == 37) {
                 paint.setTextSize(textPx * maxTextWidth / measured);
             }
             Paint.FontMetrics fm = paint.getFontMetrics();
-            float baseline = h * (upright ? 0.62f : 0.50f)
+            float baseline = h * ((style == 48 || style == 49) ? 0.77f : (upright ? 0.62f : 0.50f))
                 - (fm.ascent + fm.descent) / 2f;
             paint.setShadowLayer(1f, 0, 1f, Color.BLACK);
             canvas.drawText(value, textX, baseline, paint);
@@ -1385,7 +1412,7 @@ if (style == 37) {
             super.onDraw(canvas);
             float w = getWidth(), h = getHeight();
             if (w <= 0 || h <= 0) return;
-            if (style >= 0 && style <= 39 && style != 1) { drawStyledBattery(canvas, w, h); return; }
+            if (style >= 0 && style <= 49 && style != 1) { drawStyledBattery(canvas, w, h); return; }
             float x = w * 0.04f, y = h * 0.16f, right = w * 0.90f, bottom = h * 0.84f;
             float radius = Math.min(h * 0.22f, w * 0.09f);
             paint.setColor(color);
