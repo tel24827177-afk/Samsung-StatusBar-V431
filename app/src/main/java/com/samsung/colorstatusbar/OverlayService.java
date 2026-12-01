@@ -215,6 +215,9 @@ public class OverlayService extends AccessibilityService {
         return icon;
     }
     // TEST12: picker numbers 06,07,08,13,14,15,16,18,19,20.
+    private static boolean isTest47Upright(int style) {
+        return style == 40 || style == 41 || style == 46 || style == 47;
+    }
     private static boolean isUprightBatteryStyle(int style) {
         switch (style) {
             case 5: case 6: case 7: case 12: case 13:
@@ -330,7 +333,9 @@ public class OverlayService extends AccessibilityService {
             : (selectedBatteryStyle == 39
                 ? Math.min(width, Math.round(batteryHeight * 1.5f) + 4)
                 : width);
-        LinearLayout.LayoutParams batteryLp = new LinearLayout.LayoutParams(dp(displayedBatteryWidth), dp(batteryHeight));
+        int renderedBatteryHeight = isTest47Upright(selectedBatteryStyle)
+            ? Math.min(height, batteryHeight + 2) : batteryHeight;
+        LinearLayout.LayoutParams batteryLp = new LinearLayout.LayoutParams(dp(displayedBatteryWidth), dp(renderedBatteryHeight));
         // TEST15: upright styles sit directly next to the 4G/5G label.
         batteryLp.leftMargin = dp((selectedBatteryStyle == 16 || selectedBatteryStyle == 20 || selectedBatteryStyle == 21 || selectedBatteryStyle == 22 || selectedBatteryStyle == 23 || selectedBatteryStyle == 30 || selectedBatteryStyle == 31 || selectedBatteryStyle == 32) ? 2
             : (isUprightBatteryStyle(selectedBatteryStyle) ? 0 : opt("battery_spacing", 10, 0, 30)));
@@ -1415,6 +1420,77 @@ if (style == 37) {
         }
         // TEST46: transparent cat artwork; keep the original battery and kitten only.
         // Render in physical pixels to avoid stretching the cat on fold/unfold.
+        // TEST47: independent compact vertical battery + percent, only 41/42/47/48.
+        private void drawTest47Upright(Canvas c, float w, float h) {
+            int index = style - 20;
+            android.graphics.Bitmap art = test30Bitmaps[index];
+            if (art == null) {
+                int id = getResources().getIdentifier("battery_" + (style + 1),
+                    "drawable", getContext().getPackageName());
+                if (id != 0) {
+                    art = android.graphics.BitmapFactory.decodeResource(getResources(), id);
+                    test30Bitmaps[index] = art;
+                }
+            }
+            if (art == null) return;
+            Rect src = test39VisibleBounds[index];
+            if (src == null) {
+                int aw = art.getWidth(), ah = art.getHeight();
+                int[] pixels = new int[aw * ah];
+                art.getPixels(pixels,0,aw,0,0,aw,ah);
+                int x0=aw,y0=ah,x1=-1,y1=-1;
+                for(int yy=0; yy<ah; yy++) for(int xx=0; xx<aw; xx++) {
+                    if((pixels[yy*aw+xx] >>> 24)>16) {
+                        x0=Math.min(x0,xx); y0=Math.min(y0,yy);
+                        x1=Math.max(x1,xx); y1=Math.max(y1,yy);
+                    }
+                }
+                src = x1>=x0 && y1>=y0
+                    ? new Rect(Math.max(0,x0-1),Math.max(0,y0-1),
+                        Math.min(aw,x1+2),Math.min(ah,y1+2))
+                    : new Rect(0,0,aw,ah);
+                test39VisibleBounds[index]=src;
+            }
+            float density=getResources().getDisplayMetrics().density;
+            float gap=Math.min(2f*density,w*.06f);
+            float pad=Math.min(density,w*.025f);
+            float imageH=h*.98f;
+            float ratio=src.width()/(float)Math.max(1,src.height());
+            // Increase visual body width by 18%; preserve full height and no clipping.
+            float imageW=Math.min(w*.44f,imageH*ratio*1.18f);
+            imageW=Math.min(imageW,Math.max(1f,w-2*pad-gap-w*.36f));
+            String value=level<0?"--":level+"%";
+            paint.setShader(null); paint.clearShadowLayer();
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD));
+            paint.setTextAlign(Paint.Align.LEFT);
+            float size=Math.min(fontSp*getResources().getDisplayMetrics().scaledDensity,h*.78f);
+            paint.setTextSize(Math.max(1f,size));
+            float available=Math.max(1f,w-2*pad-gap-imageW);
+            float measured=paint.measureText(value);
+            if(measured>available) paint.setTextSize(Math.max(1f,size*available/measured));
+            float textW=paint.measureText(value);
+            float left=Math.max(pad,(w-imageW-gap-textW)*.5f);
+            float top=(h-imageH)*.5f;
+            RectF dst=new RectF(left,top,left+imageW,top+imageH);
+            paint.setColor(Color.WHITE); paint.setAlpha(255); paint.setFilterBitmap(true);
+            c.drawBitmap(art,src,dst,paint);
+            if(charging) {
+                float phase=(System.currentTimeMillis()%1250L)/1250f;
+                float y=top+imageH*(.17f+.66f*phase);
+                paint.setStrokeWidth(Math.max(1f,imageH*.045f));
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                paint.setColor(0xB0FFFFFF);
+                c.drawLine(left+imageW*.20f,y,left+imageW*.80f,y,paint);
+                paint.setStrokeCap(Paint.Cap.BUTT);
+                if(getVisibility()==View.VISIBLE) postInvalidateDelayed(60);
+            }
+            paint.setColor(numberColor);
+            Paint.FontMetrics fm=paint.getFontMetrics();
+            paint.setShadowLayer(1f,0f,1f,Color.BLACK);
+            c.drawText(value,left+imageW+gap,h*.5f-(fm.ascent+fm.descent)*.5f,paint);
+            paint.clearShadowLayer();
+        }
         private void drawTransparentCatBattery(Canvas c, float w, float h) {
             int index = style - 20;
             android.graphics.Bitmap art = test30Bitmaps[index];
@@ -1479,6 +1555,7 @@ if (style == 37) {
             super.onDraw(canvas);
             float w = getWidth(), h = getHeight();
             if (w <= 0 || h <= 0) return;
+            if (isTest47Upright(style)) { drawTest47Upright(canvas, w, h); return; }
             if (style == 48 || style == 49) { drawTransparentCatBattery(canvas, w, h); return; }
             if (style >= 0 && style <= 49 && style != 1) { drawStyledBattery(canvas, w, h); return; }
             float x = w * 0.04f, y = h * 0.16f, right = w * 0.90f, bottom = h * 0.84f;
