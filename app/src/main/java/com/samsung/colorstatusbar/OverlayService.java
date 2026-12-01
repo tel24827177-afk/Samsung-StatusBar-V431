@@ -340,6 +340,9 @@ public class OverlayService extends AccessibilityService {
             renderedBatteryHeight = Math.min(height, batteryHeight + 8);
             if (selectedBatteryStyle == 48) {
                 displayedBatteryWidth = Math.min(width, Math.round(renderedBatteryHeight * 1.18f) + 2);
+            } else {
+                // TEST50: reserve a little extra space for the external live percentage.
+                displayedBatteryWidth = width + 12;
             }
         }
         LinearLayout.LayoutParams batteryLp = new LinearLayout.LayoutParams(dp(displayedBatteryWidth), dp(renderedBatteryHeight));
@@ -1536,32 +1539,35 @@ if (style == 37) {
             float pad=Math.min(density*.5f,w*.02f);
             float ratio=src.width()/(float)Math.max(1,src.height());
             float aw=Math.min(w-2*pad,h*.98f*ratio);
-            if(!embedded) aw=Math.min(aw,Math.max(1f,w*.64f-gap));
+            if(!embedded) aw=Math.min(aw,Math.max(1f,(w-12f*density)*.64f-gap));
             float ah=aw/ratio;
             String value=level<0?"--":level+"%";
             paint.setShader(null); paint.clearShadowLayer();
             paint.setStyle(Paint.Style.FILL);
             paint.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD));
             paint.setTextAlign(Paint.Align.CENTER);
-            float maxTextWidth=embedded ? aw*.56f : Math.max(1f,w-2*pad-aw-gap);
-            float percentScaleX=1f;
-            if(embedded){
-                // TEST49: map every slider step to a different glyph height.
-                // At 22 the glyph fills the battery face; width fitting must
-                // not reduce font height and flatten the slider response.
-                float slider=Math.max(0f,Math.min(1f,(fontSp-7f)/15f));
-                paint.setTextSize(Math.max(1f,ah*(.16f+.26f*slider)));
-                float measured=paint.measureText(value);
-                if(measured>maxTextWidth) percentScaleX=maxTextWidth/measured;
-            }else{
-                // Style 50 keeps the exact TEST48 text sizing.
-                float size=Math.max(1f,Math.min(fontSp*getResources().getDisplayMetrics().scaledDensity,h*.78f));
-                paint.setTextSize(size);
-                float measured=paint.measureText(value);
-                if(measured>maxTextWidth) paint.setTextSize(Math.max(1f,size*maxTextWidth/measured));
-            }
-            float textW=paint.measureText(value)*percentScaleX;
-            float left=embedded ? (w-aw)*.5f : Math.max(pad,(w-aw-gap-textW)*.5f);
+            // TEST50: fit the maximum font once, then scale within that
+            // range. Never clamp individual slider steps or squeeze glyphs.
+            // 49's mid-range is intentionally larger; 50 has a dedicated
+            // right-hand text area, separate from the kitten.
+            float maxTextWidth=embedded ? aw*.61f : Math.max(1f,w-2*pad-aw-gap);
+            float maxGlyphHeight=embedded ? ah*.29f : h*.52f;
+            paint.setTextSize(100f);
+            Rect sampleBounds=new Rect();
+            paint.getTextBounds(value,0,value.length(),sampleBounds);
+            float referenceWidth=Math.max(1f,paint.measureText(value));
+            float referenceHeight=Math.max(1f,sampleBounds.height());
+            float maxSize=100f*Math.min(maxTextWidth/referenceWidth,maxGlyphHeight/referenceHeight);
+            float slider=Math.max(0f,Math.min(1f,(fontSp-7f)/15f));
+            float fraction=embedded
+                ? .66f+.34f*(float)Math.sqrt(slider)
+                : .48f+.52f*slider;
+            paint.setTextSize(Math.max(1f,maxSize*fraction));
+            float textW=paint.measureText(value);
+            // Keep 50's artwork stationary when the text slider changes.
+            float reservedTextW=referenceWidth*maxSize/100f;
+            float left=embedded ? (w-aw)*.5f
+                : Math.max(pad,(w-aw-gap-reservedTextW)*.5f);
             float top=(h-ah)*.5f;
             RectF dst=new RectF(left,top,left+aw,top+ah);
             paint.setColor(Color.WHITE); paint.setAlpha(255); paint.setFilterBitmap(true);
@@ -1583,20 +1589,12 @@ if (style == 37) {
             }
             paint.setColor(numberColor);
             Paint.FontMetrics fm=paint.getFontMetrics();
-            float x=embedded ? left+aw*.59f : left+aw+gap+textW*.5f;
+            float x=embedded ? left+aw*.60f : left+aw+gap+textW*.5f;
             float y=embedded ? top+ah*.79f : h*.5f;
             paint.setShadowLayer(1f,0f,1f,Color.BLACK);
-            if(embedded){
-                int textSave=c.save();
-                c.scale(percentScaleX,1f,x,y);
-                // Center visible glyphs rather than font line spacing.
-                Rect glyph=new Rect();
-                paint.getTextBounds(value,0,value.length(),glyph);
-                c.drawText(value,x,y-(glyph.top+glyph.bottom)*.5f,paint);
-                c.restoreToCount(textSave);
-            }else{
-                c.drawText(value,x,y-(fm.ascent+fm.descent)*.5f,paint);
-            }
+            Rect glyph=new Rect();
+            paint.getTextBounds(value,0,value.length(),glyph);
+            c.drawText(value,x,y-(glyph.top+glyph.bottom)*.5f,paint);
             paint.clearShadowLayer();
         }
         private boolean followRainbow = false;
