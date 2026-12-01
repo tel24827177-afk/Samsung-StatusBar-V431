@@ -92,7 +92,7 @@ public class StatusBarSettingsActivity extends Activity {
         content.setPadding(dp(12), dp(12), dp(12), dp(12));
         content.setBackgroundColor(0xFF20242B);
         TextView title = new TextView(this);
-        title.setText("3Minit 風格電池圖庫｜40 款（實際繪製）");
+        title.setText("3Minit 風格電池圖庫｜50 款（41～50參考圖片）");
         title.setTextColor(Color.WHITE);
         title.setTextSize(20);
         title.setPadding(dp(8), dp(8), dp(8), dp(16));
@@ -242,7 +242,7 @@ public class StatusBarSettingsActivity extends Activity {
         addCheckBox("show_nfc", "顯示 NFC（預設隱藏 N）", false);
         addCheckBox("show_vpn", "顯示 VPN", true);
         addCheckBox("show_dnd", "顯示勿擾模式", true);
-        heading("V4.31 TEST45（07號與4G間距修正）｜3Minit 風格電池圖庫", 18);
+        heading("V4.31 TEST46（新增41～50十款參考圖標）｜3Minit 風格電池圖庫", 18);
         note("18、19 號已依參考圖片改為直立金屬電池的向量繪製版；非照片原圖。充電時有動態效果。");
         final String[] batteryStyles = {
             "01 極光波浪", "02 V4.30 原版電池", "03 RGB 五色", "04 數字電量光環",
@@ -254,14 +254,18 @@ public class StatusBarSettingsActivity extends Activity {
             "25 Android 機器人", "26 藍光分段電池", "27 蜂巢科技電池", "28 心電波能量",
             "29 藍光水波電池", "30 綠光閃電電池", "31 RGB 彩虹光環", "32 七彩精密刻度",
             "33 藍色閃電環", "34 紫光閃電金屬", "35 紫色水波能量", "36 水晶透明能量",
-            "37 綠光分段科技", "38 七彩分段金屬", "39 紅黑碳纖電池", "40 粉紫貓耳電池"
+            "37 綠光分段科技", "38 七彩分段金屬", "39 紅黑碳纖電池", "40 粉紫貓耳電池",
+            "41 彩虹彩鋼圓柱", "42 七彩刻度玻璃圓柱", "43 RGB玻璃光柱",
+            "44 彩虹透明玻璃", "45 幻彩霓虹晶體", "46 彩虹波浪金屬",
+            "47 藍粉霓虹圓柱", "48 紅藍漸層金屬圓柱",
+            "49 粉彩貓咪電池", "50 夢幻貓咪能量電池"
         };
         final Button galleryButton = new Button(this);
         galleryButton.setAllCaps(false);
-        galleryButton.setText("開啟電池圖庫｜目前：" + batteryStyles[Math.max(0, Math.min(39, settings.getInt("battery_style", 0)))]);
+        galleryButton.setText("開啟電池圖庫｜目前：" + batteryStyles[Math.max(0, Math.min(49, settings.getInt("battery_style", 0)))]);
         galleryButton.setOnClickListener(v -> showBatteryGallery(batteryStyles, galleryButton));
         root.addView(galleryButton);
-        note("點選圖庫內的縮圖即可套用。縮圖直接使用狀態列的同一套電池繪製程式，固定預覽 80% 電量；實際電量與個人顏色設定仍以狀態列為準。未加入 3Minit 原始素材。");
+        note("點選圖庫內的縮圖即可套用。縮圖直接使用狀態列的同一套電池繪製程式，固定預覽 80% 電量；實際電量與個人顏色設定仍以狀態列為準。41～50 參考圖片含部分來源浮水印；49號來源圖片另有固定 86% 字樣。");
         heading("V4.31｜內外螢幕電池大小與位置", 18);
         addSlider("battery_size_outer", "外螢幕電池寬度（拉長／縮短）", 40, 28, 90, " dp");
         addSlider("battery_height_outer", "外螢幕電池高度（拉高／壓扁）", 20, 16, 60, " dp");

@@ -169,7 +169,7 @@ public class OverlayService extends AccessibilityService {
             return;
         }
         if ("battery_style".equals(key) && batteryIcon != null) {
-            batteryIcon.setStyle(opt("battery_style", 0, 0, 39));
+            batteryIcon.setStyle(opt("battery_style", 0, 0, 49));
             scheduleRebuild(); // Refresh spacing when switching portrait/landscape.
             return;
         }
@@ -218,7 +218,7 @@ public class OverlayService extends AccessibilityService {
     private static boolean isUprightBatteryStyle(int style) {
         switch (style) {
             case 5: case 6: case 7: case 12: case 13:
-            case 14: case 15: case 17: case 18: case 19: return true;
+            case 14: case 15: case 17: case 18: case 19: case 40: case 41: case 46: case 47: return true;
             default: return false;
         }
     }
@@ -308,7 +308,7 @@ public class OverlayService extends AccessibilityService {
 
         batteryIcon = new BatteryIcon(this);
         batteryIcon.setFontSp(opt("battery_text_size", 18, 7, 22));
-        batteryIcon.setStyle(opt("battery_style", 0, 0, 39));
+        batteryIcon.setStyle(opt("battery_style", 0, 0, 49));
         // Use physical display width in dp to separate cover and unfolded layouts.
         // A fold/unfold geometry change already triggers a rebuild of this overlay.
         int screenWidthDp = Math.round(getScreenSize()[0] / getResources().getDisplayMetrics().density);
@@ -316,7 +316,7 @@ public class OverlayService extends AccessibilityService {
         int width = opt("battery_size_" + screenKey, 40, 28, 90);
         int batteryHeight = opt("battery_height_" + screenKey, Math.max(19, width / 2), 16, 60);
         // TEST18: style 17 is a circular ring; avoid reserving a wide, empty battery slot.
-        int selectedBatteryStyle = opt("battery_style", 0, 0, 39);
+        int selectedBatteryStyle = opt("battery_style", 0, 0, 49);
         // TEST33: compact circular assets 24 and 33 to their actual diameter.
         // Other styles keep TEST32's independent width/height sliders.
         boolean compactRound = selectedBatteryStyle == 23 || selectedBatteryStyle == 32 || selectedBatteryStyle == 31;
@@ -785,9 +785,9 @@ public class OverlayService extends AccessibilityService {
     /** Filled Samsung-like pill, battery percentage rendered INSIDE the outline. */
     static final class BatteryIcon extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final android.graphics.Bitmap[] test30Bitmaps = new android.graphics.Bitmap[20];
+        private final android.graphics.Bitmap[] test30Bitmaps = new android.graphics.Bitmap[30];
         // TEST40: retain TEST39's existing bounds; also cache style 32's transparent margins.
-        private final Rect[] test39VisibleBounds = new Rect[20];
+        private final Rect[] test39VisibleBounds = new Rect[30];
         private int level = -1;
         private int color = 0xFFFF8A80;
         private int numberColor = Color.WHITE;
@@ -903,7 +903,7 @@ float pct=Math.max(0,Math.min(100,level))/100f;
             int tint=followRainbow?color:cyan;
             // TEST30: use the approved V4 transparent PNGs for styles 21–40.
             // Keep the original 1–20 vector drawing code unchanged.
-            if (style >= 20 && style <= 39) {
+            if (style >= 20 && style <= 49) {
                 int assetIndex = style - 20;
                 if (test30Bitmaps[assetIndex] == null) {
                     int drawableId = getResources().getIdentifier(
@@ -970,7 +970,20 @@ float pct=Math.max(0,Math.min(100,level))/100f;
                         src = test39VisibleBounds[assetIndex];
                     }
                     RectF bounds;
-                    if (style == 23 || style == 32) {
+                    if (style >= 40 && style <= 49) {
+                        // New 41-50 PNG reference images: preserve original aspect ratio.
+                        float ratio46 = artwork.getWidth() / (float)Math.max(1, artwork.getHeight());
+                        boolean vertical46 = style == 40 || style == 41 || style == 46 || style == 47;
+                        boolean cat46 = style == 48 || style == 49;
+                        float maxWidth46 = vertical46 ? 75f : (cat46 ? 99f : 194f);
+                        float maxHeight46 = 94f;
+                        float width46 = Math.min(maxWidth46, maxHeight46 * ratio46);
+                        float height46 = width46 / Math.max(0.01f, ratio46);
+                        float centerX46 = cat46 ? 60f : (vertical46 ? 87f : 100f);
+                        bounds = new RectF(centerX46 - width46 / 2f,
+                            50f - height46 / 2f, centerX46 + width46 / 2f,
+                            50f + height46 / 2f);
+                    } else if (style == 23 || style == 32) {
                         // 24 and 33: exact same 100x100 circle viewport as 17.
                         bounds = new RectF(50f, 0f, 150f, 100f);
                     } else if (style == 31) {
@@ -1341,6 +1354,27 @@ if (style == 37) {
                 paint.setStyle(Paint.Style.FILL);
                 paint.setAlpha(255);
             }
+            // TEST46: dynamic charge light only for the 10 newly imported icons.
+            if (charging && style >= 40 && style <= 49) {
+                float phase46 = (System.currentTimeMillis() % 1250L) / 1250f;
+                paint.setShader(null);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                paint.setStrokeWidth(3f);
+                paint.setColor(Color.argb(100 + Math.round(125f *
+                    (0.5f + 0.5f * (float)Math.sin(phase46 * Math.PI * 2f))),
+                    72, 225, 255));
+                if (style == 40 || style == 41 || style == 46 || style == 47) {
+                    c.drawLine(55f, 5f + phase46 * 88f, 77f,
+                        5f + phase46 * 88f, paint);
+                } else {
+                    float xx46 = 23f + phase46 * 145f;
+                    c.drawLine(xx46, 12f, xx46 + 14f, 12f, paint);
+                    c.drawLine(xx46, 88f, xx46 + 14f, 88f, paint);
+                }
+                paint.setStyle(Paint.Style.FILL);
+                paint.setAlpha(255);
+            }
             paint.setShader(null);paint.setStyle(Paint.Style.FILL);canvas.restore();
             // TEST16: shared percentage rendering for all custom styles,
             // including horizontal batteries and style 17 (index 16) rings.
@@ -1352,7 +1386,7 @@ if (style == 37) {
             String value = level < 0 ? "--" : level + "%";
             float textPx = fontSp * getResources().getDisplayMetrics().scaledDensity;
             paint.setTextSize(textPx);
-            boolean upright = isUprightBatteryStyle(style);
+            boolean upright = isUprightBatteryStyle(style) || style == 48 || style == 49;
             float textX;
             float maxTextWidth;
             if (upright) {
@@ -1385,7 +1419,7 @@ if (style == 37) {
             super.onDraw(canvas);
             float w = getWidth(), h = getHeight();
             if (w <= 0 || h <= 0) return;
-            if (style >= 0 && style <= 39 && style != 1) { drawStyledBattery(canvas, w, h); return; }
+            if (style >= 0 && style <= 49 && style != 1) { drawStyledBattery(canvas, w, h); return; }
             float x = w * 0.04f, y = h * 0.16f, right = w * 0.90f, bottom = h * 0.84f;
             float radius = Math.min(h * 0.22f, w * 0.09f);
             paint.setColor(color);
