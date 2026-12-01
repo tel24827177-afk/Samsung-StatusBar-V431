@@ -1413,12 +1413,73 @@ if (style == 37) {
             paint.clearShadowLayer();
             if (charging && style != 1 && getVisibility() == View.VISIBLE) postInvalidateDelayed(60);
         }
+        // TEST46: transparent cat artwork; keep the original battery and kitten only.
+        // Render in physical pixels to avoid stretching the cat on fold/unfold.
+        private void drawTransparentCatBattery(Canvas c, float w, float h) {
+            int index = style - 20;
+            android.graphics.Bitmap art = test30Bitmaps[index];
+            if (art == null) {
+                int id = getResources().getIdentifier("battery_" + (style + 1),
+                        "drawable", getContext().getPackageName());
+                if (id != 0) {
+                    art = android.graphics.BitmapFactory.decodeResource(getResources(), id);
+                    test30Bitmaps[index] = art;
+                }
+            }
+            if (art == null) return;
+            boolean embedded = style == 48;
+            float ratio = art.getWidth() / (float)Math.max(1, art.getHeight());
+            float aw = Math.min(w * (embedded ? .98f : .55f), h * .98f * ratio);
+            float ah = aw / ratio;
+            float left = embedded ? (w-aw)*.5f : Math.max(0f,(w*.55f-aw)*.5f);
+            float top = (h-ah)*.5f;
+            RectF dst = new RectF(left, top, left+aw, top+ah);
+            paint.setShader(null); paint.clearShadowLayer();
+            paint.setStyle(Paint.Style.FILL); paint.setColor(Color.WHITE);
+            paint.setAlpha(255); paint.setFilterBitmap(true);
+            c.drawBitmap(art, null, dst, paint);
+            if (charging) {
+                float phase = (System.currentTimeMillis()%1250L)/1250f;
+                RectF face = new RectF(left+aw*.12f, top+ah*.67f,
+                    left+aw*.84f, top+ah*.93f);
+                float x = face.left + face.width()*phase;
+                int save = c.save();
+                c.clipRect(face);
+                paint.setShader(new android.graphics.LinearGradient(
+                    x-aw*.1f, 0, x+aw*.1f, 0,
+                    new int[]{0x00FFFFFF,0xC0FFFFFF,0x00FFFFFF},null,
+                    android.graphics.Shader.TileMode.CLAMP));
+                c.drawRect(face,paint);
+                paint.setShader(null);
+                c.restoreToCount(save);
+                if (getVisibility()==View.VISIBLE) postInvalidateDelayed(60);
+            }
+            String value = level < 0 ? "--" : level+"%";
+            paint.setColor(numberColor);
+            paint.setTypeface(android.graphics.Typeface.create("sans-serif",
+                    android.graphics.Typeface.BOLD));
+            paint.setTextAlign(Paint.Align.CENTER);
+            float maxTextWidth = embedded ? aw*.49f : Math.max(1f,w*.42f);
+            float maxTextHeight = embedded ? ah*.23f : h*.77f;
+            float size = Math.min(fontSp*getResources().getDisplayMetrics().scaledDensity,
+                    maxTextHeight);
+            paint.setTextSize(Math.max(1f,size));
+            float measured = paint.measureText(value);
+            if (measured > maxTextWidth) paint.setTextSize(size*maxTextWidth/measured);
+            Paint.FontMetrics fm = paint.getFontMetrics();
+            float x = embedded ? left+aw*.59f : w*.775f;
+            float y = embedded ? top+ah*.79f : h*.5f;
+            paint.setShadowLayer(1f,0f,1f,Color.BLACK);
+            c.drawText(value,x,y-(fm.ascent+fm.descent)*.5f,paint);
+            paint.clearShadowLayer();
+        }
         private boolean followRainbow = false;
         void setFollowRainbow(boolean value) { if(followRainbow!=value){followRainbow=value;invalidate();} }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             float w = getWidth(), h = getHeight();
             if (w <= 0 || h <= 0) return;
+            if (style == 48 || style == 49) { drawTransparentCatBattery(canvas, w, h); return; }
             if (style >= 0 && style <= 49 && style != 1) { drawStyledBattery(canvas, w, h); return; }
             float x = w * 0.04f, y = h * 0.16f, right = w * 0.90f, bottom = h * 0.84f;
             float radius = Math.min(h * 0.22f, w * 0.09f);

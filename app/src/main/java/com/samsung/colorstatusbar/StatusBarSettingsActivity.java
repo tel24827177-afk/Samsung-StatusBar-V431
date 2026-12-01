@@ -265,7 +265,7 @@ public class StatusBarSettingsActivity extends Activity {
         galleryButton.setText("開啟電池圖庫｜目前：" + batteryStyles[Math.max(0, Math.min(49, settings.getInt("battery_style", 0)))]);
         galleryButton.setOnClickListener(v -> showBatteryGallery(batteryStyles, galleryButton));
         root.addView(galleryButton);
-        note("點選圖庫內的縮圖即可套用。縮圖直接使用狀態列的同一套電池繪製程式，固定預覽 80% 電量；實際電量與個人顏色設定仍以狀態列為準。41～50 參考圖片含部分來源浮水印；49號來源圖片另有固定 86% 字樣。");
+        note("點選圖庫內的縮圖即可套用。縮圖直接使用狀態列的同一套電池繪製程式，固定預覽 80% 電量；實際電量與個人顏色設定仍以狀態列為準。49、50號只保留透明貓咪及電池；49號顯示即時電量。");
         heading("V4.31｜內外螢幕電池大小與位置", 18);
         addSlider("battery_size_outer", "外螢幕電池寬度（拉長／縮短）", 40, 28, 90, " dp");
         addSlider("battery_height_outer", "外螢幕電池高度（拉高／壓扁）", 20, 16, 60, " dp");
