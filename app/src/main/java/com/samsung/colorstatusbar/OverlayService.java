@@ -335,6 +335,13 @@ public class OverlayService extends AccessibilityService {
                 : width);
         int renderedBatteryHeight = isTest47Upright(selectedBatteryStyle)
             ? Math.min(height, batteryHeight + 2) : batteryHeight;
+        // TEST48: give the full kitten and battery more vertical space.
+        if (selectedBatteryStyle == 48 || selectedBatteryStyle == 49) {
+            renderedBatteryHeight = Math.min(height, batteryHeight + 8);
+            if (selectedBatteryStyle == 48) {
+                displayedBatteryWidth = Math.min(width, Math.round(renderedBatteryHeight * 1.18f) + 2);
+            }
+        }
         LinearLayout.LayoutParams batteryLp = new LinearLayout.LayoutParams(dp(displayedBatteryWidth), dp(renderedBatteryHeight));
         // TEST15: upright styles sit directly next to the 4G/5G label.
         batteryLp.leftMargin = dp((selectedBatteryStyle == 16 || selectedBatteryStyle == 20 || selectedBatteryStyle == 21 || selectedBatteryStyle == 22 || selectedBatteryStyle == 23 || selectedBatteryStyle == 30 || selectedBatteryStyle == 31 || selectedBatteryStyle == 32) ? 2
@@ -347,6 +354,7 @@ public class OverlayService extends AccessibilityService {
         // 0dp default gap and sits too close to the 4G/5G label.
         // Add 6dp spacing only for this style; artwork and animations unchanged.
         if (selectedBatteryStyle == 6) batteryLp.leftMargin = dp(6);
+        if (selectedBatteryStyle == 48 || selectedBatteryStyle == 49) batteryLp.leftMargin = dp(2);
         batteryLp.leftMargin = Math.max(0, batteryLp.leftMargin + dp(opt("battery_x_" + screenKey, 100, 0, 200) - 100));
         indicators.addView(batteryIcon, batteryLp);
         batteryIcon.setAlpha(opt("battery_opacity", 100, 20, 100) / 100f);
@@ -1491,6 +1499,7 @@ if (style == 37) {
             c.drawText(value,left+imageW+gap,h*.5f-(fm.ascent+fm.descent)*.5f,paint);
             paint.clearShadowLayer();
         }
+        // TEST48: transparent kitten artwork, no background or fixed percentage.
         private void drawTransparentCatBattery(Canvas c, float w, float h) {
             int index = style - 20;
             android.graphics.Bitmap art = test30Bitmaps[index];
@@ -1503,48 +1512,68 @@ if (style == 37) {
                 }
             }
             if (art == null) return;
-            boolean embedded = style == 48;
-            float ratio = art.getWidth() / (float)Math.max(1, art.getHeight());
-            float aw = Math.min(w * (embedded ? .98f : .55f), h * .98f * ratio);
-            float ah = aw / ratio;
-            float left = embedded ? (w-aw)*.5f : Math.max(0f,(w*.55f-aw)*.5f);
-            float top = (h-ah)*.5f;
-            RectF dst = new RectF(left, top, left+aw, top+ah);
+            Rect src=test39VisibleBounds[index];
+            if(src==null){
+                int iw=art.getWidth(), ih=art.getHeight();
+                int[] pixels=new int[iw*ih];
+                art.getPixels(pixels,0,iw,0,0,iw,ih);
+                int x0=iw,y0=ih,x1=-1,y1=-1;
+                for(int yy=0;yy<ih;yy++) for(int xx=0;xx<iw;xx++){
+                    if((pixels[yy*iw+xx]>>>24)>16){
+                        x0=Math.min(x0,xx); y0=Math.min(y0,yy);
+                        x1=Math.max(x1,xx); y1=Math.max(y1,yy);
+                    }
+                }
+                src=x1>=x0 && y1>=y0
+                    ? new Rect(Math.max(0,x0-1),Math.max(0,y0-1),
+                        Math.min(iw,x1+2),Math.min(ih,y1+2))
+                    : new Rect(0,0,iw,ih);
+                test39VisibleBounds[index]=src;
+            }
+            boolean embedded=style==48;
+            float density=getResources().getDisplayMetrics().density;
+            float gap=Math.min(2f*density,w*.06f);
+            float pad=Math.min(density*.5f,w*.02f);
+            float ratio=src.width()/(float)Math.max(1,src.height());
+            float aw=Math.min(w-2*pad,h*.98f*ratio);
+            if(!embedded) aw=Math.min(aw,Math.max(1f,w*.64f-gap));
+            float ah=aw/ratio;
+            String value=level<0?"--":level+"%";
             paint.setShader(null); paint.clearShadowLayer();
-            paint.setStyle(Paint.Style.FILL); paint.setColor(Color.WHITE);
-            paint.setAlpha(255); paint.setFilterBitmap(true);
-            c.drawBitmap(art, null, dst, paint);
-            if (charging) {
-                float phase = (System.currentTimeMillis()%1250L)/1250f;
-                RectF face = new RectF(left+aw*.12f, top+ah*.67f,
-                    left+aw*.84f, top+ah*.93f);
-                float x = face.left + face.width()*phase;
-                int save = c.save();
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD));
+            paint.setTextAlign(Paint.Align.CENTER);
+            float maxTextWidth=embedded ? aw*.53f : Math.max(1f,w-2*pad-aw-gap);
+            float maxTextHeight=embedded ? ah*.29f : h*.78f;
+            float size=Math.max(1f,Math.min(fontSp*getResources().getDisplayMetrics().scaledDensity,maxTextHeight));
+            paint.setTextSize(size);
+            float measured=paint.measureText(value);
+            if(measured>maxTextWidth) paint.setTextSize(Math.max(1f,size*maxTextWidth/measured));
+            float textW=paint.measureText(value);
+            float left=embedded ? (w-aw)*.5f : Math.max(pad,(w-aw-gap-textW)*.5f);
+            float top=(h-ah)*.5f;
+            RectF dst=new RectF(left,top,left+aw,top+ah);
+            paint.setColor(Color.WHITE); paint.setAlpha(255); paint.setFilterBitmap(true);
+            c.drawBitmap(art,src,dst,paint);
+            if(charging){
+                float phase=(System.currentTimeMillis()%1250L)/1250f;
+                RectF face=new RectF(left+aw*.12f,top+ah*.67f,
+                    left+aw*.84f,top+ah*.93f);
+                float x=face.left+face.width()*phase;
+                int save=c.save();
                 c.clipRect(face);
                 paint.setShader(new android.graphics.LinearGradient(
-                    x-aw*.1f, 0, x+aw*.1f, 0,
+                    x-aw*.1f,0,x+aw*.1f,0,
                     new int[]{0x00FFFFFF,0xC0FFFFFF,0x00FFFFFF},null,
                     android.graphics.Shader.TileMode.CLAMP));
                 c.drawRect(face,paint);
-                paint.setShader(null);
-                c.restoreToCount(save);
-                if (getVisibility()==View.VISIBLE) postInvalidateDelayed(60);
+                paint.setShader(null); c.restoreToCount(save);
+                if(getVisibility()==View.VISIBLE) postInvalidateDelayed(60);
             }
-            String value = level < 0 ? "--" : level+"%";
             paint.setColor(numberColor);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif",
-                    android.graphics.Typeface.BOLD));
-            paint.setTextAlign(Paint.Align.CENTER);
-            float maxTextWidth = embedded ? aw*.49f : Math.max(1f,w*.42f);
-            float maxTextHeight = embedded ? ah*.23f : h*.77f;
-            float size = Math.min(fontSp*getResources().getDisplayMetrics().scaledDensity,
-                    maxTextHeight);
-            paint.setTextSize(Math.max(1f,size));
-            float measured = paint.measureText(value);
-            if (measured > maxTextWidth) paint.setTextSize(size*maxTextWidth/measured);
-            Paint.FontMetrics fm = paint.getFontMetrics();
-            float x = embedded ? left+aw*.59f : w*.775f;
-            float y = embedded ? top+ah*.79f : h*.5f;
+            Paint.FontMetrics fm=paint.getFontMetrics();
+            float x=embedded ? left+aw*.59f : left+aw+gap+textW*.5f;
+            float y=embedded ? top+ah*.79f : h*.5f;
             paint.setShadowLayer(1f,0f,1f,Color.BLACK);
             c.drawText(value,x,y-(fm.ascent+fm.descent)*.5f,paint);
             paint.clearShadowLayer();
