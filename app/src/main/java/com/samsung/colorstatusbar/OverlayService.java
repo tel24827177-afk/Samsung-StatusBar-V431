@@ -175,6 +175,9 @@ public class OverlayService extends AccessibilityService {
         }
         if ("battery_text_size".equals(key) && batteryIcon != null) {
             batteryIcon.setFontSp(opt("battery_text_size", 18, 7, 22));
+            if (opt("battery_style", 0, 0, 49) == 49) {
+                batteryIcon.resizeCat50ForFont();
+            }
             return;
         }
         if ("corner_radius".equals(key) && overlayBackground != null) {
@@ -345,7 +348,16 @@ public class OverlayService extends AccessibilityService {
                 displayedBatteryWidth = width + 12;
             }
         }
-        LinearLayout.LayoutParams batteryLp = new LinearLayout.LayoutParams(dp(displayedBatteryWidth), dp(renderedBatteryHeight));
+        // TEST51: 19/20 retain their original artwork and charging path,
+        // but occupy a taller viewport. 50 reserves only its current text width.
+        if (selectedBatteryStyle == 18 || selectedBatteryStyle == 19) {
+            renderedBatteryHeight = Math.min(height, batteryHeight + 5);
+        }
+        int batteryWidthPx = dp(displayedBatteryWidth);
+        if (selectedBatteryStyle == 49) {
+            batteryWidthPx = batteryIcon.compactCat50Width(batteryWidthPx, dp(renderedBatteryHeight));
+        }
+        LinearLayout.LayoutParams batteryLp = new LinearLayout.LayoutParams(batteryWidthPx, dp(renderedBatteryHeight));
         // TEST15: upright styles sit directly next to the 4G/5G label.
         batteryLp.leftMargin = dp((selectedBatteryStyle == 16 || selectedBatteryStyle == 20 || selectedBatteryStyle == 21 || selectedBatteryStyle == 22 || selectedBatteryStyle == 23 || selectedBatteryStyle == 30 || selectedBatteryStyle == 31 || selectedBatteryStyle == 32) ? 2
             : (isUprightBatteryStyle(selectedBatteryStyle) ? 0 : opt("battery_spacing", 10, 0, 30)));
@@ -358,6 +370,7 @@ public class OverlayService extends AccessibilityService {
         // Add 6dp spacing only for this style; artwork and animations unchanged.
         if (selectedBatteryStyle == 6) batteryLp.leftMargin = dp(6);
         if (selectedBatteryStyle == 48 || selectedBatteryStyle == 49) batteryLp.leftMargin = dp(2);
+        if (selectedBatteryStyle == 18 || selectedBatteryStyle == 19) batteryLp.leftMargin = 0;
         batteryLp.leftMargin = Math.max(0, batteryLp.leftMargin + dp(opt("battery_x_" + screenKey, 100, 0, 200) - 100));
         indicators.addView(batteryIcon, batteryLp);
         batteryIcon.setAlpha(opt("battery_opacity", 100, 20, 100) / 100f);
@@ -804,6 +817,7 @@ public class OverlayService extends AccessibilityService {
         private final android.graphics.Bitmap[] test30Bitmaps = new android.graphics.Bitmap[30];
         // TEST40: retain TEST39's existing bounds; also cache style 32's transparent margins.
         private final Rect[] test39VisibleBounds = new Rect[30];
+        private int cat50ReferenceWidth = 0;
         private int level = -1;
         private int color = 0xFFFF8A80;
         private int numberColor = Color.WHITE;
@@ -878,9 +892,21 @@ public class OverlayService extends AccessibilityService {
             gradient(c,183,39,193,61,4,0xFF4D5964,0xFFE8F0F7,0xFF48505D);
             if (lightning) bolt(c,77,29,42,0xEEFFFFFF);
         }
+        private boolean isTest51MetalCan() { return style == 18 || style == 19; }
+        private float test51CanWidth(float w, float h) {
+            return Math.max(1f, Math.min(w * .46f, h * .77f));
+        }
         private void drawStyledBattery(Canvas canvas,float w,float h) {
             canvas.save();
-            if (style == 22) {
+            if (isTest51MetalCan()) {
+                // Original artwork spans x=68..132 and y=3..91.
+                // Map only that visible body to the left of the slot.
+                float density = getResources().getDisplayMetrics().density;
+                float sx = test51CanWidth(w,h) / 64f;
+                float sy = h * .96f / 88f;
+                canvas.translate(Math.min(density,w*.02f)-68f*sx, h*.02f-3f*sy);
+                canvas.scale(sx,sy);
+            } else if (style == 22) {
                 // TEST32: keep 23's double-ring transform exactly unchanged.
                 canvas.translate(w * 0.04f, h * 0.06f);
                 canvas.scale(w * 0.92f / 200f, h * 0.88f / 100f);
@@ -905,7 +931,7 @@ public class OverlayService extends AccessibilityService {
             }
             // TEST15: move upright artwork toward the 4G label; the original
             // artwork was centered in a wide 200-unit drawing area.
-            if (isUprightBatteryStyle(style)) canvas.translate(-36f, 0f);
+            if (isUprightBatteryStyle(style) && !isTest51MetalCan()) canvas.translate(-36f, 0f);
 
 if (style == 37) {
     // TEST32: remove the extra 115% zoom that clipped style 38.
@@ -1405,7 +1431,13 @@ if (style == 37) {
             boolean upright = isUprightBatteryStyle(style) || style == 48 || style == 49;
             float textX;
             float maxTextWidth;
-            if (upright) {
+            if (isTest51MetalCan()) {
+                float density = getResources().getDisplayMetrics().density;
+                float pad = Math.min(density,w*.02f);
+                paint.setTextAlign(Paint.Align.LEFT);
+                textX = pad + test51CanWidth(w,h) + Math.min(2f*density,w*.06f);
+                maxTextWidth = Math.max(1f,w-textX-pad);
+            } else if (upright) {
                 paint.setTextAlign(Paint.Align.RIGHT);
                 textX = w - 1f;
                 maxTextWidth = Math.max(1f, w - 2f);
@@ -1422,7 +1454,7 @@ if (style == 37) {
                 paint.setTextSize(textPx * maxTextWidth / measured);
             }
             Paint.FontMetrics fm = paint.getFontMetrics();
-            float baseline = h * (upright ? 0.62f : 0.50f)
+            float baseline = h * (upright && !isTest51MetalCan() ? 0.62f : 0.50f)
                 - (fm.ascent + fm.descent) / 2f;
             paint.setShadowLayer(1f, 0, 1f, Color.BLACK);
             canvas.drawText(value, textX, baseline, paint);
@@ -1503,18 +1535,19 @@ if (style == 37) {
             paint.clearShadowLayer();
         }
         // TEST48: transparent kitten artwork, no background or fixed percentage.
-        private void drawTransparentCatBattery(Canvas c, float w, float h) {
-            int index = style - 20;
+        private android.graphics.Bitmap getCatArt(int index) {
             android.graphics.Bitmap art = test30Bitmaps[index];
             if (art == null) {
-                int id = getResources().getIdentifier("battery_" + (style + 1),
+                int id = getResources().getIdentifier("battery_" + (index + 21),
                         "drawable", getContext().getPackageName());
                 if (id != 0) {
                     art = android.graphics.BitmapFactory.decodeResource(getResources(), id);
                     test30Bitmaps[index] = art;
                 }
             }
-            if (art == null) return;
+            return art;
+        }
+        private Rect getCatBounds(int index, android.graphics.Bitmap art) {
             Rect src=test39VisibleBounds[index];
             if(src==null){
                 int iw=art.getWidth(), ih=art.getHeight();
@@ -1533,13 +1566,68 @@ if (style == 37) {
                     : new Rect(0,0,iw,ih);
                 test39VisibleBounds[index]=src;
             }
+            return src;
+        }
+        // Calculate the same artwork/text size as TEST50 using its original
+        // reference slot. The live layout then drops unused right-side space.
+        private float cat50ArtworkWidth(float referenceW,float h,float ratio){
+            float density=getResources().getDisplayMetrics().density;
+            float oldGap=Math.min(2f*density,referenceW*.06f);
+            float pad=Math.min(density*.5f,referenceW*.02f);
+            return Math.min(Math.min(referenceW-2*pad,h*.98f*ratio),
+                Math.max(1f,(referenceW-12f*density)*.64f-oldGap));
+        }
+        private float cat50MaxTextWidth(float referenceW,float artworkW) {
+            float density=getResources().getDisplayMetrics().density;
+            float oldGap=Math.min(2f*density,referenceW*.06f);
+            float pad=Math.min(density*.5f,referenceW*.02f);
+            return Math.max(1f,referenceW-2*pad-artworkW-oldGap);
+        }
+        private int compactCat50Width(int referenceW,int h) {
+            cat50ReferenceWidth=referenceW;
+            android.graphics.Bitmap art=getCatArt(29);
+            if(art==null || h<=0) return referenceW;
+            Rect src=getCatBounds(29,art);
+            float ratio=src.width()/(float)Math.max(1,src.height());
+            float aw=cat50ArtworkWidth(referenceW,h,ratio);
+            float density=getResources().getDisplayMetrics().density;
+            float gap=Math.min(density,referenceW*.06f);
+            float pad=Math.min(density*.5f,referenceW*.02f);
+            Paint measure=new Paint(Paint.ANTI_ALIAS_FLAG);
+            measure.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD));
+            measure.setTextSize(100f);
+            float fraction=.48f+.52f*Math.max(0f,Math.min(1f,(fontSp-7f)/15f));
+            float textWidth=0f;
+            // Reserve for 0..100% without rebuilding on each battery broadcast.
+            for(String sample:new String[]{"88%","100%","8%","--"}){
+                Rect glyph=new Rect();
+                measure.getTextBounds(sample,0,sample.length(),glyph);
+                float rw=Math.max(1f,measure.measureText(sample));
+                float rh=Math.max(1f,glyph.height());
+                float factor=Math.min(cat50MaxTextWidth(referenceW,aw)/rw,h*.52f/rh);
+                textWidth=Math.max(textWidth,rw*factor*fraction);
+            }
+            return Math.min(referenceW,Math.max(1,(int)Math.ceil(aw+gap+textWidth+2*pad+1f)));
+        }
+        private void resizeCat50ForFont(){
+            if(style!=49 || cat50ReferenceWidth<=0 || getLayoutParams()==null) return;
+            android.view.ViewGroup.LayoutParams lp=getLayoutParams();
+            int next=compactCat50Width(cat50ReferenceWidth,lp.height);
+            if(lp.width!=next){lp.width=next;setLayoutParams(lp);}
+        }
+        private void drawTransparentCatBattery(Canvas c, float w, float h) {
+            int index = style - 20;
+            android.graphics.Bitmap art=getCatArt(index);
+            if(art==null) return;
+            Rect src=getCatBounds(index,art);
             boolean embedded=style==48;
             float density=getResources().getDisplayMetrics().density;
-            float gap=Math.min(2f*density,w*.06f);
+            float referenceW=!embedded && cat50ReferenceWidth>0 ? cat50ReferenceWidth : w;
+            float gap=Math.min((embedded?2f:1f)*density,w*.06f);
             float pad=Math.min(density*.5f,w*.02f);
             float ratio=src.width()/(float)Math.max(1,src.height());
-            float aw=Math.min(w-2*pad,h*.98f*ratio);
-            if(!embedded) aw=Math.min(aw,Math.max(1f,(w-12f*density)*.64f-gap));
+            float aw=embedded ? Math.min(w-2*pad,h*.98f*ratio)
+                : cat50ArtworkWidth(referenceW,h,ratio);
             float ah=aw/ratio;
             String value=level<0?"--":level+"%";
             paint.setShader(null); paint.clearShadowLayer();
@@ -1550,7 +1638,7 @@ if (style == 37) {
             // range. Never clamp individual slider steps or squeeze glyphs.
             // 49's mid-range is intentionally larger; 50 has a dedicated
             // right-hand text area, separate from the kitten.
-            float maxTextWidth=embedded ? aw*.61f : Math.max(1f,w-2*pad-aw-gap);
+            float maxTextWidth=embedded ? aw*.61f : cat50MaxTextWidth(referenceW,aw);
             float maxGlyphHeight=embedded ? ah*.29f : h*.52f;
             paint.setTextSize(100f);
             Rect sampleBounds=new Rect();
@@ -1564,10 +1652,9 @@ if (style == 37) {
                 : .48f+.52f*slider;
             paint.setTextSize(Math.max(1f,maxSize*fraction));
             float textW=paint.measureText(value);
-            // Keep 50's artwork stationary when the text slider changes.
-            float reservedTextW=referenceWidth*maxSize/100f;
+            // Live 50 has a compact slot; gallery centers the actual artwork + text.
             float left=embedded ? (w-aw)*.5f
-                : Math.max(pad,(w-aw-gap-reservedTextW)*.5f);
+                : (cat50ReferenceWidth>0 ? pad : Math.max(pad,(w-aw-gap-textW)*.5f));
             float top=(h-ah)*.5f;
             RectF dst=new RectF(left,top,left+aw,top+ah);
             paint.setColor(Color.WHITE); paint.setAlpha(255); paint.setFilterBitmap(true);
