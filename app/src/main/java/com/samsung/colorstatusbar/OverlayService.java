@@ -336,6 +336,11 @@ public class OverlayService extends AccessibilityService {
             : (selectedBatteryStyle == 39
                 ? Math.min(width, Math.round(batteryHeight * 1.5f) + 4)
                 : width);
+        // TEST52: reserve a wider compact slot for the semicircular 32 only.
+        // Keep the original 2dp margin and the other battery styles untouched.
+        if (selectedBatteryStyle == 31) {
+            displayedBatteryWidth = Math.min(width, Math.round(batteryHeight * 1.20f) + 4);
+        }
         int renderedBatteryHeight = isTest47Upright(selectedBatteryStyle)
             ? Math.min(height, batteryHeight + 2) : batteryHeight;
         // TEST48: give the full kitten and battery more vertical space.
@@ -910,8 +915,14 @@ public class OverlayService extends AccessibilityService {
                 // TEST32: keep 23's double-ring transform exactly unchanged.
                 canvas.translate(w * 0.04f, h * 0.06f);
                 canvas.scale(w * 0.92f / 200f, h * 0.88f / 100f);
-            } else if (style == 16 || style == 23 || style == 32 || style == 31) {
-                // TEST40: 32's semicircular gauge shares 17's uniform viewport (no stretching).
+            } else if (style == 31) {
+                // TEST52: 120-unit gauge viewport, centered, uniform aspect.
+                float scale = Math.min(w / 120f, h / 100f);
+                canvas.translate(w / 2f, h / 2f);
+                canvas.scale(scale, scale);
+                canvas.translate(-100f, -50f);
+            } else if (style == 16 || style == 23 || style == 32) {
+                // Retain the original circular viewport for 17, 24 and 33.
                 float scale = Math.min(w / 100f, h / 100f);
                 canvas.translate(w / 2f, h / 2f);
                 canvas.scale(scale, scale);
@@ -1029,12 +1040,11 @@ float pct=Math.max(0,Math.min(100,level))/100f;
                         // 24 and 33: exact same 100x100 circle viewport as 17.
                         bounds = new RectF(50f, 0f, 150f, 100f);
                     } else if (style == 31) {
-                        // TEST40 (icon 32): fit the actual visible semicircle
-                        // inside style 17's 100x100 viewport, without deforming
-                        // the calibrated arc or clipping its lower ends.
+                        // TEST52: enlarge visible gauge by up to 20%,
+                        // retaining the cropped PNG's native aspect ratio.
                         float gaugeRatio = src.width() / (float) Math.max(1, src.height());
-                        float gaugeW = gaugeRatio >= 1f ? 100f : 100f * gaugeRatio;
-                        float gaugeH = gaugeRatio >= 1f ? 100f / gaugeRatio : 100f;
+                        float gaugeW = Math.min(120f, 98f * gaugeRatio);
+                        float gaugeH = gaugeW / Math.max(.01f, gaugeRatio);
                         bounds = new RectF(100f - gaugeW * 0.5f, 50f - gaugeH * 0.5f,
                             100f + gaugeW * 0.5f, 50f + gaugeH * 0.5f);
                     } else if (matchStyle39) {
@@ -1385,7 +1395,8 @@ if (style == 37) {
                 paint.setStrokeWidth(round33 ? 3.2f : 3.8f);
                 paint.setColor(Color.argb(90 + Math.round(145f * pulse33), 65, 235, 255));
                 if (round33) {
-                    float radius33 = 37f;
+                    // Keep 32's charging sweep proportional to its larger gauge.
+                    float radius33 = style == 31 ? 44.4f : 37f;
                     c.drawArc(100f-radius33, 50f-radius33, 100f+radius33,
                         50f+radius33, -90f + phase33 * 360f, 90f, false, paint);
                 } else {
