@@ -205,6 +205,9 @@ public class StatusBarSettingsActivity extends Activity {
         note("無障礙浮動列可顯示在頂部，但是否能完整覆蓋原生列、與第三方邊緣燈的前後層次，仍取決於三星系統。這項服務不讀取其他 App 的畫面文字。");
         note("第一次使用：按『啟動／更新』後，到系統『已安裝的應用程式／無障礙』啟用『三星彩色狀態列 V3』。啟用後會自動出現；再回此頁調整樣式。");
 
+        heading("智慧省電", 18);
+        addCheckBox("smart_power", "熄屏暫停狀態列更新，亮屏自動恢復", true);
+        note("獨立於三星省電模式；熄屏移除狀態列浮動視窗，亮屏後重新建立。若鎖屏或摺疊切換異常，可關閉此選項。亮屏動畫速度及原本邊框設定不變。");
         heading("位置、大小與間距", 18);
         addSlider("left", "左側邊距", 12, 0, 80, " dp");
         addSlider("right", "右側邊距", 12, 0, 80, " dp");
@@ -242,7 +245,7 @@ public class StatusBarSettingsActivity extends Activity {
         addCheckBox("show_nfc", "顯示 NFC（預設隱藏 N）", false);
         addCheckBox("show_vpn", "顯示 VPN", true);
         addCheckBox("show_dnd", "顯示勿擾模式", true);
-        heading("V4.31 TEST52（32號七彩精密刻度放大）｜3Minit 風格電池圖庫", 18);
+        heading("V4.31 TEST53（智慧省電／保留32號刻度）｜3Minit 風格電池圖庫", 18);
         note("18、19 號已依參考圖片改為直立金屬電池的向量繪製版；非照片原圖。充電時有動態效果。");
         final String[] batteryStyles = {
             "01 極光波浪", "02 V4.30 原版電池", "03 RGB 五色", "04 數字電量光環",

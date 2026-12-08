@@ -1,9 +1,11 @@
 
-name: V4.31 TEST52 APK 編譯驗證
+name: V4.31 TEST53 APK 編譯驗證
 
 on:
   workflow_dispatch:
   push:
+    branches:
+      - 'test53-permanent-signing-power'
     paths:
       - 'app/**'
       - 'build.gradle'
@@ -43,10 +45,31 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug --stacktrace
 
-      - name: Upload debug APK
-        if: success()
+      - name: Sign and verify with permanent key
+        shell: bash
+        env:
+          STATUSBAR_SIGNING: ${{ secrets.STATUSBAR_SIGNING }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KEYFILE="$(mktemp)"
+          trap 'rm -f "$KEYFILE"; unset STATUSBAR_PASS' EXIT
+          if [[ "$STATUSBAR_SIGNING" != *:* ]]; then
+            echo "::error::Missing or malformed STATUSBAR_SIGNING"
+            exit 1
+          fi
+          export STATUSBAR_PASS="${STATUSBAR_SIGNING%%:*}"
+          printf '::add-mask::%s\n' "$STATUSBAR_PASS"
+          printf '%s' "${STATUSBAR_SIGNING#*:}" | base64 --decode > "$KEYFILE"
+          unset STATUSBAR_SIGNING
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SIGNER="$SDK/build-tools/35.0.0/apksigner"
+          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST53-permanent.apk app/build/outputs/apk/debug/app-debug.apk
+          "$SIGNER" verify --verbose --print-certs V431-TEST53-permanent.apk | tee certificate.txt
+          grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' certificate.txt
+      - name: Upload permanently signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: V431-TEST52-debug-APK
-          path: app/build/outputs/apk/debug/*.apk
+          name: V431-TEST53-permanent-APK
+          path: V431-TEST53-permanent.apk
           if-no-files-found: error

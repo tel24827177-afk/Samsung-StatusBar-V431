@@ -6,6 +6,8 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;
 import android.accessibilityservice.AccessibilityService;
 import android.content.Context;
+import android.content.BroadcastReceiver;
+import android.os.PowerManager;
 import android.content.res.Configuration;
 import android.hardware.display.DisplayManager;
 import android.content.Intent;
@@ -61,6 +63,23 @@ public class OverlayService extends AccessibilityService {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean hasServiceWindow;
     private boolean connected = false;
+    private boolean powerReceiverRegistered;
+    private boolean canRender() {
+        if (prefs == null || !prefs.getBoolean("smart_power", true)) return true;
+        PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
+        return power == null || power.isInteractive();
+    }
+    private final BroadcastReceiver powerReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (!connected) return;
+            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction()) && prefs.getBoolean("smart_power", true)) {
+                handler.removeCallbacks(rebuildTask);
+                removeOverlay();
+            } else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
+                scheduleRebuild();
+            }
+        }
+    };
     private DisplayManager displayManager;
     private int lastDisplayWidth = -1;
     private int lastDisplayHeight = -1;
@@ -77,7 +96,7 @@ public class OverlayService extends AccessibilityService {
     private final Runnable rebuildTask = new Runnable() {
         @Override public void run() {
             if (!connected || prefs == null) return;
-            if (prefs.getBoolean("enabled", false)) showOverlay();
+            if (prefs.getBoolean("enabled", false) && canRender()) showOverlay();
             else removeOverlay();
         }
     };
@@ -87,14 +106,14 @@ public class OverlayService extends AccessibilityService {
 
     private final Runnable statusTask = new Runnable() {
         @Override public void run() {
-            if (overlay == null) return;
+            if (overlay == null || !canRender()) return;
             updateStatus();
             handler.postDelayed(this, STATUS_REFRESH_MS);
         }
     };
     private final Runnable rainbowTask = new Runnable() {
         @Override public void run() {
-            if (overlay == null) return;
+            if (overlay == null || !canRender()) return;
             applyColors();
             if (isRainbowActive()) handler.postDelayed(this, RAINBOW_REFRESH_MS);
         }
@@ -110,6 +129,13 @@ public class OverlayService extends AccessibilityService {
         super.onServiceConnected();
         connected = true;
         prefs.registerOnSharedPreferenceChangeListener(settingsListener);
+        if (!powerReceiverRegistered) {
+            IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_ON);
+            filter.addAction(Intent.ACTION_SCREEN_OFF);
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(powerReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(powerReceiver, filter);
+            powerReceiverRegistered = true;
+        }
         displayManager = (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
         if (displayManager != null) displayManager.registerDisplayListener(displayListener, handler);
         scheduleRebuild();
@@ -130,6 +156,7 @@ public class OverlayService extends AccessibilityService {
     private void scheduleRebuild() {
         if (!connected) return;
         handler.removeCallbacks(rebuildTask);
+        if (!canRender()) { removeOverlay(); return; }
         handler.postDelayed(rebuildTask, 350);
     }
 
@@ -145,7 +172,7 @@ public class OverlayService extends AccessibilityService {
     }
 
     private void checkDisplayGeometry() {
-        if (!connected || overlay == null) return;
+        if (!connected || overlay == null || !canRender()) return;
         int[] dims = getScreenSize();
         // Samsung's display-change callbacks can fire without the physical size
         // changing (e.g. refresh rate changes). Rebuilding then made the bar flash.
@@ -155,6 +182,8 @@ public class OverlayService extends AccessibilityService {
 
     private void onSettingsChanged(String key) {
         if (!connected || prefs == null) return;
+        if ("smart_power".equals(key)) { scheduleRebuild(); return; }
+        if (!canRender()) { removeOverlay(); return; }
         if (key != null && (key.endsWith("_color")
             || key.startsWith("rainbow_") || key.equals("background_opacity"))) {
             if (overlay != null) {
@@ -758,6 +787,10 @@ public class OverlayService extends AccessibilityService {
     }
     @Override public void onDestroy() { cleanup(); super.onDestroy(); }
     private void cleanup() {
+        if (powerReceiverRegistered) {
+            try { unregisterReceiver(powerReceiver); } catch (IllegalArgumentException ignored) {}
+            powerReceiverRegistered = false;
+        }
         if (connected) {
             connected = false;
             if (prefs != null) prefs.unregisterOnSharedPreferenceChangeListener(settingsListener);
