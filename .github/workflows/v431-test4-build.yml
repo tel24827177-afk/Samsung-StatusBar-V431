@@ -1,11 +1,11 @@
 
-name: V4.31 TEST53 APK 編譯驗證
+name: V4.31 TEST54 APK 編譯驗證
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - 'test53-permanent-signing-power'
+      - 'test54-smart-power-stage2'
     paths:
       - 'app/**'
       - 'build.gradle'
@@ -64,12 +64,12 @@ jobs:
           unset STATUSBAR_SIGNING
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           SIGNER="$SDK/build-tools/35.0.0/apksigner"
-          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST53-permanent.apk app/build/outputs/apk/debug/app-debug.apk
-          "$SIGNER" verify --verbose --print-certs V431-TEST53-permanent.apk | tee certificate.txt
+          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST54-permanent.apk app/build/outputs/apk/debug/app-debug.apk
+          "$SIGNER" verify --verbose --print-certs V431-TEST54-permanent.apk | tee certificate.txt
           grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' certificate.txt
       - name: Upload permanently signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: V431-TEST53-permanent-APK
-          path: V431-TEST53-permanent.apk
+          name: V431-TEST54-permanent-APK
+          path: V431-TEST54-permanent.apk
           if-no-files-found: error

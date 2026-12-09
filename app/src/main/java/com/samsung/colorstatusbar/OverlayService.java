@@ -64,6 +64,43 @@ public class OverlayService extends AccessibilityService {
     private boolean hasServiceWindow;
     private boolean connected = false;
     private boolean powerReceiverRegistered;
+    // TEST54: independent opt-out for the second-stage optimizations.
+    private boolean stage2Enabled;
+    private boolean colorsDirty = true;
+    private boolean cachedRainbowActive, cachedGlobalRainbow, cachedBackgroundRainbow, cachedBatteryFollow;
+    private long cachedCycle;
+    private int cachedOpacity;
+    private final int[] cachedPalette = new int[7];
+    private final int[] cachedFixed = new int[StatusBarSettingsActivity.COLOR_KEYS.length];
+    private final boolean[] cachedItemRainbow = new boolean[StatusBarSettingsActivity.COLOR_KEYS.length];
+    private boolean geometryCheckPending;
+    private final Runnable deferredGeometryCheck = () -> {
+        geometryCheckPending = false;
+        checkDisplayGeometry();
+    };
+    private void refreshColorCache() {
+        if (!colorsDirty) return;
+        cachedGlobalRainbow = show("rainbow_enabled", false);
+        cachedBackgroundRainbow = show("rainbow_bg", false);
+        cachedBatteryFollow = show("battery_follow_rainbow", false);
+        cachedCycle = opt("rainbow_period", 7, 2, 30) * 1000L;
+        cachedOpacity = opt("background_opacity", 76, 0, 100);
+        cachedRainbowActive = cachedGlobalRainbow || cachedBackgroundRainbow;
+        for (int i=0; i<cachedPalette.length; i++)
+            cachedPalette[i] = prefs.getInt("rainbow_" + i, StatusBarSettingsActivity.SEVEN_COLORS[i]);
+        for (int i=0; i<cachedFixed.length; i++) {
+            cachedFixed[i] = StatusBarSettingsActivity.getIndividualColor(prefs, i);
+            cachedItemRainbow[i] = show("rainbow_item_" + StatusBarSettingsActivity.COLOR_KEYS[i], false);
+            cachedRainbowActive |= cachedItemRainbow[i];
+        }
+        colorsDirty = false;
+    }
+    private boolean shouldColor(View view, boolean animationOnly) {
+        return view != null && (!stage2Enabled || !animationOnly || view.getVisibility() == View.VISIBLE);
+    }
+    private void colorText(TextView view, int color) {
+        if (!stage2Enabled || view.getCurrentTextColor() != color) view.setTextColor(color);
+    }
     private boolean canRender() {
         if (prefs == null || !prefs.getBoolean("smart_power", true)) return true;
         PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
@@ -114,7 +151,7 @@ public class OverlayService extends AccessibilityService {
     private final Runnable rainbowTask = new Runnable() {
         @Override public void run() {
             if (overlay == null || !canRender()) return;
-            applyColors();
+            applyColors(true);
             if (isRainbowActive()) handler.postDelayed(this, RAINBOW_REFRESH_MS);
         }
     };
@@ -122,12 +159,15 @@ public class OverlayService extends AccessibilityService {
     @Override public void onCreate() {
         super.onCreate();
         prefs = getSharedPreferences(StatusBarSettingsActivity.class.getName(), MODE_PRIVATE);
+        stage2Enabled = prefs.getBoolean("smart_power_stage2", true);
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
     }
 
     @Override protected void onServiceConnected() {
         super.onServiceConnected();
         connected = true;
+        stage2Enabled = prefs.getBoolean("smart_power_stage2", true);
+        colorsDirty = true;
         prefs.registerOnSharedPreferenceChangeListener(settingsListener);
         if (!powerReceiverRegistered) {
             IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_ON);
@@ -143,7 +183,12 @@ public class OverlayService extends AccessibilityService {
 
     // This service does NOT inspect or collect text from other apps.
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
-        checkDisplayGeometry();
+        if (!stage2Enabled) { checkDisplayGeometry(); return; }
+        // Coalesce noisy content-change events; real DisplayManager and
+        // configuration events still take their original immediate path.
+        if (!connected || overlay == null || geometryCheckPending) return;
+        geometryCheckPending = true;
+        handler.postDelayed(deferredGeometryCheck, 200L);
     }
 
     @Override public void onInterrupt() { }
@@ -182,6 +227,12 @@ public class OverlayService extends AccessibilityService {
 
     private void onSettingsChanged(String key) {
         if (!connected || prefs == null) return;
+        colorsDirty = true;
+        if ("smart_power_stage2".equals(key)) {
+            stage2Enabled = prefs.getBoolean("smart_power_stage2", true);
+            scheduleRebuild();
+            return;
+        }
         if ("smart_power".equals(key)) { scheduleRebuild(); return; }
         if (!canRender()) { removeOverlay(); return; }
         if (key != null && (key.endsWith("_color")
@@ -224,6 +275,7 @@ public class OverlayService extends AccessibilityService {
     }
     private boolean show(String key, boolean def) { return prefs.getBoolean(key, def); }
     private int savedColor(int index) {
+        if (stage2Enabled) { refreshColorCache(); return cachedFixed[index]; }
         return StatusBarSettingsActivity.getIndividualColor(prefs, index);
     }
     private TextClock clock(String format, int size, int color) {
@@ -485,6 +537,8 @@ public class OverlayService extends AccessibilityService {
         if (soundIcon != null) updateSoundAndAirplane();
         if (dndIcon != null) updateDnd();
         if (nfcIcon != null) updateNfcAndVpn();
+        // Newly visible symbols receive their current color immediately.
+        if (stage2Enabled) applyColors();
     }
 
     private void updateBattery() {
@@ -615,7 +669,7 @@ public class OverlayService extends AccessibilityService {
         implements TelephonyCallback.DisplayInfoListener {
         @Override public void onDisplayInfoChanged(TelephonyDisplayInfo info) {
             overrideNetworkType = info.getOverrideNetworkType();
-            if (overlay != null && cellBars != null) updateCellular();
+            if (overlay != null && cellBars != null) { updateCellular(); if (stage2Enabled) applyColors(); }
         }
     }
 
@@ -698,69 +752,79 @@ public class OverlayService extends AccessibilityService {
     }
 
     private boolean isRainbowActive() {
+        if (stage2Enabled) { refreshColorCache(); return cachedRainbowActive; }
         if (show("rainbow_enabled", false) || show("rainbow_bg", false)) return true;
         for (String key : StatusBarSettingsActivity.COLOR_KEYS)
             if (show("rainbow_item_" + key, false)) return true;
         return false;
     }
     private int rainbowColor(int slot) {
-        long cycle = opt("rainbow_period", 7, 2, 30) * 1000L;
+        if (stage2Enabled) refreshColorCache();
+        long cycle = stage2Enabled ? cachedCycle : opt("rainbow_period", 7, 2, 30) * 1000L;
         double position = ((System.currentTimeMillis() % cycle) / (double)cycle * 7.0 + slot * 0.72) % 7.0;
         int i = (int)Math.floor(position);
         double amount = position - i;
-        int a = prefs.getInt("rainbow_" + i, StatusBarSettingsActivity.SEVEN_COLORS[i]);
+        int a = stage2Enabled ? cachedPalette[i] : prefs.getInt("rainbow_" + i, StatusBarSettingsActivity.SEVEN_COLORS[i]);
         int j = (i + 1) % 7;
-        int b = prefs.getInt("rainbow_" + j, StatusBarSettingsActivity.SEVEN_COLORS[j]);
+        int b = stage2Enabled ? cachedPalette[j] : prefs.getInt("rainbow_" + j, StatusBarSettingsActivity.SEVEN_COLORS[j]);
         return Color.rgb((int)(Color.red(a) + (Color.red(b) - Color.red(a)) * amount),
             (int)(Color.green(a) + (Color.green(b) - Color.green(a)) * amount),
             (int)(Color.blue(a) + (Color.blue(b) - Color.blue(a)) * amount));
     }
     private int resolve(int index, int slot) {
+        if (stage2Enabled) {
+            refreshColorCache();
+            return (cachedGlobalRainbow || cachedItemRainbow[index]) ? rainbowColor(slot) : cachedFixed[index];
+        }
         return (show("rainbow_enabled", false)
             || show("rainbow_item_" + StatusBarSettingsActivity.COLOR_KEYS[index], false))
             ? rainbowColor(slot) : savedColor(index);
     }
-    private void applyColors() {
+    private void applyColors() { applyColors(false); }
+    private void applyColors(boolean animationOnly) {
         if (overlay == null || overlayBackground == null) return;
-        int opacity = opt("background_opacity", 76, 0, 100);
-        int bg = (show("rainbow_bg", false)
-            || show("rainbow_item_" + StatusBarSettingsActivity.COLOR_KEYS[0], false))
-            ? rainbowColor(4) : savedColor(0);
+        if (stage2Enabled) refreshColorCache();
+        int opacity = stage2Enabled ? cachedOpacity : opt("background_opacity", 76, 0, 100);
+        boolean bgRainbow = stage2Enabled ? (cachedBackgroundRainbow || cachedItemRainbow[0])
+            : (show("rainbow_bg", false) || show("rainbow_item_" + StatusBarSettingsActivity.COLOR_KEYS[0], false));
+        int bg = bgRainbow ? rainbowColor(4) : savedColor(0);
         int alpha = Math.round(opacity * 255f / 100);
         int background = (alpha << 24) | (bg & 0xFFFFFF);
         if (background != lastBackgroundColor) {
             lastBackgroundColor = background;
             overlayBackground.setColor(background);
         }
-        if (hourMinute != null) hourMinute.setTextColor(resolve(1, 0));
-        if (secondsView != null) secondsView.setTextColor(resolve(2, 1));
-        if (dateView != null) dateView.setTextColor(resolve(3, 2));
-        if (weekdayView != null) weekdayView.setTextColor(resolve(9, 3));
-        if (wifiBars != null) wifiBars.setColor(resolve(4, 4));
-        if (cellBars != null) cellBars.setColor(resolve(5, 5));
-        if (networkType != null) networkType.setTextColor(resolve(6, 6));
-        if (batteryIcon != null) {
+        if (shouldColor(hourMinute, animationOnly)) colorText(hourMinute, resolve(1, 0));
+        if (shouldColor(secondsView, animationOnly)) colorText(secondsView, resolve(2, 1));
+        if (shouldColor(dateView, animationOnly)) colorText(dateView, resolve(3, 2));
+        if (shouldColor(weekdayView, animationOnly)) colorText(weekdayView, resolve(9, 3));
+        if (shouldColor(wifiBars, animationOnly)) wifiBars.setColor(resolve(4, 4));
+        if (shouldColor(cellBars, animationOnly)) cellBars.setColor(resolve(5, 5));
+        if (shouldColor(networkType, animationOnly)) colorText(networkType, resolve(6, 6));
+        if (shouldColor(batteryIcon, animationOnly)) {
             // The battery follows rainbow only when explicitly opted in.
-            boolean follow = show("battery_follow_rainbow", false);
+            boolean follow = stage2Enabled ? cachedBatteryFollow : show("battery_follow_rainbow", false);
             batteryIcon.setFollowRainbow(follow);
             batteryIcon.setColor(follow ? resolve(7, 7) : savedColor(7));
             batteryIcon.setNumberColor(follow ? resolve(10, 8) : savedColor(10));
             batteryIcon.setFillColor(follow ? resolve(11, 9) : savedColor(11));
         }
-        if (airplaneIcon != null) airplaneIcon.setColor(resolve(12, 0));
-        if (alarmIcon != null) alarmIcon.setColor(resolve(13, 1));
-        if (bluetoothIcon != null) bluetoothIcon.setColor(resolve(14, 2));
-        if (soundIcon != null) soundIcon.setColor(soundIcon.isShape(SymbolIcon.MUTE)
+        if (shouldColor(airplaneIcon, animationOnly)) airplaneIcon.setColor(resolve(12, 0));
+        if (shouldColor(alarmIcon, animationOnly)) alarmIcon.setColor(resolve(13, 1));
+        if (shouldColor(bluetoothIcon, animationOnly)) bluetoothIcon.setColor(resolve(14, 2));
+        if (shouldColor(soundIcon, animationOnly)) soundIcon.setColor(soundIcon.isShape(SymbolIcon.MUTE)
             ? resolve(16, 4) : resolve(15, 3));
         // TEST41: NFC and cellular signal keep separate saved colors and rainbow toggles.
         // Their former shared slot 5 made both rainbow colors identical at every instant.
         // Slot 10 offsets NFC by ~half a seven-color cycle, without changing other icons.
-        if (nfcIcon != null) nfcIcon.setColor(resolve(17, 10));
-        if (vpnIcon != null) vpnIcon.setColor(resolve(18, 6));
-        if (dndIcon != null) dndIcon.setColor(resolve(19, 7));
+        if (shouldColor(nfcIcon, animationOnly)) nfcIcon.setColor(resolve(17, 10));
+        if (shouldColor(vpnIcon, animationOnly)) vpnIcon.setColor(resolve(18, 6));
+        if (shouldColor(dndIcon, animationOnly)) dndIcon.setColor(resolve(19, 7));
     }
 
     private void removeOverlay() {
+        handler.removeCallbacks(deferredGeometryCheck);
+        geometryCheckPending = false;
         handler.removeCallbacks(statusTask);
         handler.removeCallbacks(rainbowTask);
         if (hasServiceWindow && overlay != null) {
