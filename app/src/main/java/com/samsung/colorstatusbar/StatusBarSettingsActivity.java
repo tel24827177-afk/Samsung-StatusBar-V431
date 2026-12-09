@@ -210,6 +210,8 @@ public class StatusBarSettingsActivity extends Activity {
         note("獨立於三星省電模式；熄屏移除狀態列浮動視窗，亮屏後重新建立。若鎖屏或摺疊切換異常，可關閉此選項。亮屏動畫速度及原本邊框設定不變。");
         addCheckBox("smart_power_stage2", "第二階段：亮屏減少重複運算", true);
         note("快取七彩配色、跳過隱藏圖標動畫、合併重複的尺寸檢查。原有動畫頻率、秒數、充電動畫及邊框維持原樣；可獨立關閉以比較。");
+        addCheckBox("smart_power_stage3", "第三階段：七彩邊框高效率繪圖", true);
+        note("以快取漸層取代逐段繪圖，維持原本40毫秒更新及流動速度。固定色不持續重繪；若色彩或方向不符合原本效果，可關閉此選項切回舊引擎。");
         heading("位置、大小與間距", 18);
         addSlider("left", "左側邊距", 12, 0, 80, " dp");
         addSlider("right", "右側邊距", 12, 0, 80, " dp");
@@ -247,7 +249,7 @@ public class StatusBarSettingsActivity extends Activity {
         addCheckBox("show_nfc", "顯示 NFC（預設隱藏 N）", false);
         addCheckBox("show_vpn", "顯示 VPN", true);
         addCheckBox("show_dnd", "顯示勿擾模式", true);
-        heading("V4.31 TEST54（第二階段智慧省電）｜3Minit 風格電池圖庫", 18);
+        heading("V4.31 TEST55（第三階段智慧省電）｜3Minit 風格電池圖庫", 18);
         note("18、19 號已依參考圖片改為直立金屬電池的向量繪製版；非照片原圖。充電時有動態效果。");
         final String[] batteryStyles = {
             "01 極光波浪", "02 V4.30 原版電池", "03 RGB 五色", "04 數字電量光環",
