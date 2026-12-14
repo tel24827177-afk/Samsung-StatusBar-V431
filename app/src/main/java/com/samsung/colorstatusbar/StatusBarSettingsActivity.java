@@ -36,7 +36,7 @@ import android.widget.Toast;
 import java.util.ArrayList;
 
 /** V2 full settings: one-line date, live icons, editable palette and rainbow animation. */
-public class StatusBarSettingsActivity extends Activity {
+public class StatusBarSettingsActivity extends SettingsThemeActivity {
     private LinearLayout root;
     private TextView state;
     private SharedPreferences settings;
@@ -176,6 +176,7 @@ public class StatusBarSettingsActivity extends Activity {
         close.setText("關閉圖庫");
         close.setOnClickListener(v -> dialog.dismiss());
         content.addView(close);
+        styleSettings(close);
         scroll.addView(content);
         dialog.setContentView(scroll);
         android.view.Window window = dialog.getWindow();
@@ -198,13 +199,14 @@ public class StatusBarSettingsActivity extends Activity {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(12), dp(18), dp(30));
-        root.setBackgroundColor(Color.WHITE);
+        root.setBackgroundColor(settingsBackground());
         scroll.addView(root);
 
         heading("三星彩色狀態列 V3｜畫面穩定修正版", 22);
         note("無障礙浮動列可顯示在頂部，但是否能完整覆蓋原生列、與第三方邊緣燈的前後層次，仍取決於三星系統。這項服務不讀取其他 App 的畫面文字。");
         note("第一次使用：按『啟動／更新』後，到系統『已安裝的應用程式／無障礙』啟用『三星彩色狀態列 V3』。啟用後會自動出現；再回此頁調整樣式。");
 
+        Button themeButton=new Button(this);themeButton.setText("共用介面設定（淺色／深色／主題色）");root.addView(themeButton);themeButton.setOnClickListener(v->showThemeSettings());
         heading("智慧省電", 18);
         addCheckBox("smart_power", "熄屏暫停狀態列更新，亮屏自動恢復", true);
         note("獨立於三星省電模式；熄屏移除狀態列浮動視窗，亮屏後重新建立。若鎖屏或摺疊切換異常，可關閉此選項。亮屏動畫速度及原本邊框設定不變。");
@@ -319,7 +321,7 @@ public class StatusBarSettingsActivity extends Activity {
                 shape.setColor(chosenColor);
                 shape.setCornerRadius(dp(9));
                 shape.setStroke(dp(1), 0xFF9E9E9E);
-                swatch.setBackground(shape);
+                swatch.setBackground(shape);swatch.setTag("palette-swatch");
                 LinearLayout.LayoutParams sw = new LinearLayout.LayoutParams(0, dp(38), 1);
                 sw.setMargins(dp(2), dp(3), dp(2), dp(3));
                 line.addView(swatch, sw);
@@ -350,7 +352,7 @@ public class StatusBarSettingsActivity extends Activity {
         refreshPreview();
         colorItemRainbow = new CheckBox(this);
         colorItemRainbow.setText("只有目前選取的項目使用七彩變色");
-        colorItemRainbow.setTextColor(Color.BLACK);
+        colorItemRainbow.setTextColor(settingsForeground());
         colorItemRainbow.setTextSize(15);
         root.addView(colorItemRainbow);
         colorItemRainbow.setOnCheckedChangeListener((button, checked) -> {
@@ -394,7 +396,7 @@ public class StatusBarSettingsActivity extends Activity {
         });
         state = label("狀態：等待啟動。若訊號或藍牙資料未顯示，請確認權限與系統限制。", 14);
         root.addView(state);
-        setContentView(scroll);
+        setContentView(scroll);styleSettings(root);
     }
 
     private void addRainbowEditor(int index) {
@@ -442,7 +444,7 @@ public class StatusBarSettingsActivity extends Activity {
     private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
     private TextView label(String value, int sp) {
         TextView t = new TextView(this);
-        t.setText(value); t.setTextColor(Color.BLACK); t.setTextSize(sp);
+        t.setText(value); t.setTextColor(settingsForeground()); t.setTextSize(sp);
         t.setPadding(0, dp(8), 0, dp(5));
         return t;
     }
@@ -451,7 +453,7 @@ public class StatusBarSettingsActivity extends Activity {
 
     private void addCheckBox(String key, String text, boolean def) {
         CheckBox box = new CheckBox(this);
-        box.setText(text); box.setTextColor(Color.BLACK); box.setTextSize(15);
+        box.setText(text); box.setTextColor(settingsForeground()); box.setTextSize(15);
         box.setChecked(settings.getBoolean(key, def));
         root.addView(box);
         box.setOnCheckedChangeListener((button, checked) -> {

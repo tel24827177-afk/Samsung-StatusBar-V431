@@ -13,7 +13,7 @@ public final class EdgeStripView extends View {
  private final Matrix gradientMatrix=new Matrix();
  private final Matrix reverseMatrix=new Matrix();
  private final SharedPreferences.OnSharedPreferenceChangeListener edgeListener=(p,key)->{
-  if(key==null||key.equals("multi_count")||key.startsWith("multi_color_")||key.equals("flow_direction")){
+  if(key==null||key.equals("multi_count")||key.startsWith("multi_color_")||key.equals("flow_direction")||key.equals("palette_refresh_token")||key.equals("mode")){
    rebuildGradient();invalidate();
   }
  };

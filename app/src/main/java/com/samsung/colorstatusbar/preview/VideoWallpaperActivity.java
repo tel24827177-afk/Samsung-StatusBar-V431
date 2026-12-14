@@ -15,38 +15,29 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import java.util.ArrayList;
 
-public final class VideoWallpaperActivity extends Activity {
+public final class VideoWallpaperActivity extends com.samsung.colorstatusbar.SettingsThemeActivity {
     // Retain TEST56 home preference keys for existing installations.
     static final String PREF="local_video_wallpaper", LOCK_PREF="local_video_wallpaper_lock", URI="video_uri", NAME="video_name", CROP="fill_crop", ZOOM="video_zoom", WIDTH="video_width", HEIGHT="video_height", X="video_x", Y="video_y";
     private static final int PICK_HOME=561, PICK_LOCK=562, EDIT_HOME=601, EDIT_LOCK=602;
     static final String AUDIO="media_audio", SWIPE="media_swipe", TAP="media_tap", REPEAT_ALL="media_repeat_all", RESTART="media_restart";
     private final TextView[] selected=new TextView[2];
     private final LinearLayout[] libraries=new LinearLayout[2];
-    private SharedPreferences ui;
-    private int accent;
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private SharedPreferences prefs(int slot){return getSharedPreferences(slot==0?PREF:LOCK_PREF,MODE_PRIVATE);}
     private void button(LinearLayout root,String title,Runnable action){
-        Button b=new Button(this);b.setText(title);b.setAllCaps(false);if(accent!=0){b.setBackgroundTintList(ColorStateList.valueOf(accent));b.setTextColor(Color.WHITE);}root.addView(b);b.setOnClickListener(v->action.run());
+        Button b=new Button(this);b.setText(title);b.setAllCaps(false);styleSettings(b);root.addView(b);b.setOnClickListener(v->action.run());
     }
     private void info(LinearLayout root,String text,int size){
         TextView t=new TextView(this);t.setText(text);t.setTextSize(size);t.setPadding(0,dp(8),0,dp(8));root.addView(t);
     }
     @Override public void onCreate(Bundle state){
-        ui=getSharedPreferences("wallpaper_ui",MODE_PRIVATE);
-        setTheme(ui.getBoolean("dark",false)?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
-        accent=ui.getInt("accent",0);
         super.onCreate(state);
         ScrollView scroll=new ScrollView(this);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(16),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
         button(root,"‹ 返回",()->finish());
-        info(root,"影片動態桌布｜V4.31 TEST63",24);
+        info(root,"影片動態桌布｜V4.31 TEST64",24);
         info(root,"主畫面與鎖定螢幕各有獨立影片及比例。循環播放、預設靜音；不可見或熄屏時釋放播放器。影片留在手機原本位置，不上傳。",16);
-        button(root,"桌布介面設定",()->new AlertDialog.Builder(this).setTitle("介面設定").setItems(new String[]{"淺色模式","深色模式","預設色","海洋藍","紫色","青綠色"},(d,i)->{
-            if(i<2)ui.edit().putBoolean("dark",i==1).apply();
-            else ui.edit().putInt("accent",new int[]{0,0xff2962b8,0xff7750a3,0xff087e80}[i-2]).apply();
-            recreate();
-        }).show());
+        button(root,"共用介面設定（淺色／深色／主題色）",()->showThemeSettings());
         section(root,0);
         android.view.View divider=new android.view.View(this);divider.setBackgroundColor(0xffbdbdbd);
         LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,dp(1));line.setMargins(0,dp(16),0,dp(16));root.addView(divider,line);
@@ -55,6 +46,7 @@ public final class VideoWallpaperActivity extends Activity {
         button(root,"恢復其他桌布（開啟系統桌布選擇器）",()->{
             try{startActivity(new Intent(Intent.ACTION_SET_WALLPAPER));}catch(RuntimeException ex){toast("請從三星設定變更桌布");}
         });
+        styleSettings(root);
     }
     private void section(LinearLayout root,int slot){
         final SharedPreferences p=prefs(slot);
@@ -117,7 +109,7 @@ public final class VideoWallpaperActivity extends Activity {
             WallpaperMedia.Item item=items.get(i);final int index=i;
             Button b=new Button(this);b.setAllCaps(false);
             b.setText((item.uri.equals(p.getString(URI,""))?"✓ ":"")+(i+1)+". "+item.label()+"｜"+item.name);
-            root.addView(b);
+            root.addView(b);styleSettings(b);
             b.setOnClickListener(v->{WallpaperMedia.save(p,items,item);refresh(slot);});
             b.setOnLongClickListener(v->{
                 new AlertDialog.Builder(this).setTitle(item.name).setItems(new String[]{"設為目前素材","往前移動","往後移動","移除（不刪除原始檔）"},(d,which)->{
