@@ -49,7 +49,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   ScrollView scroll=new ScrollView(this);LinearLayout root=new LinearLayout(this);
   root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
   button(root,"‹ 返回",()->finish());
-  label(root,"網頁素材下載｜V4.31 TEST78",23);
+  label(root,"網頁素材下載｜V4.31 TEST79",23);
   label(root,"支援 Pinterest、Google 分享轉址、一般公開 HTTPS 網頁及直接素材網址。下載你有權使用的 MP4、GIF、JPG、PNG、WebP。依實際檔案內容驗證格式；不登入、不繞過限制。YouTube 可嘗試下載來源直接提供的 MP4，或在手機內合併可直接取得的未加密影像與音訊；若未開放，請從官方下載後匯入。",15);
   link=new EditText(this);link.setSingleLine(false);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setHint("貼上 YouTube、Pinterest、Google 分享或公開 HTTPS 素材連結");root.addView(link);
   Intent incoming=getIntent();if(Intent.ACTION_SEND.equals(incoming.getAction())){String v=incoming.getStringExtra(Intent.EXTRA_TEXT);if(v!=null)link.setText(v);}
@@ -635,23 +635,32 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
  private WallpaperMedia.Item downloadYoutubeAdaptive(JSONObject streaming,int requestedHeight,boolean allowSilent,TreeSet<Integer> progressive)throws IOException{
   JSONArray a=streaming==null?null:streaming.optJSONArray("adaptiveFormats");
   URL video=null,audio=null;int bestHeight=-1,bestVideoRate=-1,bestAudioRate=-1;
-  int videoCount=0,audioCount=0,unavailable=0;TreeSet<Integer> heights=new TreeSet<>(progressive);
+  int videoCount=0,audioCount=0,unavailable=0,all=0,direct=0,noUrl=0,cipher=0,protectedCount=0,invalid=0,otherDirect=0,av1Count=0;TreeMap<String,Integer> directTypes=new TreeMap<>();TreeSet<Integer> heights=new TreeSet<>(progressive);
   if(a!=null)for(int i=0;i<a.length();i++){
    JSONObject f=a.optJSONObject(i);if(f==null)continue;
    String type=f.optString("mimeType").toLowerCase(Locale.ROOT);
-   // MP4 with AVC/AAC is broadly compatible with the device wallpaper player.
-   boolean v=type.startsWith("video/mp4")&&type.contains("avc1")&&f.optString("audioQuality").isEmpty();
+   all++;
+   boolean protectedTrack=f.has("drmFamilies")||f.has("drmTrackType")||f.has("licenseInfos");
+   boolean signed=f.has("signatureCipher")||f.has("cipher");
+   URL u=directYoutubeTrack(f);
+   if(protectedTrack)protectedCount++;else if(signed)cipher++;else if(f.optString("url").isEmpty())noUrl++;else if(u==null)invalid++;
+   if(u!=null){direct++;String k=type.split(";")[0];if(k.matches("(video|audio)/[a-z0-9.+-]{1,32}"))directTypes.put(k,directTypes.getOrDefault(k,0)+1);}
+   boolean av1=type.contains("av01")&&Build.VERSION.SDK_INT>=34;
+   boolean v=type.startsWith("video/mp4")&&(type.contains("avc1")||av1)&&f.optString("audioQuality").isEmpty();
    boolean au=type.startsWith("audio/mp4")&&type.contains("mp4a");
-   if(!v&&!au)continue;
-   URL u=directYoutubeTrack(f);if(u==null){unavailable++;continue;}
+   if(!v&&!au){if(u!=null)otherDirect++;continue;}
+   if(u==null){unavailable++;continue;}
+   if(v&&av1)av1Count++;
    int rate=f.optInt("bitrate",0);
    if(v){int h=youtubeHeight(f);if(h<=0||h>1080)continue;videoCount++;heights.add(h);
     if((requestedHeight==0||h==requestedHeight)&&(h>bestHeight||(h==bestHeight&&rate>bestVideoRate))){video=u;bestHeight=h;bestVideoRate=rate;}
    }else{audioCount++;if(rate>bestAudioRate){audio=u;bestAudioRate=rate;}}
   }
-  diagnostic+="\n直接 AVC 影像："+videoCount+"；直接 AAC 音訊："+audioCount+"；無直接網址／受保護／不適用："+unavailable;
+  diagnostic+="\n全部獨立格式："+all+"；直接可用網址："+direct+"；缺少網址："+noUrl+"；簽章欄位："+cipher+"；保護欄位："+protectedCount+"；其他無效："+invalid;
+  diagnostic+="\n直接網址的媒體類型："+directTypes+"；其他直接格式："+otherDirect;
+  diagnostic+="\n可選 AVC／AV1 影像："+videoCount+"（AV1 候選："+av1Count+"）；AAC 音訊："+audioCount+"；相容候選但無直接網址："+unavailable;
   diagnostic+="\n可用 MP4 畫質："+heights;
-  if(video==null)throw new IOException(heights.isEmpty()?"沒有可直接下載的未加密 MP4 影像，請使用官方下載後匯入":"所選畫質不可用，可用畫質："+heights+"；請選自動或相符畫質");
+  if(video==null)throw new IOException(heights.isEmpty()?(direct==0?"全部獨立格式都沒有通過直接網址檢查；請使用官方下載後匯入":"有直接網址，但沒有相容的 AVC／AV1 MP4 影像；請使用官方下載後匯入"):"所選畫質不可用，可用畫質："+heights+"；請選自動或相符畫質");
   if(audio==null&&!allowSilent)throw new IOException("只有可直接取得的影像，沒有直接 AAC 音訊；如只作桌布可勾選允許無聲 MP4");
   File vf=null,af=null,out=null;
   try{
@@ -696,7 +705,8 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   android.media.MediaMuxer mux=null;boolean started=false;
   try{
    android.media.MediaFormat vf=selectYoutubeTrack(v,video,"video/");
-   if(!"video/avc".equals(vf.getString(android.media.MediaFormat.KEY_MIME)))throw new IOException("影像不是相容的 AVC 格式");
+   String videoMime=vf.getString(android.media.MediaFormat.KEY_MIME);
+   if(!"video/avc".equals(videoMime)&&!(Build.VERSION.SDK_INT>=34&&"video/av01".equals(videoMime)))throw new IOException("影像不是相容的 AVC／AV1 格式");
    android.media.MediaFormat af=audio==null?null:selectYoutubeTrack(a,audio,"audio/");
    if(af!=null&&!"audio/mp4a-latm".equals(af.getString(android.media.MediaFormat.KEY_MIME)))throw new IOException("音訊不是相容的 AAC 格式");
    mux=new android.media.MediaMuxer(out.getAbsolutePath(),android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
@@ -734,7 +744,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   if(youtube&&!"video".equals(kind)&&!"auto".equals(kind)){toast("YouTube 影片請選 MP4 或自動辨識");return;}
   final int requestedHeight=new int[]{0,360,480,720,1080}[Math.max(0,youtubeQuality.getSelectedItemPosition())];
   final boolean allowSilent=youtubeSilent.isChecked();
-  diagnostic="TEST78｜素材類型："+kind+"\n開始解析："+u.getHost();
+  diagnostic="TEST79｜素材類型："+kind+"\n開始解析："+u.getHost();
   download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);state.setText("正在解析公開素材…");
   task=worker.submit(()->{
    try{
