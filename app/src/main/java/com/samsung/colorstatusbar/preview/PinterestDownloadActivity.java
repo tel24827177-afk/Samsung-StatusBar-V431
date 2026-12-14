@@ -48,7 +48,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   ScrollView scroll=new ScrollView(this);LinearLayout root=new LinearLayout(this);
   root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
   button(root,"‹ 返回",()->finish());
-  label(root,"網頁素材下載｜V4.31 TEST75",23);
+  label(root,"網頁素材下載｜V4.31 TEST76",23);
   label(root,"支援 Pinterest、Google 分享轉址、一般公開 HTTPS 網頁及直接素材網址。下載你有權使用的 MP4、GIF、JPG、PNG、WebP。依實際檔案內容驗證格式；不登入、不繞過限制。YouTube 一般影片及 Shorts 可嘗試下載來源直接提供的有聲 MP4；若未開放，請從官方下載後匯入。",15);
   link=new EditText(this);link.setSingleLine(false);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setHint("貼上 YouTube、Pinterest、Google 分享或公開 HTTPS 素材連結");root.addView(link);
   Intent incoming=getIntent();if(Intent.ACTION_SEND.equals(incoming.getAction())){String v=incoming.getStringExtra(Intent.EXTRA_TEXT);if(v!=null)link.setText(v);}
@@ -405,14 +405,17 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
     throw new IOException("不支援私人或保留網路位址");
   }
  }
- private HttpURLConnection genericConnect(URL url)throws IOException{
+ private HttpURLConnection genericConnect(URL url)throws IOException{return genericConnect(url,false);}
+ private HttpURLConnection genericConnect(URL url,boolean youtubePage)throws IOException{
   for(int i=0;i<10;i++){
    if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+   if(youtubePage&&!youtubeHost(url.getHost()))throw new IOException("YouTube 網頁轉址至其他服務，請使用官方網站");
    publicAddress(url);
    HttpURLConnection c=(HttpURLConnection)url.openConnection(java.net.Proxy.NO_PROXY);active=c;
    c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setConnectTimeout(15000);c.setReadTimeout(20000);
-   c.setRequestProperty("Cache-Control","no-cache");c.setRequestProperty("User-Agent","Mozilla/5.0 (Android)");
-   c.setRequestProperty("Accept","text/html,application/xhtml+xml,image/gif,image/webp,image/png,image/jpeg,video/mp4,application/octet-stream");
+   c.setRequestProperty("Cache-Control","no-cache");c.setRequestProperty("User-Agent",youtubePage?"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36":"Mozilla/5.0 (Android)");
+   c.setRequestProperty("Accept",youtubePage?"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8":"text/html,application/xhtml+xml,image/gif,image/webp,image/png,image/jpeg,video/mp4,application/octet-stream");
+   if(youtubePage)c.setRequestProperty("Accept-Language","zh-TW,zh;q=0.9,en;q=0.7");
    c.setRequestProperty("Accept-Encoding","identity");
    int status;try{status=c.getResponseCode();}catch(IOException ex){c.disconnect();throw ex;}
    diagnostic+="\n公開來源 HTTP "+status+"｜"+url.getHost();
@@ -552,7 +555,8 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   String id=youtubeId(input);
   diagnostic+="\nYouTube：已辨識單支影片（"+(input.getPath().startsWith("/shorts/")?"Shorts":"一般影片")+"）";
   showState("正在檢查 YouTube 公開 MP4…",-1);
-  HttpURLConnection c=genericConnect(new URL("https://www.youtube.com/watch?v="+id));
+  diagnostic+="\n網頁模式：一般電腦版 HTML（不登入、不使用替代 API）";
+  HttpURLConnection c=genericConnect(new URL("https://www.youtube.com/watch?v="+id),true);
   String html;
   try{
    if(!youtubeHost(c.getURL().getHost()))throw new IOException("YouTube 要求登入或同意設定，請使用官方下載");
@@ -565,6 +569,10 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
    }
    html=new String(out.toByteArray(),StandardCharsets.UTF_8);
    diagnostic+="\n網頁大小："+out.size()+" bytes";
+   Matcher pageTitle=Pattern.compile("<title[^>]*>([^<]{0,160})</title>",Pattern.CASE_INSENSITIVE).matcher(html);
+   if(pageTitle.find()){String title=pageTitle.group(1).replaceAll("[\\r\\n\\t]"," ").trim();if(!title.contains("://"))diagnostic+="\n頁面標題："+title;}
+   String lower=html.toLowerCase(Locale.ROOT);
+   diagnostic+="\n頁面狀態標記：登入提示="+(lower.contains("sign in to confirm")||lower.contains("confirm you’re not a bot")||lower.contains("confirm you're not a bot"))+"；同意提示="+(lower.contains("consent.youtube.com")||lower.contains("before you continue"))+"；需要 JavaScript="+(lower.contains("enable javascript")||lower.contains("javascript is disabled"));
   }finally{c.disconnect();active=null;}
   JSONObject player=youtubePlayer(html,id),status=player.optJSONObject("playabilityStatus"),details=player.optJSONObject("videoDetails");
   String code=status==null?"MISSING":status.optString("status","MISSING");
@@ -601,7 +609,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   final boolean youtube=youtubeHost(u.getHost());
   if(youtube&&!"video".equals(kind)&&!"auto".equals(kind)){toast("YouTube 影片請選 MP4 或自動辨識");return;}
   final int requestedHeight=new int[]{0,360,480,720,1080}[Math.max(0,youtubeQuality.getSelectedItemPosition())];
-  diagnostic="TEST75｜素材類型："+kind+"\n開始解析："+u.getHost();
+  diagnostic="TEST76｜素材類型："+kind+"\n開始解析："+u.getHost();
   download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);state.setText("正在解析公開素材…");
   task=worker.submit(()->{
    try{
