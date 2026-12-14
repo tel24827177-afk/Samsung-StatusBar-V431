@@ -24,6 +24,8 @@ final class WallpaperVideoRenderer implements AutoCloseable {
     private SurfaceTexture frames;
     private Surface input;
     private final SharedPreferences prefs;
+    private boolean previewOverride,previewCrop;
+    private float previewZoom=1f,previewWidth=1f,previewHeight=1f,previewX,previewY;
     private final Runnable failure;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final FloatBuffer vertices=buffer(new float[]{-1,-1, 1,-1, -1,1, 1,1});
@@ -70,6 +72,7 @@ final class WallpaperVideoRenderer implements AutoCloseable {
     void resize(int w,int h){width=Math.max(1,w);height=Math.max(1,h);redraw();}
     void videoSize(int w,int h){videoWidth=w;videoHeight=h;}
     void redraw(){if(hasFrame)draw(false);}
+    void previewGeometry(boolean crop,float zoom,float w,float h,float x,float y){previewOverride=true;previewCrop=crop;previewZoom=zoom/100f;previewWidth=w/100f;previewHeight=h/100f;previewX=x/100f;previewY=y/100f;redraw();}
     private static FloatBuffer buffer(float[] a){FloatBuffer b=ByteBuffer.allocateDirect(a.length*4).order(ByteOrder.nativeOrder()).asFloatBuffer();b.put(a).position(0);return b;}
     private static void check(boolean ok,String what){if(!ok)throw new IllegalStateException("Wallpaper EGL "+what);}
     private void bind(){check(EGL14.eglMakeCurrent(display,window,window,context),"make current");}
@@ -96,17 +99,17 @@ final class WallpaperVideoRenderer implements AutoCloseable {
                 int[] size=new int[2];
                 if(EGL14.eglQuerySurface(display,window,EGL14.EGL_WIDTH,size,0)&&EGL14.eglQuerySurface(display,window,EGL14.EGL_HEIGHT,size,1)&&size[0]>0&&size[1]>0){width=size[0];height=size[1];}
                 float sx=1f,sy=1f;
-                if(prefs.getBoolean(VideoWallpaperActivity.CROP,true)&&videoWidth>0&&videoHeight>0){
+                if((previewOverride?previewCrop:prefs.getBoolean(VideoWallpaperActivity.CROP,true))&&videoWidth>0&&videoHeight>0){
                     float ratio=(videoWidth/(float)videoHeight)/(width/(float)height);
                     sx=Math.max(1f,ratio);sy=Math.max(1f,1f/ratio);
                 }
-                float zoom=factor(VideoWallpaperActivity.ZOOM,50,300,100);
-                sx*=zoom*factor(VideoWallpaperActivity.WIDTH,50,200,100);
-                sy*=zoom*factor(VideoWallpaperActivity.HEIGHT,50,200,100);
+                float zoom=previewOverride?previewZoom:factor(VideoWallpaperActivity.ZOOM,50,300,100);
+                sx*=zoom*(previewOverride?previewWidth:factor(VideoWallpaperActivity.WIDTH,50,200,100));
+                sy*=zoom*(previewOverride?previewHeight:factor(VideoWallpaperActivity.HEIGHT,50,200,100));
                 GLES20.glViewport(0,0,width,height);GLES20.glClearColor(0,0,0,1);GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
                 GLES20.glUseProgram(program);GLES20.glActiveTexture(GLES20.GL_TEXTURE0);GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,texture);
                 GLES20.glUniform1i(uVideo,0);GLES20.glUniformMatrix4fv(uTex,1,false,matrix,0);
-                GLES20.glUniform4f(uGeometry,sx,sy,factor(VideoWallpaperActivity.X,-100,100,0),-factor(VideoWallpaperActivity.Y,-100,100,0));
+                GLES20.glUniform4f(uGeometry,sx,sy,previewOverride?previewX:factor(VideoWallpaperActivity.X,-100,100,0),-(previewOverride?previewY:factor(VideoWallpaperActivity.Y,-100,100,0)));
                 vertices.position(0);coords.position(0);
                 GLES20.glEnableVertexAttribArray(aPos);GLES20.glEnableVertexAttribArray(aTex);
                 GLES20.glVertexAttribPointer(aPos,2,GLES20.GL_FLOAT,false,0,vertices);GLES20.glVertexAttribPointer(aTex,2,GLES20.GL_FLOAT,false,0,coords);

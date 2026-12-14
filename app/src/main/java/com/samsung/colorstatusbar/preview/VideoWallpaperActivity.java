@@ -18,7 +18,10 @@ import java.util.ArrayList;
 public final class VideoWallpaperActivity extends Activity {
     // Retain TEST56 home preference keys for existing installations.
     static final String PREF="local_video_wallpaper", LOCK_PREF="local_video_wallpaper_lock", URI="video_uri", NAME="video_name", CROP="fill_crop", ZOOM="video_zoom", WIDTH="video_width", HEIGHT="video_height", X="video_x", Y="video_y";
-    private static final int PICK_HOME=561, PICK_LOCK=562;
+    private static final int PICK_HOME=561, PICK_LOCK=562, EDIT_HOME=601, EDIT_LOCK=602;
+    private final SeekBar[][] adjustmentBars=new SeekBar[2][];
+    private final RadioGroup[] ratioGroups=new RadioGroup[2];
+    private final int[][] ratioIds=new int[2][2];
     static final String AUDIO="media_audio", SWIPE="media_swipe", TAP="media_tap", REPEAT_ALL="media_repeat_all", RESTART="media_restart";
     private final TextView[] selected=new TextView[2];
     private final LinearLayout[] libraries=new LinearLayout[2];
@@ -40,7 +43,7 @@ public final class VideoWallpaperActivity extends Activity {
         ScrollView scroll=new ScrollView(this);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(16),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
         button(root,"‹ 返回",()->finish());
-        info(root,"影片動態桌布｜V4.31 TEST59",24);
+        info(root,"影片動態桌布｜V4.31 TEST60",24);
         info(root,"主畫面與鎖定螢幕各有獨立影片及比例。循環播放、預設靜音；不可見或熄屏時釋放播放器。影片留在手機原本位置，不上傳。",16);
         button(root,"桌布介面設定",()->new AlertDialog.Builder(this).setTitle("介面設定").setItems(new String[]{"淺色模式","深色模式","預設色","海洋藍","紫色","青綠色"},(d,i)->{
             if(i<2)ui.edit().putBoolean("dark",i==1).apply();
@@ -68,6 +71,7 @@ public final class VideoWallpaperActivity extends Activity {
         mediaButton(types,"模板",()->templates(slot));
         info(root,"已加入的項目（點選套用／長按管理）",16);
         libraries[slot]=new LinearLayout(this);libraries[slot].setOrientation(LinearLayout.VERTICAL);root.addView(libraries[slot]);refresh(slot);
+        button(root,"即時預覽／手勢調整"+title,()->openEditor(slot));
         toggle(root,p,AUDIO,"影片聲音（預設關閉）",false);
         toggle(root,p,TAP,"雙擊桌布播放／暫停（實驗）",false);
         toggle(root,p,SWIPE,"左右滑動切換素材（實驗）",false);
@@ -78,10 +82,10 @@ public final class VideoWallpaperActivity extends Activity {
         RadioGroup group=new RadioGroup(this);
         RadioButton crop=new RadioButton(this);crop.setId(android.view.View.generateViewId());crop.setText("滿版裁切（保持比例）");group.addView(crop);
         RadioButton stretch=new RadioButton(this);stretch.setId(android.view.View.generateViewId());stretch.setText("拉伸填滿（可能變形）");group.addView(stretch);
-        root.addView(group);group.check(p.getBoolean(CROP,true)?crop.getId():stretch.getId());
+        root.addView(group);ratioGroups[slot]=group;ratioIds[slot][0]=crop.getId();ratioIds[slot][1]=stretch.getId();group.check(p.getBoolean(CROP,true)?crop.getId():stretch.getId());
         group.setOnCheckedChangeListener((g,id)->p.edit().putBoolean(CROP,id==crop.getId()).apply());
         info(root,"自由調整影片大小與位置",18);
-        SeekBar[] bars=new SeekBar[5];
+        SeekBar[] bars=new SeekBar[5];adjustmentBars[slot]=bars;
         bars[0]=slider(root,p,ZOOM,"整體縮放",50,300,100,"%");
         bars[1]=slider(root,p,WIDTH,"左右寬度",50,200,100,"%");
         bars[2]=slider(root,p,HEIGHT,"上下高度",50,200,100,"%");
@@ -91,16 +95,27 @@ public final class VideoWallpaperActivity extends Activity {
             p.edit().putInt(ZOOM,100).putInt(WIDTH,100).putInt(HEIGHT,100).putInt(X,0).putInt(Y,0).apply();
             bars[0].setProgress(50);bars[1].setProgress(50);bars[2].setProgress(50);bars[3].setProgress(100);bars[4].setProgress(100);
         });
-        info(root,"調整後按下方預覽查看效果。滿版裁切保持原比例；拉伸填滿以整個畫面為基準。縮小或移動後露出的區域為黑色。",14);
-        button(root,"預覽／套用"+title+"桌布",()->{
-            if(p.getString(URI,"").isEmpty()){toast("請先選擇"+title+"素材");return;}
-            try{
-                Intent i=new Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER);
-                i.putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,new ComponentName(this,slot==0?LocalVideoWallpaperService.class:LockVideoWallpaperService.class));
-                toast("請在系統畫面選擇「"+(slot==0?"主畫面":"螢幕鎖定")+"」");
-                startActivity(i);
-            }catch(RuntimeException ex){toast("系統無法開啟動態桌布預覽");}
-        });
+        info(root,"可進入即時編輯器雙指縮放、單指拖曳或精細調整。縮小後露出的區域為黑色。",14);
+        button(root,"預覽／套用"+title+"桌布",()->openEditor(slot));
+    }
+    private void openEditor(int slot){
+        if(WallpaperMedia.active(prefs(slot))==null){toast("請先選擇素材");return;}
+        Intent i=new Intent(this,WallpaperEditorActivity.class);i.putExtra("slot",slot);
+        startActivityForResult(i,slot==0?EDIT_HOME:EDIT_LOCK);
+    }
+    private void applyWallpaper(int slot){
+        try{
+            Intent i=new Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER);
+            i.putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,new ComponentName(this,slot==0?LocalVideoWallpaperService.class:LockVideoWallpaperService.class));
+            toast("請在系統畫面選擇「"+(slot==0?"主畫面":"螢幕鎖定")+"」");
+            startActivity(i);
+        }catch(RuntimeException ex){toast("系統無法開啟動態桌布預覽");}
+    }
+    private void refreshAdjustments(int slot){
+        SharedPreferences p=prefs(slot);SeekBar[] bars=adjustmentBars[slot];if(bars==null)return;
+        int[] values={p.getInt(ZOOM,100)-50,p.getInt(WIDTH,100)-50,p.getInt(HEIGHT,100)-50,p.getInt(X,0)+100,p.getInt(Y,0)+100};
+        for(int j=0;j<bars.length;j++)bars[j].setProgress(values[j]);
+        ratioGroups[slot].check(ratioIds[slot][p.getBoolean(CROP,true)?0:1]);
     }
     private SeekBar slider(LinearLayout root,SharedPreferences p,String key,String name,int min,int max,int def,String unit){
         TextView label=new TextView(this);label.setTextSize(16);root.addView(label);
@@ -169,6 +184,10 @@ public final class VideoWallpaperActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==EDIT_HOME||request==EDIT_LOCK){
+            if(result==RESULT_OK){int slot=request==EDIT_HOME?0:1;refreshAdjustments(slot);if(data!=null&&data.getBooleanExtra("apply",false))applyWallpaper(slot);}
+            return;
+        }
         if((request!=PICK_HOME&&request!=PICK_LOCK)||result!=RESULT_OK||data==null||data.getData()==null)return;
         int slot=request==PICK_HOME?0:1;
         SharedPreferences p=prefs(slot);
