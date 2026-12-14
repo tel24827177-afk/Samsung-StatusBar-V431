@@ -60,6 +60,7 @@ final class WallpaperVideoRenderer implements AutoCloseable {
         }catch(RuntimeException e){close();throw e;}
     }
     Surface inputSurface(){return input;}
+    void setInputSize(int w,int h){if(frames!=null)frames.setDefaultBufferSize(w,h);}
     static boolean isAdjustment(String k){
         return VideoWallpaperActivity.ZOOM.equals(k)||VideoWallpaperActivity.WIDTH.equals(k)||VideoWallpaperActivity.HEIGHT.equals(k)||VideoWallpaperActivity.X.equals(k)||VideoWallpaperActivity.Y.equals(k);
     }
