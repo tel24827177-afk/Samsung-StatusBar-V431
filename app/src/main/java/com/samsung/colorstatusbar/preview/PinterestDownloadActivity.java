@@ -47,7 +47,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   ScrollView scroll=new ScrollView(this);LinearLayout root=new LinearLayout(this);
   root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
   button(root,"‹ 返回",()->finish());
-  label(root,"Pinterest 素材下載｜V4.31 TEST69",23);
+  label(root,"Pinterest 素材下載｜V4.31 TEST70",23);
   label(root,"從 Pinterest 複製或分享連結，下載可直接存取且你有權使用的素材。無須登入、不會把連結傳給第三方下載網站。新版增加原始 GIF 圖片資料解析，仍不支援需要登入或未開放下載的來源。",15);
   link=new EditText(this);link.setSingleLine(false);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setHint("貼上 https://pin.it/… 或 Pinterest 連結");root.addView(link);
   Intent incoming=getIntent();if(Intent.ACTION_SEND.equals(incoming.getAction())){String v=incoming.getStringExtra(Intent.EXTRA_TEXT);if(v!=null)link.setText(v);}
@@ -68,6 +68,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
    Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"video/mp4","image/jpeg","image/png","image/webp","image/gif"});i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,662);
   });
   label(root,"下載紀錄｜加入桌布",20);
+   button(root,"全部清除紀錄（保留檔案）",()->clearAllRecords());
   history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);root.addView(history);refreshHistory();
   styleSettings(root);
  }
@@ -82,7 +83,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   try{getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(SecurityException ex){toast("無法取得持續讀取權限，請從我的檔案選取");return;}
   String name="匯入素材";
   try(Cursor c=getContentResolver().query(u,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst())name=c.getString(0);}catch(Exception ignored){}
-  append(new WallpaperMedia.Item(u.toString(),name,kind));refreshHistory();state.setText("已匯入："+name);
+  append(new WallpaperMedia.Item(u.toString(),name,kind),false);refreshHistory();state.setText("已匯入："+name);
  }
  private static final Pattern PIN_ID=Pattern.compile("/pin/(?:[^/]*--)?([0-9]+)/?");
  private static final Pattern SCRIPT=Pattern.compile("<script\\b[^>]*>(.*?)</script\\s*>",Pattern.CASE_INSENSITIVE|Pattern.DOTALL);
@@ -270,10 +271,10 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   if(!authorized.isChecked()){toast("請先確認你有權下載此素材");return;}
   final URL u;try{u=parse(link.getText().toString());}catch(Exception e){toast(e.getMessage());return;}
   final String kind=kinds.getCheckedRadioButtonId()==100?"video":kinds.getCheckedRadioButtonId()==102?"gif":"image";
-  diagnostic="TEST69｜素材類型："+kind+"\n開始解析："+u.getHost();
+  diagnostic="TEST70｜素材類型："+kind+"\n開始解析："+u.getHost();
   download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);state.setText("正在解析公開素材…");
   task=worker.submit(()->{
-   try{URL media=resolve(u,kind);diagnostic+="\n解析結果：找到相符媒體格式";showState("正在下載素材…",0);WallpaperMedia.Item item=save(media,kind);runOnUiThread(()->{if(closing)return;append(item);state.setText("下載完成："+item.name);refreshHistory();});}
+   try{URL media=resolve(u,kind);diagnostic+="\n解析結果：找到相符媒體格式";showState("正在下載素材…",0);WallpaperMedia.Item item=save(media,kind);runOnUiThread(()->{if(closing)return;append(item,true);state.setText("下載完成："+item.name);refreshHistory();});}
    catch(Exception ex){diagnostic+="\n結果：未完成（"+ex.getClass().getSimpleName()+"）";runOnUiThread(()->{if(!closing)state.setText("下載未完成："+(ex instanceof InterruptedIOException?"已取消或連線逾時":ex.getMessage())+"\n請按「查看／複製解析診斷」。");});}
    finally{runOnUiThread(()->{if(!closing){download.setEnabled(true);progress.setVisibility(View.GONE);}});}
   });
@@ -321,14 +322,86 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
  }
  private static void copy(InputStream in,OutputStream out)throws IOException{byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();out.write(buf,0,n);}}
  private JSONArray records(){try{return new JSONArray(prefs.getString("items","[]"));}catch(Exception e){return new JSONArray();}}
- private void append(WallpaperMedia.Item item){try{JSONArray old=records(),a=new JSONArray();JSONObject o=new JSONObject();o.put("uri",item.uri);o.put("name",item.name);o.put("kind",item.kind);a.put(o);for(int i=0;i<Math.min(99,old.length());i++)a.put(old.get(i));prefs.edit().putString("items",a.toString()).apply();}catch(JSONException ignored){}}
+ private void append(WallpaperMedia.Item item,boolean downloaded){try{JSONArray old=records(),a=new JSONArray();JSONObject o=new JSONObject();o.put("uri",item.uri);o.put("name",item.name);o.put("kind",item.kind);o.put("downloaded",downloaded);a.put(o);for(int i=0;i<Math.min(99,old.length());i++)a.put(old.get(i));prefs.edit().putString("items",a.toString()).apply();}catch(JSONException ignored){}}
  private void refreshHistory(){
   history.removeAllViews();JSONArray a=records();if(a.length()==0){label(history,"尚無下載紀錄",14);return;}
   for(int i=0;i<a.length();i++){JSONObject o=a.optJSONObject(i);if(o==null)continue;WallpaperMedia.Item item=new WallpaperMedia.Item(o.optString("uri"),o.optString("name"),o.optString("kind","video"));
-   button(history,item.label()+"｜"+item.name,()->new AlertDialog.Builder(this).setTitle(item.name).setItems(new String[]{"加入並設為主畫面素材","加入並設為鎖定畫面素材","開啟檔案","移除紀錄（不刪原始檔）"},(d,which)->{if(which<2)addWallpaper(item,which);else if(which==2){try{Intent view=new Intent(Intent.ACTION_VIEW);view.setDataAndType(Uri.parse(item.uri),"video".equals(item.kind)?"video/*":"image/*");view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(view);}catch(Exception e){toast("請從相簿或桌布預覽開啟");}}else removeRecord(item.uri);}).show());
+   final boolean mayOwn=!o.has("downloaded")||o.optBoolean("downloaded",false);
+   LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);history.addView(row);
+   Button entry=button(row,item.label()+"｜"+item.name,()->new AlertDialog.Builder(this).setTitle(item.name).setItems(new String[]{"加入並設為主畫面素材","加入並設為鎖定畫面素材","開啟檔案","移除紀錄／管理檔案"},(d,which)->{if(which<2)addWallpaper(item,which);else if(which==2){try{Intent view=new Intent(Intent.ACTION_VIEW);view.setDataAndType(Uri.parse(item.uri),"video".equals(item.kind)?"video/*":"image/*");view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(view);}catch(Exception e){toast("請從相簿或桌布預覽開啟");}}else showRemove(item,mayOwn);}).show());
+   entry.setLayoutParams(new LinearLayout.LayoutParams(0,android.view.ViewGroup.LayoutParams.WRAP_CONTENT,1f));
+   ImageButton remove=new ImageButton(this);remove.setImageResource(android.R.drawable.ic_menu_delete);remove.setColorFilter(settingsForeground());remove.setContentDescription("清除紀錄："+item.name);remove.setOnClickListener(v->showRemove(item,mayOwn));row.addView(remove,new LinearLayout.LayoutParams(dp(52),dp(48)));
   }
  }
- private void removeRecord(String uri){JSONArray old=records(),a=new JSONArray();for(int i=0;i<old.length();i++){JSONObject o=old.optJSONObject(i);if(o!=null&&!uri.equals(o.optString("uri")))a.put(o);}prefs.edit().putString("items",a.toString()).apply();refreshHistory();}
+ private void clearAllRecords(){
+  if(records().length()==0){toast("尚無下載紀錄");return;}
+  new AlertDialog.Builder(this).setTitle("全部清除下載紀錄？").setMessage("只清空此清單，手機相簿及已加入主畫面／鎖定畫面的桌布素材都會保留。").setNegativeButton("取消",null).setPositiveButton("全部清除",(d,w)->{
+   if(prefs.edit().remove("items").commit()){refreshHistory();state.setText("已清除全部下載紀錄（保留檔案）");}else toast("無法儲存紀錄變更，請重試");
+  }).show();
+ }
+ private void removeRecord(String uri){JSONArray old=records(),a=new JSONArray();for(int i=0;i<old.length();i++){JSONObject o=old.optJSONObject(i);if(o!=null&&!uri.equals(o.optString("uri")))a.put(o);}if(prefs.edit().putString("items",a.toString()).commit()){refreshHistory();state.setText("已移除紀錄");}else toast("無法儲存紀錄變更，請重試");}
+ private void showRemove(WallpaperMedia.Item item,boolean mayOwn){
+  boolean canDelete=mayOwn&&ownedDownload(item)&&!wallpaperProtected(item);
+  AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(item.name).setMessage(canDelete?"僅清除紀錄會保留相簿檔案。也可選擇同時刪除本程式下載的檔案。":"此素材已加入桌布、由外部匯入，或無法確認檔案安全性；僅可清除紀錄，原始檔案會保留。").setNegativeButton("取消",null).setPositiveButton("僅清除紀錄",(d,w)->removeRecord(item.uri));
+  if(canDelete)b.setNeutralButton("同時刪除檔案",(d,w)->new AlertDialog.Builder(this).setTitle("永久刪除檔案？").setMessage("將刪除手機中的 "+item.name+"，並移除下載紀錄。此動作無法復原。").setNegativeButton("取消",null).setPositiveButton("確認刪除",(dd,ww)->deleteDownloaded(item,mayOwn)).show());
+  b.show();
+ }
+ // Legacy records have no source flag. Only allow deletion if MediaStore ownership
+ // and the exact app-created folder/name are verified (or the private legacy folder).
+ private boolean ownedDownload(WallpaperMedia.Item item){
+  try{
+   Uri u=Uri.parse(item.uri);
+   if(!item.name.matches("Pinterest_[0-9]+\\.(mp4|gif|jpg|jpeg|png|webp)"))return false;
+   if("file".equals(u.getScheme())){
+    File dir=new File(getFilesDir(),"pinterest_downloads").getCanonicalFile();
+    File f=new File(u.getPath()).getCanonicalFile();
+    return f.isFile()&&dir.equals(f.getParentFile())&&item.name.equals(f.getName());
+   }
+   if(Build.VERSION.SDK_INT<29||!"content".equals(u.getScheme())||!"media".equals(u.getAuthority()))return false;
+   String expected="video".equals(item.kind)?"Movies/PinterestWallpaper/":"Pictures/PinterestWallpaper/";
+   try(Cursor c=getContentResolver().query(u,new String[]{MediaStore.MediaColumns.OWNER_PACKAGE_NAME,MediaStore.MediaColumns.RELATIVE_PATH,MediaStore.MediaColumns.DISPLAY_NAME},null,null,null)){
+    return c!=null&&c.moveToFirst()&&getPackageName().equals(c.getString(0))&&expected.equals(c.getString(1))&&item.name.equals(c.getString(2));
+   }
+  }catch(Exception ex){return false;}
+ }
+ // Resolve document aliases when possible. If identity cannot be established,
+ // fail closed instead of risking deletion of an active or queued wallpaper.
+ private Uri mediaIdentity(Uri u){
+  if("content".equals(u.getScheme())&&"media".equals(u.getAuthority()))return u;
+  if(Build.VERSION.SDK_INT>=31&&"content".equals(u.getScheme()))try{return MediaStore.getMediaUri(this,u);}catch(Exception ignored){}
+  return null;
+ }
+ private boolean wallpaperProtected(WallpaperMedia.Item target){
+  try{
+   Uri u=Uri.parse(target.uri);Uri targetMedia=mediaIdentity(u);
+   for(String pref:new String[]{VideoWallpaperActivity.PREF,VideoWallpaperActivity.LOCK_PREF}){
+    for(WallpaperMedia.Item item:WallpaperMedia.items(getSharedPreferences(pref,MODE_PRIVATE))){
+     if(item.uri.startsWith("template:"))continue;
+     if(target.uri.equals(item.uri)||target.name.equals(item.name))return true;
+     Uri other=Uri.parse(item.uri);
+     if("file".equals(u.getScheme())&&"file".equals(other.getScheme())){
+      if(new File(u.getPath()).getCanonicalFile().equals(new File(other.getPath()).getCanonicalFile()))return true;
+      continue;
+     }
+     Uri otherMedia=mediaIdentity(other);
+     if(targetMedia==null||otherMedia==null)return true;
+     // Treat identical IDs conservatively even if URI volume aliases differ.
+     long id=ContentUris.parseId(targetMedia),otherId=ContentUris.parseId(otherMedia);
+     if(id<0||otherId<0||id==otherId)return true;
+    }
+   }
+   return false;
+  }catch(Exception ex){return true;}
+ }
+ private void deleteDownloaded(WallpaperMedia.Item item,boolean mayOwn){
+  if(!mayOwn||!ownedDownload(item)||wallpaperProtected(item)){toast("素材受到保護或無法確認檔案，未刪除");return;}
+  try{
+   Uri u=Uri.parse(item.uri);
+   boolean deleted="file".equals(u.getScheme())?new File(u.getPath()).delete():getContentResolver().delete(u,null,null)==1;
+   if(!deleted){toast("刪除失敗，下載紀錄已保留");return;}
+   removeRecord(item.uri);toast("檔案已刪除");
+  }catch(Exception ex){toast("無法刪除檔案，下載紀錄已保留");}
+ }
  private void addWallpaper(WallpaperMedia.Item item,int slot){
   try(InputStream in=getContentResolver().openInputStream(Uri.parse(item.uri))){if(in==null)throw new IOException();}catch(Exception e){toast("素材已不存在或無法讀取");return;}
   SharedPreferences p=getSharedPreferences(slot==0?VideoWallpaperActivity.PREF:VideoWallpaperActivity.LOCK_PREF,MODE_PRIVATE);
