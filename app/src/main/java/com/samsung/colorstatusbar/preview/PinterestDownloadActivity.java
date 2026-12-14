@@ -49,7 +49,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   ScrollView scroll=new ScrollView(this);LinearLayout root=new LinearLayout(this);
   root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
   button(root,"‹ 返回",()->finish());
-  label(root,"網頁素材下載｜V4.31 TEST79",23);
+  label(root,"網頁素材下載｜V4.31 TEST80",23);
   label(root,"支援 Pinterest、Google 分享轉址、一般公開 HTTPS 網頁及直接素材網址。下載你有權使用的 MP4、GIF、JPG、PNG、WebP。依實際檔案內容驗證格式；不登入、不繞過限制。YouTube 可嘗試下載來源直接提供的 MP4，或在手機內合併可直接取得的未加密影像與音訊；若未開放，請從官方下載後匯入。",15);
   link=new EditText(this);link.setSingleLine(false);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setHint("貼上 YouTube、Pinterest、Google 分享或公開 HTTPS 素材連結");root.addView(link);
   Intent incoming=getIntent();if(Intent.ACTION_SEND.equals(incoming.getAction())){String v=incoming.getStringExtra(Intent.EXTRA_TEXT);if(v!=null)link.setText(v);}
@@ -66,6 +66,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   button(root,"YouTube 官方下載（自己上傳的影片）",()->{
    try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://studio.youtube.com/")));}catch(Exception e){toast("請開啟 YouTube Studio 下載後匯入");}
   });
+  button(root,"外部網站 YT1S（手動下載／匯入）",()->openExternalYoutube());
   progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(100);progress.setVisibility(View.GONE);root.addView(progress);
   state=label(root,"尚未下載。影片上限 500 MB；照片／GIF 上限 30 MB。",15);
   state.setTextIsSelectable(true);
@@ -81,6 +82,22 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
    button(root,"全部清除紀錄（保留檔案）",()->clearAllRecords());
   history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);root.addView(history);refreshHistory();
   styleSettings(root);
+ }
+ private void openExternalYoutube(){
+  if(!authorized.isChecked()){toast("請先確認平台及權利人允許下載及使用");return;}
+  final String canonical;
+  try{URL u=parse(link.getText().toString());if(!youtubeHost(u.getHost()))throw new IOException("請先貼上 YouTube 影片連結");canonical="https://www.youtube.com/watch?v="+youtubeId(u);}
+  catch(Exception e){toast("請先貼上有效 YouTube 單支影片連結");return;}
+  new AlertDialog.Builder(this).setTitle("開啟第三方網站？")
+   .setMessage("YT1S 是外部網站，並非本 APP 或 YouTube 官方服務，安全性及服務可用性未經驗證。僅下載平台及權利人允許的影片。請勿登入、提供個人資料或安裝網站推薦的 APK。按繼續會將影片的標準連結複製到剪貼簿，並開啟瀏覽器；您可自行決定是否貼上。下載 MP4 後返回本 APP 匯入。")
+   .setNegativeButton("取消",null).setPositiveButton("複製連結並開啟",(d,w)->{
+    try{
+     ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+     if(cm==null){toast("無法使用剪貼簿");return;}
+     cm.setPrimaryClip(ClipData.newPlainText("YouTube",canonical));
+     startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://yt1ss.pro/zh-tw199/")));
+    }catch(Exception e){toast("無法開啟外部網站，請使用瀏覽器");}
+   }).show();
  }
  private TextView label(LinearLayout root,String text,int sp){TextView t=new TextView(this);t.setText(text);t.setTextSize(sp);t.setPadding(0,dp(6),0,dp(6));root.addView(t);return t;}
  private Button button(LinearLayout root,String title,Runnable action){Button b=new Button(this);b.setText(title);b.setAllCaps(false);root.addView(b);b.setOnClickListener(v->action.run());styleSettings(b);return b;}
@@ -744,7 +761,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   if(youtube&&!"video".equals(kind)&&!"auto".equals(kind)){toast("YouTube 影片請選 MP4 或自動辨識");return;}
   final int requestedHeight=new int[]{0,360,480,720,1080}[Math.max(0,youtubeQuality.getSelectedItemPosition())];
   final boolean allowSilent=youtubeSilent.isChecked();
-  diagnostic="TEST79｜素材類型："+kind+"\n開始解析："+u.getHost();
+  diagnostic="TEST80｜素材類型："+kind+"\n開始解析："+u.getHost();
   download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);state.setText("正在解析公開素材…");
   task=worker.submit(()->{
    try{
