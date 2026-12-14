@@ -47,8 +47,8 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   ScrollView scroll=new ScrollView(this);LinearLayout root=new LinearLayout(this);
   root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
   button(root,"‹ 返回",()->finish());
-  label(root,"Pinterest 素材下載｜V4.31 TEST71",23);
-  label(root,"從 Pinterest 複製或分享連結，下載可直接存取且你有權使用的素材。無須登入、不會把連結傳給第三方下載網站。新版加強 GIF 正式網址辨識、失敗重試及自動格式判斷；仍不支援需要登入或未開放下載的來源。",15);
+  label(root,"Pinterest 素材下載｜V4.31 TEST72",23);
+  label(root,"從 Pinterest 複製或分享連結，下載可直接存取且你有權使用的素材。無須登入、不會把連結傳給第三方下載網站。新版修正 GIF 網址比對：優先使用已確認的 Pin ID，並保留安全重試、自動格式判斷；仍不支援需要登入或未開放下載的來源。",15);
   link=new EditText(this);link.setSingleLine(false);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setHint("貼上 https://pin.it/… 或 Pinterest 連結");root.addView(link);
   Intent incoming=getIntent();if(Intent.ACTION_SEND.equals(incoming.getAction())){String v=incoming.getStringExtra(Intent.EXTRA_TEXT);if(v!=null)link.setText(v);}
   button(root,"貼上連結",()->{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null&&cm.hasPrimaryClip()){ClipData clip=cm.getPrimaryClip();if(clip!=null&&clip.getItemCount()>0)link.setText(clip.getItemAt(0).coerceToText(this));}});
@@ -85,7 +85,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   try(Cursor c=getContentResolver().query(u,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst())name=c.getString(0);}catch(Exception ignored){}
   append(new WallpaperMedia.Item(u.toString(),name,kind),false);refreshHistory();state.setText("已匯入："+name);
  }
- private static final Pattern PIN_ID=Pattern.compile("/pin/(?:[^/]*--)?([0-9]+)/?");
+ private static final Pattern PIN_ID=Pattern.compile("^/pin/(?:[^/]*--)?([0-9]+)/?$");
  private static final Pattern SCRIPT=Pattern.compile("<script\\b[^>]*>(.*?)</script\\s*>",Pattern.CASE_INSENSITIVE|Pattern.DOTALL);
  private static String pinId(URL u){Matcher m=PIN_ID.matcher(u.getPath());return m.find()?m.group(1):"";}
  private static final class VideoScan {
@@ -178,7 +178,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
  }
  private static void scanPinGif(JSONObject o,GifScan scan,int[] budget){
   scan.matched++;if(downloadDisabled(o)){scan.blocked++;return;}
-  for(String k:new String[]{"gif_url","gifUrl","original_image_url","originalImageUrl","original_url","originalUrl"})scan.add(o.optString(k,""),100,0);
+  for(String k:new String[]{"gif_url","gifUrl","original_image_url","originalImageUrl","original_url","originalUrl","link","source_url","sourceUrl"})scan.add(o.optString(k,""),100,0);
   for(String k:new String[]{"images","image","imageData","image_data","imageSpec","image_spec","image_url","imageUrl","gif","animated_image","animatedImage","original_image","originalImage","image_list","imageList"}){
    if(o.has(k))gifImageFields(o.opt(k),scan,k.startsWith("original")?100:10,0,budget);
   }
@@ -258,29 +258,46 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   if(raw==null||raw.isEmpty())return "";
   try{URL u=check(new URL(base,decoded(raw)),false);return pinHost(u.getHost())?pinId(u):"";}catch(Exception e){return "";}
  }
- // Only trust the page's own canonical or Open Graph identity, not arbitrary
- // URLs found in recommended content. Conflicting identities fail closed.
- private static String canonicalPin(String html,URL base)throws IOException{
-  Set<String> ids=new HashSet<>();Matcher links=LINK_TAG.matcher(html);
+ // Only inspect actual head tags. Ignore markup embedded in scripts,
+ // comments, templates, or recommendation content.
+ private static String pageHead(String html){
+  String lower=html.toLowerCase(Locale.ROOT);
+  int begin=lower.indexOf("<head");
+  if(begin<0)return "";
+  int open=html.indexOf('>',begin),end=lower.indexOf("</head",begin);
+  if(open<0||end<open)return "";
+  String head=html.substring(open+1,end);
+  return head.replaceAll("(?is)<!--.*?-->|<(script|style|template|noscript)\\b[^>]*>.*?</\\1\\s*>","");
+ }
+ private static final class PinIdentity{
+  String finalId="", canonicalId="", ogId="";
+  boolean conflict;
+  String selected(){return !finalId.isEmpty()?finalId:conflict?"":!canonicalId.isEmpty()?canonicalId:ogId;}
+ }
+ private static PinIdentity identifyPin(String html,URL base){
+  PinIdentity result=new PinIdentity();result.finalId=pinId(base);
+  Set<String> ids=new HashSet<>();
+  String head=pageHead(html);Matcher links=LINK_TAG.matcher(head);
   while(links.find()){
    Map<String,String> a=attrs(links.group());String rel=a.get("rel");
    if(rel!=null&&Arrays.asList(rel.toLowerCase(Locale.ROOT).split("\\s+")).contains("canonical")){
-    String id=officialPinId(base,a.get("href"));if(!id.isEmpty())ids.add(id);
+    String id=officialPinId(base,a.get("href"));if(!id.isEmpty()){ids.add(id);if(result.canonicalId.isEmpty())result.canonicalId=id;}
    }
   }
-  Matcher meta=META.matcher(html);
+  Matcher meta=META.matcher(head);
   while(meta.find()){
    Map<String,String> a=attrs(meta.group());if("og:url".equalsIgnoreCase(a.get("property"))||"og:url".equalsIgnoreCase(a.get("name"))){
-    String id=officialPinId(base,a.get("content"));if(!id.isEmpty())ids.add(id);
+    String id=officialPinId(base,a.get("content"));if(!id.isEmpty()){ids.add(id);if(result.ogId.isEmpty())result.ogId=id;}
    }
   }
-  String finalId=pinId(base);if(!finalId.isEmpty())ids.add(finalId);
-  if(ids.size()>1)throw new IOException("Pin 網址識別不一致，請重新複製原始 Pin 連結");
-  return ids.isEmpty()?"":ids.iterator().next();
+  if(!result.finalId.isEmpty())ids.add(result.finalId);
+  result.conflict=ids.size()>1;return result;
  }
- private URL findPageMedia(String html,String id,String kind)throws IOException{
+ private static String idLabel(String id){return id.isEmpty()?"未取得":id;}
+ private URL findPageMedia(String html,String id,String kind,boolean exactOnly)throws IOException{
   if("video".equals(kind)){showState("正在檢查 Pin 內嵌影片資料…",-1);URL u=embeddedVideo(html,id);if(u!=null)return u;}
   if("gif".equals(kind)){showState("正在檢查 Pin 原始 GIF 圖片資料…",-1);URL u=embeddedGif(html,id);if(u!=null)return u;}
+  if(exactOnly)return null;
   Matcher m=META.matcher(html);
   while(m.find()){Map<String,String> a=attrs(m.group());String property=a.get("property");if(property==null)property=a.get("name");if(property==null)continue;property=property.toLowerCase(Locale.ROOT);String value=a.get("content");if(value==null)continue;
    boolean matches="video".equals(kind)?(property.startsWith("og:video")||property.equals("twitter:player:stream")):(property.startsWith("og:image")||property.equals("twitter:image"));
@@ -302,22 +319,34 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
    try(InputStream in=c.getInputStream()){byte[] buf=new byte[16384];int n;while((n=in.read(buf))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();if(out.size()+n>8*1024*1024)throw new IOException("網頁過大，請改用直接素材連結");out.write(buf,0,n);}}
    html=new String(out.toByteArray(),StandardCharsets.UTF_8);inspectPage(html,finalUrl,contentType);
   }finally{c.disconnect();active=null;}
-  String id=pinId(finalUrl);
+  String id=pinId(finalUrl);boolean exactOnly=false;
   if(fresh){
-   id=canonicalPin(html,finalUrl);
-   diagnostic+="\n正式 Pin ID："+(id.isEmpty()?"未取得":id);
-   if(id.isEmpty())throw new RetryablePinException("短網址未抵達可確認的 Pin 網頁，請重新複製連結或使用官方下載圖片");
-   if(pinId(finalUrl).isEmpty()&&!canonicalFollowed){
+   PinIdentity identity=identifyPin(html,finalUrl);id=identity.selected();exactOnly=identity.conflict;
+   diagnostic+="\n轉址 Pin ID："+idLabel(identity.finalId)+"\nCanonical Pin ID："+idLabel(identity.canonicalId)+"\nOG Pin ID："+idLabel(identity.ogId)
+    +"\n正式 Pin ID："+idLabel(id)+"\n網址資料衝突："+(identity.conflict?"是":"否");
+   if(id.isEmpty())throw new RetryablePinException("無法確認原始 Pin 網址；請從原始 Pin 複製連結，或使用官方下載圖片後匯入。");
+   // Preserve explicit Pin identity. Never use another Pin's metadata as a fallback.
+   String requestedId=pinId(input);
+   if(!requestedId.isEmpty()&&!requestedId.equals(id))throw new RetryablePinException("原始 Pin 與轉址的 Pin 不一致，請使用官方下載圖片後匯入。");
+   if(identity.finalId.isEmpty()&&!canonicalFollowed){
     diagnostic+="\n依公開 canonical／og:url 重新開啟正式 Pin";
     return resolve(new URL("https://www.pinterest.com/pin/"+id+"/"),kind,true);
    }
-   if(pinId(finalUrl).isEmpty())throw new RetryablePinException("正式 Pin 網頁仍未正常開啟");
+   if(identity.finalId.isEmpty())throw new RetryablePinException("正式 Pin 網頁仍未正常開啟");
+   if(exactOnly)diagnostic+="\n保留已確認的轉址 Pin ID，只解析完全相符的內嵌素材";
   }
   if(auto){
-   for(String k:new String[]{"gif","video","image"}){URL u=findPageMedia(html,id,k);if(u!=null){diagnostic+="\n自動辨識格式："+k;return u;}}
+   for(String k:new String[]{"gif","video","image"}){URL u=findPageMedia(html,id,k,exactOnly);if(u!=null){diagnostic+="\n自動辨識格式："+k;return u;}}
   }else{
-   URL u=findPageMedia(html,id,kind);if(u!=null)return u;
+   URL u=findPageMedia(html,id,kind,exactOnly);if(u!=null)return u;
    if("gif".equals(kind)){URL mp4=embeddedVideo(html,id);if(mp4!=null)throw new IOException("未找到原始 GIF，但此 Pin 有公開 MP4 候選；可選影片 MP4 或自動辨識，仍會保留動畫。");}
+  }
+  if(exactOnly){
+   if(!canonicalFollowed){
+    diagnostic+="\n相符素材未取得，重新請求已確認的正式 Pin";
+    return resolve(new URL("https://www.pinterest.com/pin/"+id+"/"),kind,true);
+   }
+   throw new RetryablePinException("已確認 Pin ID，但網頁資訊不一致且無相符素材。請使用 Pinterest 的下載圖片，再匯入本機 GIF。");
   }
   String message="已檢查公開網頁及內嵌資料，未找到可直接下載的 "+("video".equals(kind)?"MP4":"gif".equals(kind)?"GIF":auto?"素材":"照片")+"；可改用可下載的素材連結或從原始 Pin 儲存後匯入。";
   if(fresh)throw new RetryablePinException(message);
@@ -352,7 +381,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   if(!authorized.isChecked()){toast("請先確認你有權下載此素材");return;}
   final URL u;try{u=parse(link.getText().toString());}catch(Exception e){toast(e.getMessage());return;}
   final String kind=kinds.getCheckedRadioButtonId()==100?"video":kinds.getCheckedRadioButtonId()==102?"gif":kinds.getCheckedRadioButtonId()==103?"auto":"image";
-  diagnostic="TEST71｜素材類型："+kind+"\n開始解析："+u.getHost();
+  diagnostic="TEST72｜素材類型："+kind+"\n開始解析："+u.getHost();
   download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);state.setText("正在解析公開素材…");
   task=worker.submit(()->{
    try{
