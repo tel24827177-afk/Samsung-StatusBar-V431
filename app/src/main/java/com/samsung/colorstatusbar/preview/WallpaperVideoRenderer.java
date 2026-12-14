@@ -13,13 +13,13 @@ import java.nio.FloatBuffer;
 /** Frame-driven video compositor. All calls are on the wallpaper engine's main looper. */
 final class WallpaperVideoRenderer implements AutoCloseable {
     private static final String VERT="attribute vec2 aPos; attribute vec2 aTex; uniform vec4 uGeometry; uniform mediump mat4 uTex; varying mediump vec2 vTex; varying mediump vec2 vRaw; void main(){gl_Position=vec4(aPos*uGeometry.xy+uGeometry.zw,0.0,1.0);vRaw=aTex;vTex=(uTex*vec4(aTex,0.0,1.0)).xy;}";
-    private static final String FRAG="#extension GL_OES_EGL_image_external : require\nprecision mediump float;\nuniform samplerExternalOES uVideo;\nuniform mediump mat4 uTex;\nuniform int uFill;\nuniform vec4 uForeground;\nuniform vec2 uBlurScale;\nvarying mediump vec2 vTex;\nvarying mediump vec2 vRaw;\nvec3 src(vec2 uv){\n    vec2 safe=clamp(uv,vec2(0.003),vec2(0.997));\n    return texture2D(uVideo,(uTex*vec4(safe,0.0,1.0)).xy).rgb;\n}\nvec3 corner(vec2 p){\n    return src(p);\n}\nvoid main(){\n    if(uFill==0){gl_FragColor=texture2D(uVideo,vTex);return;}\n    vec2 screen=vRaw*2.0-1.0;\n    if(all(lessThanEqual(abs(screen-uForeground.zw),uForeground.xy)))discard;\n    if(uFill==2){\n        vec2 p=(vRaw-0.5)/uBlurScale+0.5;\n        vec2 d=vec2(0.09,0.09);\n        vec3 c=src(p)*0.20;\n        c+=(src(p+vec2(d.x,0.0))+src(p-vec2(d.x,0.0))+src(p+vec2(0.0,d.y))+src(p-vec2(0.0,d.y)))*0.12;\n        c+=(src(p+d)+src(p-d)+src(p+vec2(d.x,-d.y))+src(p+vec2(-d.x,d.y)))*0.08;\n        gl_FragColor=vec4(c,1.0);return;\n    }\n    vec2 q=((vRaw*2.0-1.0-uForeground.zw)/uForeground.xy+1.0)*0.5;\n    vec2 edge=clamp(q,vec2(0.003),vec2(0.997));\n    vec2 delta=q-edge;\n    float dist=max(abs(delta.x),abs(delta.y));\n    vec2 tangent=abs(delta.x)>abs(delta.y)?vec2(0.0,0.025):vec2(0.025,0.0);\n    vec3 rim=src(edge)*0.5+(src(edge+tangent)+src(edge-tangent))*0.25;\n    vec3 bottom=mix(corner(vec2(0.025,0.025)),corner(vec2(0.975,0.025)),edge.x);\n    vec3 top=mix(corner(vec2(0.025,0.975)),corner(vec2(0.975,0.975)),edge.x);\n    vec3 extended=mix(bottom,top,edge.y);\n    gl_FragColor=vec4(mix(rim,extended,smoothstep(0.0,0.18,dist)),1.0);\n}";
+    private static final String FRAG="#extension GL_OES_EGL_image_external : require\nprecision mediump float;\nuniform samplerExternalOES uVideo;\nuniform mediump mat4 uTex;\nuniform int uFill;\nuniform vec4 uForeground;\nuniform vec2 uBlurScale;\nuniform vec2 uOverlap;\nvarying mediump vec2 vTex;\nvarying mediump vec2 vRaw;\nvec3 src(vec2 uv){\n    vec2 safe=clamp(uv,vec2(0.003),vec2(0.997));\n    return texture2D(uVideo,(uTex*vec4(safe,0.0,1.0)).xy).rgb;\n}\nvec3 corner(vec2 p){\n    return src(p);\n}\nvoid main(){\n    if(uFill==0){gl_FragColor=texture2D(uVideo,vTex);return;}\n    vec2 screen=vRaw*2.0-1.0;\n    // Background overlaps foreground edges by four physical pixels.\n    // Never leave a hole between the rasterized quad and this discard test.\n    if(all(lessThan(abs(screen-uForeground.zw)+uOverlap,uForeground.xy)))discard;\n    if(uFill==2){\n        vec2 p=(vRaw-0.5)/uBlurScale+0.5;\n        vec2 d=vec2(0.09,0.09);\n        vec3 c=src(p)*0.20;\n        c+=(src(p+vec2(d.x,0.0))+src(p-vec2(d.x,0.0))+src(p+vec2(0.0,d.y))+src(p-vec2(0.0,d.y)))*0.12;\n        c+=(src(p+d)+src(p-d)+src(p+vec2(d.x,-d.y))+src(p+vec2(-d.x,d.y)))*0.08;\n        gl_FragColor=vec4(c,1.0);return;\n    }\n    vec2 q=((vRaw*2.0-1.0-uForeground.zw)/uForeground.xy+1.0)*0.5;\n    vec2 edge=clamp(q,vec2(0.003),vec2(0.997));\n    vec2 delta=q-edge;\n    float dist=max(abs(delta.x),abs(delta.y));\n    vec2 tangent=abs(delta.x)>abs(delta.y)?vec2(0.0,0.025):vec2(0.025,0.0);\n    vec3 rim=src(edge)*0.5+(src(edge+tangent)+src(edge-tangent))*0.25;\n    vec3 bottom=mix(corner(vec2(0.025,0.025)),corner(vec2(0.975,0.025)),edge.x);\n    vec3 top=mix(corner(vec2(0.025,0.975)),corner(vec2(0.975,0.975)),edge.x);\n    vec3 extended=mix(bottom,top,edge.y);\n    gl_FragColor=vec4(mix(rim,extended,smoothstep(0.0,0.18,dist)),1.0);\n}";
     private static int displayUsers;
     private EGLDisplay display=EGL14.EGL_NO_DISPLAY;
     private EGLContext context=EGL14.EGL_NO_CONTEXT;
     private EGLSurface window=EGL14.EGL_NO_SURFACE;
     private boolean acquired,closed,hasFrame,failed;
-    private int texture,program,aPos,aTex,uGeometry,uTex,uVideo,uFill,uForeground,uBlurScale;
+    private int texture,program,aPos,aTex,uGeometry,uTex,uVideo,uFill,uForeground,uBlurScale,uOverlap;
     private int width,height,videoWidth,videoHeight;
     private SurfaceTexture frames;
     private Surface input;
@@ -52,7 +52,7 @@ final class WallpaperVideoRenderer implements AutoCloseable {
                 program=link();
                 aPos=GLES20.glGetAttribLocation(program,"aPos");aTex=GLES20.glGetAttribLocation(program,"aTex");
                 uGeometry=GLES20.glGetUniformLocation(program,"uGeometry");uTex=GLES20.glGetUniformLocation(program,"uTex");uVideo=GLES20.glGetUniformLocation(program,"uVideo");
-                uFill=GLES20.glGetUniformLocation(program,"uFill");uForeground=GLES20.glGetUniformLocation(program,"uForeground");uBlurScale=GLES20.glGetUniformLocation(program,"uBlurScale");
+                uFill=GLES20.glGetUniformLocation(program,"uFill");uForeground=GLES20.glGetUniformLocation(program,"uForeground");uBlurScale=GLES20.glGetUniformLocation(program,"uBlurScale");uOverlap=GLES20.glGetUniformLocation(program,"uOverlap");
                 int[] t=new int[1];GLES20.glGenTextures(1,t,0);texture=t[0];check(texture!=0,"texture");
                 GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,texture);
                 GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);
@@ -129,6 +129,7 @@ final class WallpaperVideoRenderer implements AutoCloseable {
                         GLES20.glUniform4f(uGeometry,1f,1f,0f,0f);
                         GLES20.glUniform4f(uForeground,sx,sy,tx,ty);
                         GLES20.glUniform2f(uBlurScale,baseX,baseY);
+                        GLES20.glUniform2f(uOverlap,8f/width,8f/height);
                         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);
                     }
                 }
