@@ -48,7 +48,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   ScrollView scroll=new ScrollView(this);LinearLayout root=new LinearLayout(this);
   root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
   button(root,"‹ 返回",()->finish());
-  label(root,"網頁素材下載｜V4.31 TEST76",23);
+  label(root,"網頁素材下載｜V4.31 TEST77",23);
   label(root,"支援 Pinterest、Google 分享轉址、一般公開 HTTPS 網頁及直接素材網址。下載你有權使用的 MP4、GIF、JPG、PNG、WebP。依實際檔案內容驗證格式；不登入、不繞過限制。YouTube 一般影片及 Shorts 可嘗試下載來源直接提供的有聲 MP4；若未開放，請從官方下載後匯入。",15);
   link=new EditText(this);link.setSingleLine(false);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setHint("貼上 YouTube、Pinterest、Google 分享或公開 HTTPS 素材連結");root.addView(link);
   Intent incoming=getIntent();if(Intent.ACTION_SEND.equals(incoming.getAction())){String v=incoming.getStringExtra(Intent.EXTRA_TEXT);if(v!=null)link.setText(v);}
@@ -406,6 +406,24 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   }
  }
  private HttpURLConnection genericConnect(URL url)throws IOException{return genericConnect(url,false);}
+ private URL checkedYoutubeRedirect(URL current,URL next)throws IOException{
+  String scheme=next.getProtocol().toLowerCase(Locale.ROOT),host=next.getHost().toLowerCase(Locale.ROOT),p=next.getPath().toLowerCase(Locale.ROOT);
+  boolean videoPath=p.equals("/watch")||p.startsWith("/shorts/");
+  boolean restriction=p.contains("/sorry")||p.contains("/signin")||p.contains("/login")||p.contains("/consent")||p.contains("/verify")||p.contains("/challenge")||p.contains("/captcha")||host.startsWith("consent.")||host.startsWith("accounts.");
+  diagnostic+="\nYouTube 轉址："+scheme+"｜"+(host.matches("[a-z0-9.-]{1,253}")?host:"未知網域")+"｜"+(restriction?"登入／驗證／同意":videoPath?"影片頁面":"其他頁面")+"；連接埠："+next.getPort();
+  if(restriction)throw new IOException("YouTube 要求登入、驗證或同意設定，請使用官方下載後匯入");
+  if(!youtubeHost(host))throw new IOException("YouTube 轉址至其他網域，未繼續下載");
+  if("http".equals(scheme)&&videoPath&&next.getUserInfo()==null&&(next.getPort()==-1||next.getPort()==80)){
+   String fromId=youtubeId(current),toId=youtubeId(next);
+   if(!fromId.equals(toId))throw new IOException("YouTube 轉址影片 ID 不相符");
+   URL secure=new URL("https",next.getHost(),next.getFile());
+   publicSyntax(secure);
+   diagnostic+="\n同一影片的普通 HTTP 轉址已改用 HTTPS，未發出 HTTP 請求";
+   return secure;
+  }
+  publicSyntax(next);
+  return next;
+ }
  private HttpURLConnection genericConnect(URL url,boolean youtubePage)throws IOException{
   for(int i=0;i<10;i++){
    if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
@@ -420,7 +438,11 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
    int status;try{status=c.getResponseCode();}catch(IOException ex){c.disconnect();throw ex;}
    diagnostic+="\n公開來源 HTTP "+status+"｜"+url.getHost();
    if(status==301||status==302||status==303||status==307||status==308){
-    String loc=c.getHeaderField("Location");c.disconnect();if(loc==null)throw new IOException("轉址沒有目的地");url=new URL(url,loc);continue;
+    String loc=c.getHeaderField("Location");c.disconnect();active=null;
+    if(loc==null)throw new IOException("轉址沒有目的地");
+    URL next=new URL(url,loc);
+    if(youtubePage)next=checkedYoutubeRedirect(url,next);
+    url=next;continue;
    }
    if(status!=200){c.disconnect();throw new IOException("來源無法存取（HTTP "+status+"）");}return c;
   }
@@ -609,7 +631,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   final boolean youtube=youtubeHost(u.getHost());
   if(youtube&&!"video".equals(kind)&&!"auto".equals(kind)){toast("YouTube 影片請選 MP4 或自動辨識");return;}
   final int requestedHeight=new int[]{0,360,480,720,1080}[Math.max(0,youtubeQuality.getSelectedItemPosition())];
-  diagnostic="TEST76｜素材類型："+kind+"\n開始解析："+u.getHost();
+  diagnostic="TEST77｜素材類型："+kind+"\n開始解析："+u.getHost();
   download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);state.setText("正在解析公開素材…");
   task=worker.submit(()->{
    try{
