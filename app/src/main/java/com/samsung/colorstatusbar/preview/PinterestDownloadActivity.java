@@ -162,7 +162,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   boolean known=false;JSONArray old=records();for(int j=0;j<old.length();j++){JSONObject o=old.optJSONObject(j);if(o!=null&&item.uri.equals(o.optString("uri"))){known=true;break;}}
   if(!known)append(item,false);
   refreshHistory();state.setText((known?"已存在於紀錄：":"已匯入：")+name);
-  if(request==663)new AlertDialog.Builder(this).setTitle("已選取影片").setMessage(name)
+  if(request==663)new AlertDialog.Builder(this).setTitle("已選取影片："+name)
    .setItems(new String[]{"加入主畫面動態桌布","加入鎖定畫面動態桌布","只保留下載紀錄"},(d,which)->{if(which<2)addWallpaper(item,which);}).setNegativeButton("關閉",null).show();
  }
  private static final Pattern PIN_ID=Pattern.compile("^/pin/(?:[^/]*--)?([0-9]+)/?$");
