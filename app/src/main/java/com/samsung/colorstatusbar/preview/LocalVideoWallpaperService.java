@@ -11,7 +11,8 @@ import android.os.PowerManager;
 import android.view.SurfaceHolder;
 
 /** Native wallpaper engine; independent of accessibility overlays and edge animation. */
-public final class LocalVideoWallpaperService extends WallpaperService {
+public class LocalVideoWallpaperService extends WallpaperService {
+    protected String preferenceName(){return VideoWallpaperActivity.PREF;}
     @Override public Engine onCreateEngine(){return new VideoEngine();}
     private final class VideoEngine extends Engine implements SharedPreferences.OnSharedPreferenceChangeListener {
         private SharedPreferences prefs;
@@ -28,7 +29,7 @@ public final class LocalVideoWallpaperService extends WallpaperService {
         };
         @Override public void onCreate(SurfaceHolder h){
             super.onCreate(h);
-            prefs=getSharedPreferences(VideoWallpaperActivity.PREF,MODE_PRIVATE);
+            prefs=getSharedPreferences(preferenceName(),MODE_PRIVATE);
             prefs.registerOnSharedPreferenceChangeListener(this);
             setTouchEventsEnabled(false);setOffsetNotificationsEnabled(false);
             IntentFilter f=new IntentFilter(Intent.ACTION_SCREEN_OFF);f.addAction(Intent.ACTION_SCREEN_ON);

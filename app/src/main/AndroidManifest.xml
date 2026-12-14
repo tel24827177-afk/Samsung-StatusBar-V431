@@ -8,7 +8,7 @@
 <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
 <uses-permission android:name="android.permission.NFC"/>
 <uses-feature android:name="android.hardware.nfc" android:required="false"/>
-<application android:label="三星彩色狀態列＋七彩邊框 V4.31 TEST56" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="false">
+<application android:label="三星彩色狀態列＋七彩邊框 V4.31 TEST57" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="false">
 <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
 <service android:name=".EdgeService" android:exported="false" />
 <service android:name=".EdgeNotificationListener" android:label="八色邊框通知偵測" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true"><intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter></service>
@@ -21,7 +21,11 @@
  <meta-data android:name="android.accessibilityservice" android:resource="@xml/status_bar_accessibility"/>
 </service>
 <activity android:name=".VideoWallpaperActivity" android:exported="false" android:label="影片動態桌布"/>
-<service android:name=".LocalVideoWallpaperService" android:exported="true" android:label="影片動態桌布" android:permission="android.permission.BIND_WALLPAPER">
+<service android:name=".LocalVideoWallpaperService" android:exported="true" android:label="主畫面影片桌布" android:permission="android.permission.BIND_WALLPAPER">
+ <intent-filter><action android:name="android.service.wallpaper.WallpaperService"/></intent-filter>
+ <meta-data android:name="android.service.wallpaper" android:resource="@xml/local_video_wallpaper"/>
+</service>
+<service android:name=".LockVideoWallpaperService" android:exported="true" android:label="鎖定螢幕影片桌布" android:permission="android.permission.BIND_WALLPAPER">
  <intent-filter><action android:name="android.service.wallpaper.WallpaperService"/></intent-filter>
  <meta-data android:name="android.service.wallpaper" android:resource="@xml/local_video_wallpaper"/>
 </service>
