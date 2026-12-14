@@ -30,6 +30,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
  private EditText link;
  private RadioGroup kinds;
  private Spinner youtubeQuality;
+ private CheckBox youtubeSilent;
  private CheckBox authorized;
  private TextView state;
  private ProgressBar progress;
@@ -48,16 +49,17 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   ScrollView scroll=new ScrollView(this);LinearLayout root=new LinearLayout(this);
   root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
   button(root,"‹ 返回",()->finish());
-  label(root,"網頁素材下載｜V4.31 TEST77",23);
-  label(root,"支援 Pinterest、Google 分享轉址、一般公開 HTTPS 網頁及直接素材網址。下載你有權使用的 MP4、GIF、JPG、PNG、WebP。依實際檔案內容驗證格式；不登入、不繞過限制。YouTube 一般影片及 Shorts 可嘗試下載來源直接提供的有聲 MP4；若未開放，請從官方下載後匯入。",15);
+  label(root,"網頁素材下載｜V4.31 TEST78",23);
+  label(root,"支援 Pinterest、Google 分享轉址、一般公開 HTTPS 網頁及直接素材網址。下載你有權使用的 MP4、GIF、JPG、PNG、WebP。依實際檔案內容驗證格式；不登入、不繞過限制。YouTube 可嘗試下載來源直接提供的 MP4，或在手機內合併可直接取得的未加密影像與音訊；若未開放，請從官方下載後匯入。",15);
   link=new EditText(this);link.setSingleLine(false);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setHint("貼上 YouTube、Pinterest、Google 分享或公開 HTTPS 素材連結");root.addView(link);
   Intent incoming=getIntent();if(Intent.ACTION_SEND.equals(incoming.getAction())){String v=incoming.getStringExtra(Intent.EXTRA_TEXT);if(v!=null)link.setText(v);}
   button(root,"貼上連結",()->{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null&&cm.hasPrimaryClip()){ClipData clip=cm.getPrimaryClip();if(clip!=null&&clip.getItemCount()>0)link.setText(clip.getItemAt(0).coerceToText(this));}});
   kinds=new RadioGroup(this);kinds.setOrientation(RadioGroup.HORIZONTAL);String[] names={"影片 MP4","照片","GIF","自動辨識"};for(int i=0;i<names.length;i++){RadioButton rb=new RadioButton(this);rb.setId(100+i);rb.setText(names[i]);kinds.addView(rb);}kinds.check(103);root.addView(kinds);
-  label(root,"YouTube 畫質（僅限來源直接提供的有聲 MP4）",15);
+  label(root,"YouTube 畫質（限可直接取得的 MP4）",15);
   youtubeQuality=new Spinner(this);
   ArrayAdapter<String> qualities=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"自動（最高可用）","360p","480p","720p","1080p"});
   qualities.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);youtubeQuality.setAdapter(qualities);root.addView(youtubeQuality);
+  youtubeSilent=new CheckBox(this);youtubeSilent.setText("允許無聲 MP4（只作影片桌布時可勾選）");root.addView(youtubeSilent);
   authorized=new CheckBox(this);authorized.setText("我確認平台及權利人允許我下載及使用此素材");root.addView(authorized);
   download=button(root,"解析並下載",()->startDownload());
   button(root,"開啟原始網頁",()->{try{URL u=parse(link.getText().toString());startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u.toString())));}catch(Exception e){toast("請輸入有效 HTTPS 網頁連結");}});
@@ -424,10 +426,12 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   publicSyntax(next);
   return next;
  }
- private HttpURLConnection genericConnect(URL url,boolean youtubePage)throws IOException{
+ private HttpURLConnection genericConnect(URL url,boolean youtubePage)throws IOException{return genericConnect(url,youtubePage,false);}
+ private HttpURLConnection genericConnect(URL url,boolean youtubePage,boolean youtubeTrack)throws IOException{
   for(int i=0;i<10;i++){
    if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
    if(youtubePage&&!youtubeHost(url.getHost()))throw new IOException("YouTube 網頁轉址至其他服務，請使用官方網站");
+   if(youtubeTrack&&!youtubeMediaHost(url.getHost()))throw new IOException("影音轉址來源不符");
    publicAddress(url);
    HttpURLConnection c=(HttpURLConnection)url.openConnection(java.net.Proxy.NO_PROXY);active=c;
    c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setConnectTimeout(15000);c.setReadTimeout(20000);
@@ -573,7 +577,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   int h=f.optInt("height",0),w=f.optInt("width",0);
   return h>0&&w>0?Math.min(h,w):h;
  }
- private WallpaperMedia.Item downloadYoutube(URL input,int requestedHeight)throws IOException{
+ private WallpaperMedia.Item downloadYoutube(URL input,int requestedHeight,boolean allowSilent)throws IOException{
   String id=youtubeId(input);
   diagnostic+="\nYouTube：已辨識單支影片（"+(input.getPath().startsWith("/shorts/")?"Shorts":"一般影片")+"）";
   showState("正在檢查 YouTube 公開 MP4…",-1);
@@ -616,12 +620,110 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
    if((requestedHeight==0||height==requestedHeight)&&height>selectedHeight){selected=media;selectedHeight=height;}
   }
   diagnostic+="\n直接有聲 MP4 可用畫質："+available;
-  if(selected==null)throw new IOException(available.isEmpty()?"此影片未提供可直接下載的有聲 MP4（不解密、不繞過限制），請使用官方下載後匯入":"所選畫質不可用，可用畫質："+available+"；請選自動畫質或相符畫質");
+  if(selected==null)return downloadYoutubeAdaptive(streaming,requestedHeight,allowSilent,available);
   showState("正在下載 YouTube "+selectedHeight+"p MP4…",0);
-  HttpURLConnection media=genericConnect(selected);
+  HttpURLConnection media=genericConnect(selected,false,true);
   if(!youtubeMediaHost(media.getURL().getHost())){media.disconnect();active=null;throw new IOException("影片轉址來源不符");}
   // Actual file signature and size are verified by the existing save path.
   return saveConnection(media,"video",null);
+ }
+ private static URL directYoutubeTrack(JSONObject f){
+  if(f==null||f.has("signatureCipher")||f.has("cipher")||f.has("drmFamilies")||f.has("drmTrackType")||f.has("licenseInfos")||f.optBoolean("isDrc"))return null;
+  String raw=f.optString("url");if(raw.isEmpty())return null;
+  try{URL u=publicSyntax(new URL(raw));return youtubeMediaHost(u.getHost())?u:null;}catch(Exception ex){return null;}
+ }
+ private WallpaperMedia.Item downloadYoutubeAdaptive(JSONObject streaming,int requestedHeight,boolean allowSilent,TreeSet<Integer> progressive)throws IOException{
+  JSONArray a=streaming==null?null:streaming.optJSONArray("adaptiveFormats");
+  URL video=null,audio=null;int bestHeight=-1,bestVideoRate=-1,bestAudioRate=-1;
+  int videoCount=0,audioCount=0,unavailable=0;TreeSet<Integer> heights=new TreeSet<>(progressive);
+  if(a!=null)for(int i=0;i<a.length();i++){
+   JSONObject f=a.optJSONObject(i);if(f==null)continue;
+   String type=f.optString("mimeType").toLowerCase(Locale.ROOT);
+   // MP4 with AVC/AAC is broadly compatible with the device wallpaper player.
+   boolean v=type.startsWith("video/mp4")&&type.contains("avc1")&&f.optString("audioQuality").isEmpty();
+   boolean au=type.startsWith("audio/mp4")&&type.contains("mp4a");
+   if(!v&&!au)continue;
+   URL u=directYoutubeTrack(f);if(u==null){unavailable++;continue;}
+   int rate=f.optInt("bitrate",0);
+   if(v){int h=youtubeHeight(f);if(h<=0||h>1080)continue;videoCount++;heights.add(h);
+    if((requestedHeight==0||h==requestedHeight)&&(h>bestHeight||(h==bestHeight&&rate>bestVideoRate))){video=u;bestHeight=h;bestVideoRate=rate;}
+   }else{audioCount++;if(rate>bestAudioRate){audio=u;bestAudioRate=rate;}}
+  }
+  diagnostic+="\n直接 AVC 影像："+videoCount+"；直接 AAC 音訊："+audioCount+"；無直接網址／受保護／不適用："+unavailable;
+  diagnostic+="\n可用 MP4 畫質："+heights;
+  if(video==null)throw new IOException(heights.isEmpty()?"沒有可直接下載的未加密 MP4 影像，請使用官方下載後匯入":"所選畫質不可用，可用畫質："+heights+"；請選自動或相符畫質");
+  if(audio==null&&!allowSilent)throw new IOException("只有可直接取得的影像，沒有直接 AAC 音訊；如只作桌布可勾選允許無聲 MP4");
+  File vf=null,af=null,out=null;
+  try{
+   vf=File.createTempFile("yt_video_",".mp4",getCacheDir());
+   fetchYoutubeTrack(video,vf,MAX_VIDEO,"影像 "+bestHeight+"p");
+   if(audio!=null){af=File.createTempFile("yt_audio_",".m4a",getCacheDir());fetchYoutubeTrack(audio,af,Math.min(MAX_VIDEO-vf.length(),100L*1024*1024),"音訊 AAC");}
+   out=File.createTempFile("yt_merged_",".mp4",getCacheDir());
+   showState("正在手機內合併 MP4…",-1);
+   muxYoutubeTracks(vf,af,out);
+   if(out.length()<=0||out.length()>MAX_VIDEO)throw new IOException("合併後影片大小無效或超過 500 MB");
+   diagnostic+="\nMP4 合併完成（"+(af==null?"無聲":"有聲")+"）";
+   return publishDownloaded(out,".mp4","video");
+  }finally{if(vf!=null)vf.delete();if(af!=null)af.delete();if(out!=null)out.delete();}
+ }
+ private void fetchYoutubeTrack(URL source,File dest,long limit,String label)throws IOException{
+  if(limit<=0)throw new IOException("影音檔案超過大小上限");
+  HttpURLConnection c=genericConnect(source,false,true);
+  try{
+   long len=c.getContentLengthLong();if(len>limit)throw new IOException("影音檔案超過大小上限");
+   try(InputStream in=c.getInputStream();OutputStream out=new FileOutputStream(dest)){
+    byte[] h=new byte[16];int n=0,k;while(n<h.length&&(k=in.read(h,n,h.length-n))!=-1)n+=k;
+    if(!validHeader(h,n,".mp4"))throw new IOException("來源不是有效 MP4／M4A 檔案");
+    out.write(h,0,n);long total=n;byte[] buf=new byte[65536];int last=-2;
+    while((k=in.read(buf))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();total+=k;if(total>limit)throw new IOException("影音檔案超過大小上限");out.write(buf,0,k);
+     int pct=len>0?(int)Math.min(99,total*100/len):-1;if(pct!=last){last=pct;showState("正在下載 "+label+"… "+(total/1024/1024)+" MB",pct);}
+    }
+    if(len>=0&&total!=len)throw new IOException("影音檔案下載不完整");
+   }
+  }finally{c.disconnect();active=null;}
+ }
+ private static android.media.MediaFormat selectYoutubeTrack(android.media.MediaExtractor ex,File file,String prefix)throws IOException{
+  ex.setDataSource(file.getAbsolutePath());
+  if(ex.getDrmInitData()!=null)throw new IOException("影音含有 DRM 資料，停止處理");
+  for(int i=0;i<ex.getTrackCount();i++){
+   android.media.MediaFormat format=ex.getTrackFormat(i);String mime=format.getString(android.media.MediaFormat.KEY_MIME);
+   if(mime!=null&&mime.startsWith(prefix)){ex.selectTrack(i);return format;}
+  }
+  throw new IOException("影音檔案沒有預期的軌道");
+ }
+ private static void muxYoutubeTracks(File video,File audio,File out)throws IOException{
+  android.media.MediaExtractor v=new android.media.MediaExtractor(),a=new android.media.MediaExtractor();
+  android.media.MediaMuxer mux=null;boolean started=false;
+  try{
+   android.media.MediaFormat vf=selectYoutubeTrack(v,video,"video/");
+   if(!"video/avc".equals(vf.getString(android.media.MediaFormat.KEY_MIME)))throw new IOException("影像不是相容的 AVC 格式");
+   android.media.MediaFormat af=audio==null?null:selectYoutubeTrack(a,audio,"audio/");
+   if(af!=null&&!"audio/mp4a-latm".equals(af.getString(android.media.MediaFormat.KEY_MIME)))throw new IOException("音訊不是相容的 AAC 格式");
+   mux=new android.media.MediaMuxer(out.getAbsolutePath(),android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+   if(vf.containsKey("rotation-degrees")){int rotation=vf.getInteger("rotation-degrees");if(rotation==0||rotation==90||rotation==180||rotation==270)mux.setOrientationHint(rotation);}
+   int vt=mux.addTrack(vf),at=af==null?-1:mux.addTrack(af);mux.start();started=true;
+   java.nio.ByteBuffer buffer=java.nio.ByteBuffer.allocateDirect(16*1024*1024);
+   android.media.MediaCodec.BufferInfo info=new android.media.MediaCodec.BufferInfo();
+   long v0=v.getSampleTime(),a0=af==null?-1:a.getSampleTime();int vn=0,an=0;
+   if(v0<0||(af!=null&&a0<0))throw new IOException("影音軌道沒有可用資料");
+   while(v.getSampleTime()>=0||(af!=null&&a.getSampleTime()>=0)){
+    if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+    long tv=v.getSampleTime(),ta=af==null?-1:a.getSampleTime();
+    boolean useV=tv>=0&&(ta<0||tv-v0<=ta-a0);
+    android.media.MediaExtractor ex=useV?v:a;int flags=ex.getSampleFlags();
+    if((flags&android.media.MediaExtractor.SAMPLE_FLAG_ENCRYPTED)!=0)throw new IOException("影音軌道含加密資料，停止處理");
+    if((flags&4)!=0)throw new IOException("不支援分段取樣格式");
+    if(Build.VERSION.SDK_INT>=28&&ex.getSampleSize()>buffer.capacity())throw new IOException("影音單一取樣過大");
+    buffer.clear();int n=ex.readSampleData(buffer,0);if(n<=0||n>buffer.capacity())throw new IOException("影音取樣無效");
+    info.set(0,n,Math.max(0,ex.getSampleTime()-(useV?v0:a0)),(flags&android.media.MediaExtractor.SAMPLE_FLAG_SYNC)!=0?android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME:0);
+    buffer.position(0);buffer.limit(n);mux.writeSampleData(useV?vt:at,buffer,info);
+    if(useV)vn++;else an++;
+    ex.advance();
+   }
+   if(vn==0||(af!=null&&an==0))throw new IOException("影音合併資料不完整");
+   mux.stop();started=false;
+  }catch(RuntimeException e){throw new IOException("手機影音合併失敗：格式不相容",e);}
+  finally{if(mux!=null){if(started)try{mux.stop();}catch(Exception ignored){}try{mux.release();}catch(Exception ignored){}}v.release();a.release();}
  }
  private void startDownload(){
   if(task!=null&&!task.isDone())return;
@@ -631,12 +733,13 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   final boolean youtube=youtubeHost(u.getHost());
   if(youtube&&!"video".equals(kind)&&!"auto".equals(kind)){toast("YouTube 影片請選 MP4 或自動辨識");return;}
   final int requestedHeight=new int[]{0,360,480,720,1080}[Math.max(0,youtubeQuality.getSelectedItemPosition())];
-  diagnostic="TEST77｜素材類型："+kind+"\n開始解析："+u.getHost();
+  final boolean allowSilent=youtubeSilent.isChecked();
+  diagnostic="TEST78｜素材類型："+kind+"\n開始解析："+u.getHost();
   download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);state.setText("正在解析公開素材…");
   task=worker.submit(()->{
    try{
     if(youtube){
-     WallpaperMedia.Item item=downloadYoutube(u,requestedHeight);
+     WallpaperMedia.Item item=downloadYoutube(u,requestedHeight,allowSilent);
      runOnUiThread(()->{if(closing)return;append(item,true);state.setText("YouTube 下載完成："+item.name);refreshHistory();});return;
     }
     if(!pinHost(u.getHost())&&(!mediaHost(u.getHost())||kindOf(u).isEmpty())){
@@ -669,16 +772,16 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   HttpURLConnection c=connect(media,true);return saveConnection(c,kind,extension(media));
  }
  private WallpaperMedia.Item saveConnection(HttpURLConnection c,String requested,String expectedExt)throws IOException{
-  File temp=null;Uri dest=null;boolean done=false;
+  File temp=null;
   try{
    if(expectedExt!=null&&!requested.equals(kindOf(c.getURL())))throw new IOException("素材轉址格式不符");
-   String ext,kind,mime;long len=c.getContentLengthLong();
+   String ext,kind;long len=c.getContentLengthLong();
    if(len>MAX_VIDEO)throw new IOException("素材超過大小上限");
    temp=File.createTempFile("pin_","part",getCacheDir());
    try(InputStream in=c.getInputStream();OutputStream out=new FileOutputStream(temp)){
     byte[] header=new byte[16];int n=0,k;while(n<header.length&&(k=in.read(header,n,header.length-n))!=-1)n+=k;
     ext=sniff(header,n);if(ext.isEmpty()||(expectedExt!=null&&!validHeader(header,n,expectedExt)))throw new IOException("來源不是支援的有效媒體檔案");
-    kind=kindForExt(ext);mime=mime(ext);
+    kind=kindForExt(ext);
     if(!"auto".equals(requested)&&!requested.equals(kind))throw new IOException("實際格式為 "+ext+"，與所選格式不同；請改用自動辨識");
     long limit="video".equals(kind)?MAX_VIDEO:MAX_IMAGE;
     if(len>limit)throw new IOException("素材超過大小上限");
@@ -687,6 +790,12 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
     while((k=in.read(buf))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();total+=k;if(total>limit)throw new IOException("素材超過大小上限");out.write(buf,0,k);int pct=len>0?(int)Math.min(99,total*100/len):-1;if(pct!=last){last=pct;showState("正在下載素材… "+(total/1024/1024)+" MB",pct);}}
     if(len>=0&&total!=len)throw new IOException("下載不完整");
    }
+   return publishDownloaded(temp,ext,kind);
+  }finally{if(temp!=null)temp.delete();c.disconnect();active=null;}
+ }
+ private WallpaperMedia.Item publishDownloaded(File temp,String ext,String kind)throws IOException{
+  Uri dest=null;boolean done=false;String mime=mime(ext);
+  try{
    if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
    String name="Pinterest_"+System.currentTimeMillis()+ext;
    if(Build.VERSION.SDK_INT>=29){
@@ -701,7 +810,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
     try(OutputStream out=new FileOutputStream(file);InputStream in=new FileInputStream(temp)){copy(in,out);}catch(IOException e){file.delete();throw e;}dest=Uri.fromFile(file);
    }
    done=true;return new WallpaperMedia.Item(dest.toString(),name,kind);
-  }finally{if(!done&&dest!=null&&"content".equals(dest.getScheme()))try{getContentResolver().delete(dest,null,null);}catch(Exception ignored){}if(temp!=null)temp.delete();c.disconnect();active=null;}
+  }finally{if(!done&&dest!=null&&"content".equals(dest.getScheme()))try{getContentResolver().delete(dest,null,null);}catch(Exception ignored){}}
  }
  private static void copy(InputStream in,OutputStream out)throws IOException{byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();out.write(buf,0,n);}}
  private JSONArray records(){try{return new JSONArray(prefs.getString("items","[]"));}catch(Exception e){return new JSONArray();}}
