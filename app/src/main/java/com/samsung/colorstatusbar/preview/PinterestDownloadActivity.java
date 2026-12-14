@@ -37,6 +37,11 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
  private Button download;
  private Button directYoutubeButton;
  private Button externalBrowserButton;
+ private TextView youtubeQualityLabel, youtubeHelp;
+ private final ExecutorService previewWorker=Executors.newSingleThreadExecutor();
+ private final android.util.LruCache<String,MediaPreview> previews=new android.util.LruCache<>(32);
+ private volatile int historyGeneration=0;
+ private Future<?> previewTask;
  private android.app.Dialog mediaWebDialog;
  private static final String MEDIA_WEB_HOME="https://yt1ss.pro/zh-tw199/";
  private boolean externalReturnPending=false;
@@ -55,18 +60,19 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   ScrollView scroll=new ScrollView(this);LinearLayout root=new LinearLayout(this);
   root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
   button(root,"‹ 返回",()->finish());
-  label(root,"網頁素材下載｜V4.31 TEST83",23);
-  label(root,"支援 Pinterest、Google 分享轉址、一般公開 HTTPS 網頁及直接素材網址。下載你有權使用的 MP4、GIF、JPG、PNG、WebP。依實際檔案內容驗證格式；不登入、不繞過限制。YouTube 可嘗試下載來源直接提供的 MP4，或在手機內合併可直接取得的未加密影像與音訊；若未開放，請從官方下載後匯入。",15);
+  label(root,"網頁素材下載｜V4.31 TEST84",23);
+  label(root,"支援 Pinterest、Google 分享轉址、公開 HTTPS 素材及 MP4、GIF、JPG、PNG、WebP 匯入。YouTube 使用瀏覽器分頁，畫質在網頁選擇；返回後快速匯入。僅下載平台及權利人允許的素材。",15);
   link=new EditText(this);link.setSingleLine(false);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setHint("貼上 YouTube、Pinterest、Google 分享或公開 HTTPS 素材連結");root.addView(link);
   Intent incoming=getIntent();if(Intent.ACTION_SEND.equals(incoming.getAction())){String v=incoming.getStringExtra(Intent.EXTRA_TEXT);if(v!=null)link.setText(v);}
   if(saved!=null&&saved.containsKey("mediaLink"))link.setText(saved.getString("mediaLink",""));
   button(root,"貼上連結",()->{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null&&cm.hasPrimaryClip()){ClipData clip=cm.getPrimaryClip();if(clip!=null&&clip.getItemCount()>0)link.setText(clip.getItemAt(0).coerceToText(this));}});
   kinds=new RadioGroup(this);kinds.setOrientation(RadioGroup.HORIZONTAL);String[] names={"影片 MP4","照片","GIF","自動辨識"};for(int i=0;i<names.length;i++){RadioButton rb=new RadioButton(this);rb.setId(100+i);rb.setText(names[i]);kinds.addView(rb);}kinds.check(103);root.addView(kinds);
-  label(root,"YouTube 畫質（限可直接取得的 MP4）",15);
+  youtubeQualityLabel=label(root,"YouTube 畫質（舊版直接解析）",15);
   youtubeQuality=new Spinner(this);
   ArrayAdapter<String> qualities=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"自動（最高可用）","360p","480p","720p","1080p"});
   qualities.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);youtubeQuality.setAdapter(qualities);root.addView(youtubeQuality);
   youtubeSilent=new CheckBox(this);youtubeSilent.setText("允許無聲 MP4（只作影片桌布時可勾選）");root.addView(youtubeSilent);
+  youtubeHelp=label(root,"YouTube：請在瀏覽器網頁選擇畫質。動態桌布建議 720p 或以上（視來源支援）；下載完成後返回匯入。",15);
   authorized=new CheckBox(this);authorized.setText("我確認平台及權利人允許我下載及使用此素材");root.addView(authorized);
   download=button(root,"解析並下載",()->{
    if(task!=null&&!task.isDone())return;
@@ -217,7 +223,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
  }
  private void downloadWebFile(URL file){
   if(closing||!authorized.isChecked()||(task!=null&&!task.isDone()))return;
-  diagnostic="TEST83｜內嵌網頁提供的直接 MP4\n來源："+file.getHost();
+  diagnostic="TEST84｜內嵌網頁提供的直接 MP4\n來源："+file.getHost();
   download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);state.setText("正在驗證網頁提供的 MP4…");
   task=worker.submit(()->{
    try{
@@ -237,6 +243,9 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   boolean yt=isYoutubeInput();
   download.setText(yt?"YouTube 瀏覽器分頁（快速返回）":"解析並下載");
   directYoutubeButton.setVisibility(View.GONE);
+  youtubeQualityLabel.setVisibility(View.GONE);youtubeQuality.setVisibility(View.GONE);youtubeSilent.setVisibility(View.GONE);
+  kinds.setVisibility(yt?View.GONE:View.VISIBLE);
+  youtubeHelp.setVisibility(yt?View.VISIBLE:View.GONE);
   if(externalBrowserButton!=null)externalBrowserButton.setVisibility(yt?View.VISIBLE:View.GONE);
  }
  private void pickMedia(boolean videoOnly){
@@ -280,8 +289,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   boolean known=false;JSONArray old=records();for(int j=0;j<old.length();j++){JSONObject o=old.optJSONObject(j);if(o!=null&&item.uri.equals(o.optString("uri"))){known=true;break;}}
   if(!known)append(item,false);
   refreshHistory();state.setText((known?"已存在於紀錄：":"已匯入：")+name);
-  if(request==663)new AlertDialog.Builder(this).setTitle("已選取影片："+name)
-   .setItems(new String[]{"加入主畫面動態桌布","加入鎖定畫面動態桌布","只保留下載紀錄"},(d,which)->{if(which<2)addWallpaper(item,which);}).setNegativeButton("關閉",null).show();
+  if("video".equals(kind))showImportedVideo(item);
  }
  private static final Pattern PIN_ID=Pattern.compile("^/pin/(?:[^/]*--)?([0-9]+)/?$");
  private static final Pattern SCRIPT=Pattern.compile("<script\\b[^>]*>(.*?)</script\\s*>",Pattern.CASE_INSENSITIVE|Pattern.DOTALL);
@@ -932,7 +940,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   if(youtube&&!"video".equals(kind)&&!"auto".equals(kind)){toast("YouTube 影片請選 MP4 或自動辨識");return;}
   final int requestedHeight=new int[]{0,360,480,720,1080}[Math.max(0,youtubeQuality.getSelectedItemPosition())];
   final boolean allowSilent=youtubeSilent.isChecked();
-  diagnostic="TEST83｜素材類型："+kind+"\n開始解析："+u.getHost();
+  diagnostic="TEST84｜素材類型："+kind+"\n開始解析："+u.getHost();
   download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);state.setText("正在解析公開素材…");
   task=worker.submit(()->{
    try{
@@ -1015,14 +1023,71 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
  private void append(WallpaperMedia.Item item,boolean downloaded){append(item,downloaded,"");}
  private void append(WallpaperMedia.Item item,boolean downloaded,String key){try{JSONArray old=records(),a=new JSONArray();JSONObject o=new JSONObject();o.put("uri",item.uri);o.put("name",item.name);o.put("kind",item.kind);o.put("downloaded",downloaded);if(!key.isEmpty())o.put("sourceKey",key);a.put(o);for(int i=0;i<Math.min(99,old.length());i++)a.put(old.get(i));prefs.edit().putString("items",a.toString()).apply();}catch(JSONException ignored){}}
  private void refreshHistory(){
+  final int generation=++historyGeneration;if(previewTask!=null)previewTask.cancel(true);
+  final ArrayList<Runnable> pending=new ArrayList<>();
   history.removeAllViews();JSONArray a=records();if(a.length()==0){label(history,"尚無下載紀錄",14);return;}
   for(int i=0;i<a.length();i++){JSONObject o=a.optJSONObject(i);if(o==null)continue;WallpaperMedia.Item item=new WallpaperMedia.Item(o.optString("uri"),o.optString("name"),o.optString("kind","video"));
    final boolean mayOwn=!o.has("downloaded")||o.optBoolean("downloaded",false);
-   LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);history.addView(row);
+   LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(android.view.Gravity.CENTER_VERTICAL);history.addView(row);
+   LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.VERTICAL);
+   if("video".equals(item.kind)){
+    ImageView thumb=new ImageView(this);thumb.setScaleType(ImageView.ScaleType.FIT_CENTER);thumb.setImageResource(android.R.drawable.ic_media_play);thumb.setContentDescription("影片縮圖");row.addView(thumb,new LinearLayout.LayoutParams(dp(88),dp(70)));
+    TextView details=new TextView(this);details.setTextSize(13);details.setText("讀取影片資訊…");
+    pending.add(()->{MediaPreview p=readMediaPreview(item);runOnUiThread(()->{if(!closing&&generation==historyGeneration){details.setText(p.summary);if(p.bitmap!=null)thumb.setImageBitmap(p.bitmap);}});});
+    row.addView(info,new LinearLayout.LayoutParams(0,-2,1f));
+    Button entry=button(info,item.label()+"｜"+item.name,()->showHistoryActions(item,mayOwn));entry.setMaxLines(3);entry.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    info.addView(details);
+   }else{
    Button entry=button(row,item.label()+"｜"+item.name,()->new AlertDialog.Builder(this).setTitle(item.name).setItems(new String[]{"加入並設為主畫面素材","加入並設為鎖定畫面素材","開啟檔案","移除紀錄／管理檔案"},(d,which)->{if(which<2)addWallpaper(item,which);else if(which==2){try{Intent view=new Intent(Intent.ACTION_VIEW);view.setDataAndType(Uri.parse(item.uri),"video".equals(item.kind)?"video/*":"image/*");view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(view);}catch(Exception e){toast("請從相簿或桌布預覽開啟");}}else showRemove(item,mayOwn);}).show());
    entry.setLayoutParams(new LinearLayout.LayoutParams(0,android.view.ViewGroup.LayoutParams.WRAP_CONTENT,1f));
+   }
    ImageButton remove=new ImageButton(this);remove.setImageResource(android.R.drawable.ic_menu_delete);remove.setColorFilter(settingsForeground());remove.setContentDescription("清除紀錄："+item.name);remove.setOnClickListener(v->showRemove(item,mayOwn));row.addView(remove,new LinearLayout.LayoutParams(dp(52),dp(48)));
   }
+  if(!pending.isEmpty())previewTask=previewWorker.submit(()->{for(Runnable job:pending){if(Thread.currentThread().isInterrupted()||closing||generation!=historyGeneration)return;job.run();}});
+ }
+ private void showHistoryActions(WallpaperMedia.Item item,boolean mayOwn){
+  new AlertDialog.Builder(this).setTitle(item.name).setItems(new String[]{"加入並設為主畫面素材","加入並設為鎖定畫面素材","開啟檔案","移除紀錄／管理檔案"},(d,which)->{if(which<2)addWallpaper(item,which);else if(which==2){try{Intent view=new Intent(Intent.ACTION_VIEW);view.setDataAndType(Uri.parse(item.uri),"video".equals(item.kind)?"video/*":"image/*");view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(view);}catch(Exception e){toast("請從相簿或桌布預覽開啟");}}else showRemove(item,mayOwn);}).show();
+ }
+ private static final class MediaPreview {
+  final String summary;final android.graphics.Bitmap bitmap;
+  MediaPreview(String s,android.graphics.Bitmap b){summary=s;bitmap=b;}
+ }
+ private static long metadataNumber(android.media.MediaMetadataRetriever r,int key){try{return Long.parseLong(r.extractMetadata(key));}catch(Exception e){return -1;}}
+ private MediaPreview readMediaPreview(WallpaperMedia.Item item){
+  MediaPreview cached=previews.get(item.uri);if(cached!=null)return cached;
+  Uri u=Uri.parse(item.uri);long size=-1;
+  try{
+   if("file".equals(u.getScheme()))size=new File(u.getPath()).length();
+   else try(Cursor c=getContentResolver().query(u,new String[]{android.provider.OpenableColumns.SIZE},null,null,null)){if(c!=null&&c.moveToFirst()&&!c.isNull(0))size=c.getLong(0);}
+  }catch(Exception ignored){}
+  ArrayList<String> parts=new ArrayList<>();android.graphics.Bitmap bitmap=null;
+  android.media.MediaMetadataRetriever r=new android.media.MediaMetadataRetriever();
+  try{
+   r.setDataSource(this,u);
+   long width=metadataNumber(r,android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH),height=metadataNumber(r,android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT),rotation=metadataNumber(r,android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+   if(rotation==90||rotation==270){long t=width;width=height;height=t;}
+   if(width>0&&height>0)parts.add(width+" × "+height);
+   long ms=metadataNumber(r,android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+   if(ms>=0){long sec=ms/1000;parts.add(String.format(Locale.ROOT,"%02d:%02d:%02d",sec/3600,(sec/60)%60,sec%60));}
+   if(Build.VERSION.SDK_INT>=27&&!Thread.currentThread().isInterrupted()){
+    try{bitmap=r.getScaledFrameAtTime(0,android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,dp(128),dp(96));}catch(Exception ignored){}
+   }
+  }catch(Exception ignored){}finally{try{r.release();}catch(Exception ignored){}}
+  if(size>=0)parts.add(String.format(Locale.ROOT,"%.2f MB",size/1048576.0));
+  MediaPreview result=new MediaPreview(parts.isEmpty()?"無法讀取影片資訊":android.text.TextUtils.join("  ｜  ",parts),bitmap);
+  if(!parts.isEmpty()&&!Thread.currentThread().isInterrupted())previews.put(item.uri,result);
+  return result;
+ }
+ private void showImportedVideo(WallpaperMedia.Item item){
+  LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);layout.setPadding(dp(16),dp(8),dp(16),dp(8));
+  ImageView thumb=new ImageView(this);thumb.setScaleType(ImageView.ScaleType.FIT_CENTER);thumb.setImageResource(android.R.drawable.ic_media_play);layout.addView(thumb,new LinearLayout.LayoutParams(-1,dp(120)));
+  TextView details=label(layout,"正在讀取實際影片資訊…",15);
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("已匯入 MP4").setView(layout).setNegativeButton("只保留紀錄",null).create();
+  label(layout,item.name,14);
+  button(layout,"加入主畫面動態桌布",()->{dialog.dismiss();addWallpaper(item,0);});
+  button(layout,"加入鎖定畫面動態桌布",()->{dialog.dismiss();addWallpaper(item,1);});
+  dialog.show();
+  previewWorker.submit(()->{MediaPreview p=readMediaPreview(item);runOnUiThread(()->{if(!closing&&dialog.isShowing()){details.setText(p.summary);if(p.bitmap!=null)thumb.setImageBitmap(p.bitmap);}});});
  }
  private void clearAllRecords(){
   if(records().length()==0){toast("尚無下載紀錄");return;}
@@ -1102,5 +1167,5 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   toast("已設為目前素材，請進入即時預覽／調整／套用");
   startActivity(new Intent(this,VideoWallpaperActivity.class));
  }
- @Override protected void onDestroy(){closing=true;if(mediaWebDialog!=null)mediaWebDialog.dismiss();if(task!=null)task.cancel(true);HttpURLConnection c=active;if(c!=null)c.disconnect();worker.shutdownNow();super.onDestroy();}
+ @Override protected void onDestroy(){closing=true;if(mediaWebDialog!=null)mediaWebDialog.dismiss();if(task!=null)task.cancel(true);HttpURLConnection c=active;if(c!=null)c.disconnect();worker.shutdownNow();if(previewTask!=null)previewTask.cancel(true);previewWorker.shutdownNow();previews.evictAll();super.onDestroy();}
 }
