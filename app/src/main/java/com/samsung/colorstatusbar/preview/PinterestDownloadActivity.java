@@ -47,8 +47,8 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   ScrollView scroll=new ScrollView(this);LinearLayout root=new LinearLayout(this);
   root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
   button(root,"‹ 返回",()->finish());
-  label(root,"Pinterest 素材下載｜V4.31 TEST72",23);
-  label(root,"從 Pinterest 複製或分享連結，下載可直接存取且你有權使用的素材。無須登入、不會把連結傳給第三方下載網站。新版修正 GIF 網址比對：優先使用已確認的 Pin ID，並保留安全重試、自動格式判斷；仍不支援需要登入或未開放下載的來源。",15);
+  label(root,"Pinterest 素材下載｜V4.31 TEST73",23);
+  label(root,"從 Pinterest 複製或分享連結，下載可直接存取且你有權使用的素材。無須登入、不會把連結傳給第三方下載網站。新版先解析短網址轉址取得的第一個網頁，再視需要重新開啟正式 Pin；保留安全重試與自動格式判斷；仍不支援需要登入或未開放下載的來源。",15);
   link=new EditText(this);link.setSingleLine(false);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setHint("貼上 https://pin.it/… 或 Pinterest 連結");root.addView(link);
   Intent incoming=getIntent();if(Intent.ACTION_SEND.equals(incoming.getAction())){String v=incoming.getStringExtra(Intent.EXTRA_TEXT);if(v!=null)link.setText(v);}
   button(root,"貼上連結",()->{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null&&cm.hasPrimaryClip()){ClipData clip=cm.getPrimaryClip();if(clip!=null&&clip.getItemCount()>0)link.setText(clip.getItemAt(0).coerceToText(this));}});
@@ -294,11 +294,42 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   result.conflict=ids.size()>1;return result;
  }
  private static String idLabel(String id){return id.isEmpty()?"未取得":id;}
+ // First response may already carry the original GIF, even when its URL
+ // is a nonstandard Pin route. Only use exact Pin JSON or trusted head metadata.
+ private URL firstPageGif(String html,String id,boolean trustedHead)throws IOException{
+  diagnostic+="\n先解析第一次取得的網頁（保留原始資料）";
+  URL u=embeddedGif(html,id);
+  if(u!=null){diagnostic+="\n第一次網頁：相符 Pin GIF";return u;}
+  if(!trustedHead){diagnostic+="\n第一次網頁：僅允許精確 Pin 資料";return null;}
+  u=headGif(html);
+  if(u!=null)diagnostic+="\n第一次網頁：一致的 Pin 頁首 GIF";
+  else diagnostic+="\n第一次網頁：無已確認的 GIF 素材";
+  return u;
+ }
+ private static URL headGif(String html){
+  String head=pageHead(html);Matcher m=META.matcher(head);
+  while(m.find()){
+   Map<String,String> a=attrs(m.group());String prop=a.get("property");if(prop==null)prop=a.get("name");if(prop==null)prop="";
+   prop=prop.toLowerCase(Locale.ROOT);
+   if(prop.equals("og:image")||prop.equals("og:image:url")||prop.equals("og:image:secure_url")||prop.equals("twitter:image")||prop.equals("twitter:image:src")||"image".equalsIgnoreCase(a.get("itemprop"))){
+    String value=a.get("content");if(value!=null){URL u=candidate(value,"gif");if(u!=null)return u;}
+   }
+  }
+  Matcher links=LINK_TAG.matcher(head);
+  while(links.find()){
+   Map<String,String> a=attrs(links.group());String rel=a.get("rel"),href=a.get("href");
+   if(rel!=null&&href!=null&&Arrays.asList(rel.toLowerCase(Locale.ROOT).split("\\s+")).contains("image_src")){
+    URL u=candidate(href,"gif");if(u!=null)return u;
+   }
+  }
+  return null;
+ }
  private URL findPageMedia(String html,String id,String kind,boolean exactOnly)throws IOException{
   if("video".equals(kind)){showState("正在檢查 Pin 內嵌影片資料…",-1);URL u=embeddedVideo(html,id);if(u!=null)return u;}
   if("gif".equals(kind)){showState("正在檢查 Pin 原始 GIF 圖片資料…",-1);URL u=embeddedGif(html,id);if(u!=null)return u;}
   if(exactOnly)return null;
-  Matcher m=META.matcher(html);
+  if("gif".equals(kind)){URL u=headGif(html);if(u!=null){diagnostic+="\n正式 Pin 頁首 GIF";return u;}}
+  Matcher m=META.matcher("gif".equals(kind)?pageHead(html):html);
   while(m.find()){Map<String,String> a=attrs(m.group());String property=a.get("property");if(property==null)property=a.get("name");if(property==null)continue;property=property.toLowerCase(Locale.ROOT);String value=a.get("content");if(value==null)continue;
    boolean matches="video".equals(kind)?(property.startsWith("og:video")||property.equals("twitter:player:stream")):(property.startsWith("og:image")||property.equals("twitter:image"));
    if(matches){URL u=candidate(value,kind);if(u!=null)return u;}
@@ -328,11 +359,16 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
    // Preserve explicit Pin identity. Never use another Pin's metadata as a fallback.
    String requestedId=pinId(input);
    if(!requestedId.isEmpty()&&!requestedId.equals(id))throw new RetryablePinException("原始 Pin 與轉址的 Pin 不一致，請使用官方下載圖片後匯入。");
-   if(identity.finalId.isEmpty()&&!canonicalFollowed){
-    diagnostic+="\n依公開 canonical／og:url 重新開啟正式 Pin";
-    return resolve(new URL("https://www.pinterest.com/pin/"+id+"/"),kind,true);
+   if(identity.finalId.isEmpty()){
+    boolean trustedHead=!identity.conflict&&id.equals(identity.canonicalId)&&id.equals(identity.ogId);
+    URL first=firstPageGif(html,id,trustedHead);
+    if(first!=null){if(auto)diagnostic+="\n自動辨識格式：gif";return first;}
+    if(!canonicalFollowed){
+     diagnostic+="\n第一次網頁無相符 GIF，依公開 canonical／og:url 重新開啟正式 Pin";
+     return resolve(new URL("https://www.pinterest.com/pin/"+id+"/"),kind,true);
+    }
+    throw new RetryablePinException("正式 Pin 網頁仍未正常開啟，且未找到可確認的 GIF；請使用官方下載圖片後匯入。");
    }
-   if(identity.finalId.isEmpty())throw new RetryablePinException("正式 Pin 網頁仍未正常開啟");
    if(exactOnly)diagnostic+="\n保留已確認的轉址 Pin ID，只解析完全相符的內嵌素材";
   }
   if(auto){
@@ -381,7 +417,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   if(!authorized.isChecked()){toast("請先確認你有權下載此素材");return;}
   final URL u;try{u=parse(link.getText().toString());}catch(Exception e){toast(e.getMessage());return;}
   final String kind=kinds.getCheckedRadioButtonId()==100?"video":kinds.getCheckedRadioButtonId()==102?"gif":kinds.getCheckedRadioButtonId()==103?"auto":"image";
-  diagnostic="TEST72｜素材類型："+kind+"\n開始解析："+u.getHost();
+  diagnostic="TEST73｜素材類型："+kind+"\n開始解析："+u.getHost();
   download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);state.setText("正在解析公開素材…");
   task=worker.submit(()->{
    try{
