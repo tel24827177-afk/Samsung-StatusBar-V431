@@ -46,8 +46,8 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   ScrollView scroll=new ScrollView(this);LinearLayout root=new LinearLayout(this);
   root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
   button(root,"‹ 返回",()->finish());
-  label(root,"Pinterest 素材下載｜V4.31 TEST65",23);
-  label(root,"從 Pinterest 複製或分享連結，下載可直接存取且你有權使用的素材。無須登入、不會把連結傳給第三方下載網站。第一版僅支援公開直連及網頁公開媒體資訊；部分 Pin 可能無法解析。",15);
+  label(root,"Pinterest 素材下載｜V4.31 TEST66",23);
+  label(root,"從 Pinterest 複製或分享連結，下載可直接存取且你有權使用的素材。無須登入、不會把連結傳給第三方下載網站。新版增加公開網頁內嵌影片資料解析，仍不支援需要登入或未開放下載的來源。",15);
   link=new EditText(this);link.setSingleLine(false);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setHint("貼上 https://pin.it/… 或 Pinterest 連結");root.addView(link);
   Intent incoming=getIntent();if(Intent.ACTION_SEND.equals(incoming.getAction())){String v=incoming.getStringExtra(Intent.EXTRA_TEXT);if(v!=null)link.setText(v);}
   button(root,"貼上連結",()->{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null&&cm.hasPrimaryClip()){ClipData clip=cm.getPrimaryClip();if(clip!=null&&clip.getItemCount()>0)link.setText(clip.getItemAt(0).coerceToText(this));}});
@@ -58,6 +58,9 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(100);progress.setVisibility(View.GONE);root.addView(progress);
   state=label(root,"尚未下載。影片上限 500 MB；照片／GIF 上限 30 MB。",15);
   button(root,"取消下載",()->{if(task!=null&&!task.isDone()){task.cancel(true);HttpURLConnection c=active;if(c!=null)c.disconnect();state.setText("已要求取消");}});
+  button(root,"匯入手機已下載的影片／照片／GIF",()->{
+   Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"video/mp4","image/jpeg","image/png","image/webp","image/gif"});i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,662);
+  });
   label(root,"下載紀錄｜加入桌布",20);
   history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);root.addView(history);refreshHistory();
   styleSettings(root);
@@ -65,6 +68,48 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
  private TextView label(LinearLayout root,String text,int sp){TextView t=new TextView(this);t.setText(text);t.setTextSize(sp);t.setPadding(0,dp(6),0,dp(6));root.addView(t);return t;}
  private Button button(LinearLayout root,String title,Runnable action){Button b=new Button(this);b.setText(title);b.setAllCaps(false);root.addView(b);b.setOnClickListener(v->action.run());styleSettings(b);return b;}
  private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+ @Override protected void onActivityResult(int request,int result,Intent data){
+  super.onActivityResult(request,result,data);if(request!=662||result!=RESULT_OK||data==null||data.getData()==null)return;
+  Uri u=data.getData();String mime=getContentResolver().getType(u);
+  String kind="video/mp4".equals(mime)?"video":"image/gif".equals(mime)?"gif":mime!=null&&mime.matches("image/(jpeg|png|webp)")?"image":null;
+  if(kind==null){toast("請選擇 MP4、JPG、PNG、WEBP 或 GIF");return;}
+  try{getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(SecurityException ex){toast("無法取得持續讀取權限，請從我的檔案選取");return;}
+  String name="匯入素材";
+  try(Cursor c=getContentResolver().query(u,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst())name=c.getString(0);}catch(Exception ignored){}
+  append(new WallpaperMedia.Item(u.toString(),name,kind));refreshHistory();state.setText("已匯入："+name);
+ }
+ private static final Pattern PIN_ID=Pattern.compile("/pin/(?:[^/]*--)?([0-9]+)/?");
+ private static final Pattern SCRIPT=Pattern.compile("<script\\b[^>]*>(.*?)</script\\s*>",Pattern.CASE_INSENSITIVE|Pattern.DOTALL);
+ private static String pinId(URL u){Matcher m=PIN_ID.matcher(u.getPath());return m.find()?m.group(1):"";}
+ private static URL chooseVideoList(JSONObject list){
+  if(list==null)return null;URL best=null;long bestArea=-1;
+  Iterator<String> keys=list.keys();while(keys.hasNext()){JSONObject f=list.optJSONObject(keys.next());if(f==null)continue;URL u=candidate(f.optString("url",""),"video");if(u==null)continue;
+   long area=(long)Math.max(0,f.optInt("width",0))*Math.max(0,f.optInt("height",0));if(area>bestArea){best=u;bestArea=area;}}
+  return best;
+ }
+ private static URL storyVideo(Object value,int depth){
+  if(depth>10)return null;
+  if(value instanceof JSONObject){JSONObject o=(JSONObject)value;URL u=chooseVideoList(o.optJSONObject("video_list"));if(u!=null)return u;
+   for(String k:new String[]{"pages","blocks","video","videos"}){u=storyVideo(o.opt(k),depth+1);if(u!=null)return u;}}
+  else if(value instanceof JSONArray){JSONArray a=(JSONArray)value;for(int i=0;i<a.length();i++){URL u=storyVideo(a.opt(i),depth+1);if(u!=null)return u;}}
+  return null;
+ }
+ private static URL exactPinVideo(Object value,String id,int depth,int[] budget){
+  if(depth>60||--budget[0]<0||Thread.currentThread().isInterrupted())return null;
+  if(value instanceof JSONObject){JSONObject o=(JSONObject)value;
+   if(id.equals(o.optString("id",""))||id.equals(o.optString("pin_id",""))){JSONObject videos=o.optJSONObject("videos");URL u=videos==null?null:chooseVideoList(videos.optJSONObject("video_list"));if(u!=null)return u;u=storyVideo(o.opt("story_pin_data"),0);if(u!=null)return u;}
+   Iterator<String> keys=o.keys();while(keys.hasNext()&&budget[0]>0){URL u=exactPinVideo(o.opt(keys.next()),id,depth+1,budget);if(u!=null)return u;}
+  }else if(value instanceof JSONArray){JSONArray a=(JSONArray)value;for(int i=0;i<a.length()&&budget[0]>0;i++){URL u=exactPinVideo(a.opt(i),id,depth+1,budget);if(u!=null)return u;}}
+  return null;
+ }
+ private static URL embeddedVideo(String html,String id){
+  if(id.isEmpty())return null;Matcher m=SCRIPT.matcher(html);int[] budget={200000};
+  while(m.find()&&budget[0]>0&&!Thread.currentThread().isInterrupted()){
+   String raw=m.group(1).trim();if(!raw.contains(id)||!raw.contains("video_list"))continue;
+   if(!(raw.startsWith("{")||raw.startsWith("[")))continue;
+   try{URL u=exactPinVideo(new JSONTokener(raw).nextValue(),id,0,budget);if(u!=null)return u;}catch(JSONException ignored){}
+  }return null;
+ }
  private static boolean pinHost(String host){String h=host.toLowerCase(Locale.ROOT);return h.equals("pin.it")||h.equals("pinterest.com")||h.endsWith(".pinterest.com")||h.equals("pinterest.tw")||h.endsWith(".pinterest.tw");}
  private static boolean mediaHost(String host){String h=host.toLowerCase(Locale.ROOT);return h.equals("pinimg.com")||h.endsWith(".pinimg.com");}
  private static URL check(URL u,boolean mediaOnly)throws IOException{
@@ -103,7 +148,11 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
     if(matches){URL u=candidate(value,kind);if(u!=null)return u;}
    }
    Matcher json=LD.matcher(html);while(json.find()){try{Object data=new JSONTokener(json.group(1)).nextValue();URL u=ldCandidate(data,kind,0);if(u!=null)return u;}catch(JSONException ignored){}}
-   throw new IOException("此 Pin 未提供可直接下載的 "+("video".equals(kind)?"MP4":"gif".equals(kind)?"GIF":"照片")+"；可改用可下載的素材連結或從原始 Pin 儲存後匯入。");
+   if("video".equals(kind)){
+    showState("正在檢查 Pin 內嵌影片資料…",-1);
+    URL u=embeddedVideo(html,pinId(c.getURL()));if(u!=null)return u;
+   }
+   throw new IOException("已檢查公開網頁及內嵌資料，未找到可直接下載的 "+("video".equals(kind)?"MP4":"gif".equals(kind)?"GIF":"照片")+"；可改用可下載的素材連結或從原始 Pin 儲存後匯入。");
   }finally{c.disconnect();active=null;}
  }
  private void startDownload(){
