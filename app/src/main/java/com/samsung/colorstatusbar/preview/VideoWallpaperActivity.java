@@ -35,9 +35,10 @@ public final class VideoWallpaperActivity extends com.samsung.colorstatusbar.Set
         ScrollView scroll=new ScrollView(this);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(16),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
         button(root,"‹ 返回",()->finish());
-        info(root,"影片動態桌布｜V4.31 TEST64",24);
+        info(root,"影片動態桌布｜V4.31 TEST65",24);
         info(root,"主畫面與鎖定螢幕各有獨立影片及比例。循環播放、預設靜音；不可見或熄屏時釋放播放器。影片留在手機原本位置，不上傳。",16);
         button(root,"共用介面設定（淺色／深色／主題色）",()->showThemeSettings());
+        button(root,"Pinterest 素材下載（影片／照片／GIF）",()->startActivity(new Intent(this,PinterestDownloadActivity.class)));
         section(root,0);
         android.view.View divider=new android.view.View(this);divider.setBackgroundColor(0xffbdbdbd);
         LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,dp(1));line.setMargins(0,dp(16),0,dp(16));root.addView(divider,line);
@@ -69,6 +70,7 @@ public final class VideoWallpaperActivity extends com.samsung.colorstatusbar.Set
         toggle(root,p,RESTART,"返回桌面時從頭播放",false);
         info(root,"輪播時每部影片播放至結束，照片與 GIF 各顯示 10 秒。手勢是否可用取決於三星桌面及鎖屏。",14);
     }
+    @Override protected void onResume(){super.onResume();for(int i=0;i<2;i++)if(selected[i]!=null)refresh(i);}
     private void openEditor(int slot){
         if(WallpaperMedia.active(prefs(slot))==null){toast("請先選擇素材");return;}
         Intent i=new Intent(this,WallpaperEditorActivity.class);i.putExtra("slot",slot);
