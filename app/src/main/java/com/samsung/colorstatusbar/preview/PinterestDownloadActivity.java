@@ -36,6 +36,9 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
  private ProgressBar progress;
  private Button download;
  private Button directYoutubeButton;
+ private Button externalBrowserButton;
+ private android.app.Dialog mediaWebDialog;
+ private static final String MEDIA_WEB_HOME="https://yt1ss.pro/zh-tw199/";
  private boolean externalReturnPending=false;
  private LinearLayout history;
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -52,7 +55,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   ScrollView scroll=new ScrollView(this);LinearLayout root=new LinearLayout(this);
   root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
   button(root,"‹ 返回",()->finish());
-  label(root,"網頁素材下載｜V4.31 TEST81",23);
+  label(root,"網頁素材下載｜V4.31 TEST82",23);
   label(root,"支援 Pinterest、Google 分享轉址、一般公開 HTTPS 網頁及直接素材網址。下載你有權使用的 MP4、GIF、JPG、PNG、WebP。依實際檔案內容驗證格式；不登入、不繞過限制。YouTube 可嘗試下載來源直接提供的 MP4，或在手機內合併可直接取得的未加密影像與音訊；若未開放，請從官方下載後匯入。",15);
   link=new EditText(this);link.setSingleLine(false);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setHint("貼上 YouTube、Pinterest、Google 分享或公開 HTTPS 素材連結");root.addView(link);
   Intent incoming=getIntent();if(Intent.ACTION_SEND.equals(incoming.getAction())){String v=incoming.getStringExtra(Intent.EXTRA_TEXT);if(v!=null)link.setText(v);}
@@ -67,9 +70,10 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   authorized=new CheckBox(this);authorized.setText("我確認平台及權利人允許我下載及使用此素材");root.addView(authorized);
   download=button(root,"解析並下載",()->{
    if(task!=null&&!task.isDone())return;
-   if(isYoutubeInput())openExternalYoutube();else startDownload();
+   if(isYoutubeInput())openEmbeddedYoutube();else startDownload();
   });
   directYoutubeButton=button(root,"YouTube 直接解析（實驗功能）",()->startDownload());
+  externalBrowserButton=button(root,"外部瀏覽器下載（備用）",()->openExternalYoutube());
   link.addTextChangedListener(new android.text.TextWatcher(){
    public void beforeTextChanged(CharSequence s,int start,int count,int after){}
    public void onTextChanged(CharSequence s,int start,int before,int count){updateDownloadButtons();}
@@ -112,14 +116,105 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
     }catch(Exception e){externalReturnPending=false;toast("無法開啟外部網站，請使用瀏覽器");}
    }).show();
  }
+ private void openEmbeddedYoutube(){
+  if(task!=null&&!task.isDone()){toast("請先完成目前下載");return;}
+  if(!authorized.isChecked()){toast("請先確認平台及權利人允許下載及使用");return;}
+  final String canonical;
+  try{URL u=parse(link.getText().toString());if(!youtubeHost(u.getHost()))throw new IOException();canonical="https://www.youtube.com/watch?v="+youtubeId(u);}
+  catch(Exception e){toast("請先貼上有效 YouTube 單支影片連結");return;}
+  new AlertDialog.Builder(this).setTitle("開啟 APP 內第三方網頁？")
+   .setMessage("YT1S 不是 YouTube 官方服務，安全性與可用性未經驗證。只下載平台及權利人允許的影片，不要登入、提供個資或安裝其他 APK。將複製影片網址，請在網頁自行貼上。若網站不相容，可使用外部瀏覽器。")
+   .setNegativeButton("取消",null).setPositiveButton("開啟網頁",(d,w)->{
+    try{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null)cm.setPrimaryClip(ClipData.newPlainText("YouTube",canonical));showMediaWeb(canonical);}
+    catch(Exception e){toast("無法開啟內嵌網頁，請使用外部瀏覽器備用功能");}
+   }).show();
+ }
+ private static boolean embeddedPageAllowed(Uri uri){
+  String h=uri.getHost();return "https".equalsIgnoreCase(uri.getScheme())&&h!=null&&(h.equalsIgnoreCase("yt1ss.pro")||h.equalsIgnoreCase("www.yt1ss.pro"))&&(uri.getPort()==-1||uri.getPort()==443)&&uri.getUserInfo()==null;
+ }
+ private void showMediaWeb(String canonical){
+  if(isFinishing()||closing)return;
+  if(mediaWebDialog!=null)mediaWebDialog.dismiss();
+  android.app.Dialog dialog=new android.app.Dialog(this,android.R.style.Theme_Material_Light_NoActionBar);
+  mediaWebDialog=dialog;
+  LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
+  label(layout,"APP 內網頁｜YT1S（第三方網站）",17);
+  LinearLayout controls=new LinearLayout(this);controls.setOrientation(LinearLayout.HORIZONTAL);layout.addView(controls);
+  button(controls,"返回",()->dialog.dismiss());
+  button(controls,"複製網址",()->{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null){cm.setPrimaryClip(ClipData.newPlainText("YouTube",canonical));toast("已複製，請長按網頁輸入框貼上");}});
+  android.webkit.WebView web=new android.webkit.WebView(this);
+  button(controls,"重新整理",()->web.reload());
+  button(layout,"外部瀏覽器（備用）",()->{dialog.dismiss();openExternalYoutube();});
+  TextView webStatus=label(layout,"請貼上影片網址，再由您自行操作網頁。",14);
+  layout.addView(web,new LinearLayout.LayoutParams(-1,0,1f));
+  android.webkit.WebSettings settings=web.getSettings();
+  settings.setJavaScriptEnabled(true);
+  settings.setDomStorageEnabled(true);
+  settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);
+  settings.setAllowFileAccessFromFileURLs(false);settings.setAllowUniversalAccessFromFileURLs(false);
+  settings.setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+  settings.setJavaScriptCanOpenWindowsAutomatically(false);settings.setSupportMultipleWindows(false);
+  settings.setGeolocationEnabled(false);settings.setSafeBrowsingEnabled(true);
+  android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
+  web.setWebChromeClient(new android.webkit.WebChromeClient());
+  web.setWebViewClient(new android.webkit.WebViewClient(){
+   @Override public boolean shouldOverrideUrlLoading(android.webkit.WebView view,android.webkit.WebResourceRequest request){
+    Uri uri=request.getUrl();
+    if(!request.isForMainFrame())return !"https".equalsIgnoreCase(uri.getScheme());
+    if(embeddedPageAllowed(uri))return false;
+    webStatus.setText("已停止跨網站跳轉。如網頁下載不相容，請使用外部瀏覽器。");
+    return true;
+   }
+   @Override public void onReceivedError(android.webkit.WebView view,android.webkit.WebResourceRequest request,android.webkit.WebResourceError error){
+    if(request.isForMainFrame())webStatus.setText("網頁載入失敗，可使用外部瀏覽器。");
+   }
+   @Override public void onPageFinished(android.webkit.WebView view,String url){
+    if(!embeddedPageAllowed(Uri.parse(url))){view.stopLoading();webStatus.setText("非允許的網站頁面");}
+   }
+  });
+  web.setDownloadListener((url,agent,disposition,mime,len)->{
+   if(!dialog.isShowing()||closing)return;
+   String guessed=android.webkit.URLUtil.guessFileName(url,disposition,mime);
+   final URL file;
+   try{
+    file=publicSyntax(new URL(url));
+    if(!"video/mp4".equalsIgnoreCase(mime)&&!guessed.toLowerCase(Locale.ROOT).endsWith(".mp4"))throw new IOException();
+    if(len>MAX_VIDEO)throw new IOException();
+   }catch(Exception e){webStatus.setText("只支援網站直接提供的 HTTPS MP4 檔案（500 MB 內）；其他格式請用外部瀏覽器。");return;}
+   new AlertDialog.Builder(this).setTitle("儲存網頁提供的 MP4？")
+    .setMessage("來源網域："+file.getHost()+"\n只讀取網站提供的直接檔案，不傳送登入資料或破解限制。請確認有權下載。")
+    .setNegativeButton("取消",null).setPositiveButton("下載並儲存",(d,w)->{
+     dialog.dismiss();downloadWebFile(file);
+    }).show();
+  });
+  dialog.setContentView(layout);
+  dialog.setOnDismissListener(d->{web.stopLoading();web.setDownloadListener(null);layout.removeView(web);web.destroy();if(mediaWebDialog==dialog)mediaWebDialog=null;});
+  dialog.show();
+  web.loadUrl(MEDIA_WEB_HOME);
+ }
+ private void downloadWebFile(URL file){
+  if(closing||!authorized.isChecked()||(task!=null&&!task.isDone()))return;
+  diagnostic="TEST82｜內嵌網頁提供的直接 MP4\n來源："+file.getHost();
+  download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);state.setText("正在驗證網頁提供的 MP4…");
+  task=worker.submit(()->{
+   try{
+    WallpaperMedia.Item item=saveConnection(genericConnect(file),"video",null);
+    runOnUiThread(()->{if(closing)return;append(item,true);refreshHistory();state.setText("已下載並儲存："+item.name);
+     new AlertDialog.Builder(this).setTitle("影片下載完成").setItems(new String[]{"加入主畫面動態桌布","加入鎖定畫面動態桌布","只保留下載紀錄"},(d,w)->{if(w<2)addWallpaper(item,w);}).show();
+    });
+   }catch(Exception e){diagnostic+="\n結果：未完成（"+e.getClass().getSimpleName()+"）";runOnUiThread(()->{if(!closing)state.setText("網頁檔案無法直接儲存，請使用外部瀏覽器下載後快速匯入。");});}
+   finally{runOnUiThread(()->{if(!closing){download.setEnabled(true);progress.setVisibility(View.GONE);}});}
+  });
+ }
  private boolean isYoutubeInput(){
   try{return youtubeHost(parse(link.getText().toString()).getHost());}catch(Exception e){return false;}
  }
  private void updateDownloadButtons(){
   if(download==null||directYoutubeButton==null||link==null)return;
   boolean yt=isYoutubeInput();
-  download.setText(yt?"YouTube 外部下載（YT1S）":"解析並下載");
+  download.setText(yt?"YouTube APP 內網頁（YT1S）":"解析並下載");
   directYoutubeButton.setVisibility(yt?View.VISIBLE:View.GONE);
+  if(externalBrowserButton!=null)externalBrowserButton.setVisibility(yt?View.VISIBLE:View.GONE);
  }
  private void pickMedia(boolean videoOnly){
   Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -814,7 +909,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   if(youtube&&!"video".equals(kind)&&!"auto".equals(kind)){toast("YouTube 影片請選 MP4 或自動辨識");return;}
   final int requestedHeight=new int[]{0,360,480,720,1080}[Math.max(0,youtubeQuality.getSelectedItemPosition())];
   final boolean allowSilent=youtubeSilent.isChecked();
-  diagnostic="TEST81｜素材類型："+kind+"\n開始解析："+u.getHost();
+  diagnostic="TEST82｜素材類型："+kind+"\n開始解析："+u.getHost();
   download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);state.setText("正在解析公開素材…");
   task=worker.submit(()->{
    try{
@@ -984,5 +1079,5 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   toast("已設為目前素材，請進入即時預覽／調整／套用");
   startActivity(new Intent(this,VideoWallpaperActivity.class));
  }
- @Override protected void onDestroy(){closing=true;if(task!=null)task.cancel(true);HttpURLConnection c=active;if(c!=null)c.disconnect();worker.shutdownNow();super.onDestroy();}
+ @Override protected void onDestroy(){closing=true;if(mediaWebDialog!=null)mediaWebDialog.dismiss();if(task!=null)task.cancel(true);HttpURLConnection c=active;if(c!=null)c.disconnect();worker.shutdownNow();super.onDestroy();}
 }
