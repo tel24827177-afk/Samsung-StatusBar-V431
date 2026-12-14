@@ -47,8 +47,8 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   ScrollView scroll=new ScrollView(this);LinearLayout root=new LinearLayout(this);
   root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
   button(root,"‹ 返回",()->finish());
-  label(root,"Pinterest 素材下載｜V4.31 TEST68",23);
-  label(root,"從 Pinterest 複製或分享連結，下載可直接存取且你有權使用的素材。無須登入、不會把連結傳給第三方下載網站。新版增加公開網頁內嵌影片資料解析，仍不支援需要登入或未開放下載的來源。",15);
+  label(root,"Pinterest 素材下載｜V4.31 TEST69",23);
+  label(root,"從 Pinterest 複製或分享連結，下載可直接存取且你有權使用的素材。無須登入、不會把連結傳給第三方下載網站。新版增加原始 GIF 圖片資料解析，仍不支援需要登入或未開放下載的來源。",15);
   link=new EditText(this);link.setSingleLine(false);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setHint("貼上 https://pin.it/… 或 Pinterest 連結");root.addView(link);
   Intent incoming=getIntent();if(Intent.ACTION_SEND.equals(incoming.getAction())){String v=incoming.getStringExtra(Intent.EXTRA_TEXT);if(v!=null)link.setText(v);}
   button(root,"貼上連結",()->{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null&&cm.hasPrimaryClip()){ClipData clip=cm.getPrimaryClip();if(clip!=null&&clip.getItemCount()>0)link.setText(clip.getItemAt(0).coerceToText(this));}});
@@ -152,6 +152,58 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   if(scan.blocked>0)throw new IOException("來源資料含禁止下載設定，請使用原始 Pin 提供的儲存方式");
   return scan.best;
  }
+ private static final class GifScan {
+  int matched,parsed,invalid,blocked,found;
+  int bestScore=-1;long bestArea=-1;URL best;
+  void add(String raw,int score,long area){
+   URL u=candidate(raw,"gif");if(u==null)return;found++;
+   if(score>bestScore||(score==bestScore&&area>bestArea)){best=u;bestScore=score;bestArea=area;}
+  }
+ }
+ private static void gifImageFields(Object value,GifScan scan,int priority,int depth,int[] budget){
+  if(depth>12||--budget[0]<0||Thread.currentThread().isInterrupted())return;
+  if(value instanceof JSONObject){JSONObject o=(JSONObject)value;
+   if(downloadDisabled(o)){scan.blocked++;return;}
+   long area=(long)Math.max(0,o.optInt("width",0))*Math.max(0,o.optInt("height",0));
+   for(String k:new String[]{"url","src","contentUrl","content_url","imageUrl","image_url","gifUrl","gif_url","originalUrl","original_url"})scan.add(o.optString(k,""),priority,area);
+   Iterator<String> keys=o.keys();while(keys.hasNext()&&budget[0]>0){String k=keys.next();Object child=o.opt(k);
+    if(child instanceof JSONObject||child instanceof JSONArray){
+     boolean original=k.equalsIgnoreCase("orig")||k.equalsIgnoreCase("original")||k.equalsIgnoreCase("originals");
+     gifImageFields(child,scan,original?Math.max(100,priority):priority,depth+1,budget);
+    }else if(child instanceof String&&(k.equalsIgnoreCase("orig")||k.equalsIgnoreCase("original")||k.matches("[0-9]+x[0-9]*")))scan.add((String)child,k.matches("[0-9]+x[0-9]*")?priority:100,0);
+   }
+  }else if(value instanceof JSONArray){JSONArray a=(JSONArray)value;for(int i=0;i<a.length()&&budget[0]>0;i++)gifImageFields(a.opt(i),scan,priority,depth+1,budget);}
+  else if(value instanceof String)scan.add((String)value,priority,0);
+ }
+ private static void scanPinGif(JSONObject o,GifScan scan,int[] budget){
+  scan.matched++;if(downloadDisabled(o)){scan.blocked++;return;}
+  for(String k:new String[]{"gif_url","gifUrl","original_image_url","originalImageUrl","original_url","originalUrl"})scan.add(o.optString(k,""),100,0);
+  for(String k:new String[]{"images","image","imageData","image_data","imageSpec","image_spec","image_url","imageUrl","gif","animated_image","animatedImage","original_image","originalImage","image_list","imageList"}){
+   if(o.has(k))gifImageFields(o.opt(k),scan,k.startsWith("original")?100:10,0,budget);
+  }
+ }
+ private static void exactPinGif(Object value,String id,int depth,int[] budget,GifScan scan){
+  if(depth>60||--budget[0]<0||Thread.currentThread().isInterrupted())return;
+  if(value instanceof JSONObject){JSONObject o=(JSONObject)value;
+   if(samePinId(o.optString("id",""),id)||samePinId(o.optString("pin_id",""),id)||samePinId(o.optString("pinId",""),id)||samePinId(o.optString("__id",""),id))scanPinGif(o,scan,budget);
+   Iterator<String> keys=o.keys();while(keys.hasNext()&&budget[0]>0){String k=keys.next();Object child=o.opt(k);
+    if(samePinId(k,id)&&child instanceof JSONObject)scanPinGif((JSONObject)child,scan,budget);
+    exactPinGif(child,id,depth+1,budget,scan);
+   }
+  }else if(value instanceof JSONArray){JSONArray a=(JSONArray)value;for(int i=0;i<a.length()&&budget[0]>0;i++)exactPinGif(a.opt(i),id,depth+1,budget,scan);}
+  else if(value instanceof String&&depth<20){String raw=((String)value).trim();if(raw.contains(id)&&(raw.startsWith("{")||raw.startsWith("["))){try{exactPinGif(new JSONTokener(raw).nextValue(),id,depth+1,budget,scan);}catch(JSONException ignored){}}}
+ }
+ private URL embeddedGif(String html,String id)throws IOException{
+  if(id.isEmpty())return null;Matcher m=SCRIPT.matcher(html);int[] budget={300000};GifScan scan=new GifScan();
+  while(m.find()&&budget[0]>0&&!Thread.currentThread().isInterrupted()){
+   String raw=m.group(1).trim();if(!raw.contains(id)||!(raw.startsWith("{")||raw.startsWith("[")))continue;
+   try{Object data=new JSONTokener(raw).nextValue();scan.parsed++;exactPinGif(data,id,0,budget,scan);}catch(JSONException ignored){scan.invalid++;}
+  }
+  diagnostic+="\nGIF：符合 Pin 的 JSON 物件："+scan.matched+"\nGIF：已解析／錯誤 JSON："+scan.parsed+"／"+scan.invalid
+    +"\n對應 Pin 的 GIF 候選："+scan.found+"\n明確禁止下載欄位："+scan.blocked;
+  if(scan.blocked>0)throw new IOException("來源資料含禁止下載設定，請使用原始 Pin 提供的儲存方式");
+  return scan.best;
+ }
  private static boolean pinHost(String host){String h=host.toLowerCase(Locale.ROOT);return h.equals("pin.it")||h.equals("pinterest.com")||h.endsWith(".pinterest.com")||h.equals("pinterest.tw")||h.endsWith(".pinterest.tw");}
  private static boolean mediaHost(String host){String h=host.toLowerCase(Locale.ROOT);return h.equals("pinimg.com")||h.endsWith(".pinimg.com");}
  private static URL check(URL u,boolean mediaOnly)throws IOException{
@@ -185,6 +237,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   diagnostic+="\n網頁類型："+contentType+"\n網頁長度："+html.length()+" 字元"
    +"\nPin ID："+(id.isEmpty()?"未取得":id)
    +"\nScript / JSON 區塊："+scripts+" / "+jsonScripts
+   +"\nGIF 字樣："+countToken(lower,".gif")
    +"\nMP4 字樣："+countToken(lower,".mp4")
    +"\nM3U8 字樣："+countToken(lower,".m3u8")
    +"\nvideo_list 字樣："+countToken(lower,"video_list")
@@ -201,12 +254,14 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
    try(InputStream in=c.getInputStream()){byte[] buf=new byte[16384];int n;while((n=in.read(buf))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();if(out.size()+n>8*1024*1024)throw new IOException("網頁過大，請改用直接素材連結");out.write(buf,0,n);}}
    String html=new String(out.toByteArray(),StandardCharsets.UTF_8);inspectPage(html,c.getURL(),contentType);
    if("video".equals(kind)){showState("正在檢查 Pin 內嵌影片資料…",-1);URL u=embeddedVideo(html,pinId(c.getURL()));if(u!=null)return u;}
+   if("gif".equals(kind)){showState("正在檢查 Pin 原始 GIF 圖片資料…",-1);URL u=embeddedGif(html,pinId(c.getURL()));if(u!=null)return u;}
    Matcher m=META.matcher(html);
    while(m.find()){Matcher a=ATTR.matcher(m.group());Map<String,String> attrs=new HashMap<>();while(a.find())attrs.put(a.group(1).toLowerCase(Locale.ROOT),a.group(3));String property=attrs.get("property");if(property==null)property=attrs.get("name");if(property==null)continue;String value=attrs.get("content");if(value==null)continue;
     boolean matches="video".equals(kind)?(property.startsWith("og:video")||property.equals("twitter:player:stream")):(property.startsWith("og:image")||property.equals("twitter:image"));
     if(matches){URL u=candidate(value,kind);if(u!=null)return u;}
    }
    Matcher json=LD.matcher(html);while(json.find()){try{Object data=new JSONTokener(json.group(1)).nextValue();URL u=ldCandidate(data,kind,0);if(u!=null)return u;}catch(JSONException ignored){}}
+   if("gif".equals(kind)){URL mp4=embeddedVideo(html,pinId(c.getURL()));if(mp4!=null)throw new IOException("未找到原始 GIF，但此 Pin 有公開 MP4 候選；可選影片 MP4 再試，仍會保留動畫。");}
    throw new IOException("已檢查公開網頁及內嵌資料，未找到可直接下載的 "+("video".equals(kind)?"MP4":"gif".equals(kind)?"GIF":"照片")+"；可改用可下載的素材連結或從原始 Pin 儲存後匯入。");
   }finally{c.disconnect();active=null;}
  }
@@ -215,7 +270,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   if(!authorized.isChecked()){toast("請先確認你有權下載此素材");return;}
   final URL u;try{u=parse(link.getText().toString());}catch(Exception e){toast(e.getMessage());return;}
   final String kind=kinds.getCheckedRadioButtonId()==100?"video":kinds.getCheckedRadioButtonId()==102?"gif":"image";
-  diagnostic="TEST68｜素材類型："+kind+"\n開始解析："+u.getHost();
+  diagnostic="TEST69｜素材類型："+kind+"\n開始解析："+u.getHost();
   download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);state.setText("正在解析公開素材…");
   task=worker.submit(()->{
    try{URL media=resolve(u,kind);diagnostic+="\n解析結果：找到相符媒體格式";showState("正在下載素材…",0);WallpaperMedia.Item item=save(media,kind);runOnUiThread(()->{if(closing)return;append(item);state.setText("下載完成："+item.name);refreshHistory();});}
@@ -228,7 +283,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
  private static String mime(String ext){return ".mp4".equals(ext)?"video/mp4":".gif".equals(ext)?"image/gif":".png".equals(ext)?"image/png":".webp".equals(ext)?"image/webp":"image/jpeg";}
  private static boolean validHeader(byte[] h,int n,String ext){if(n<12)return false;
   if(".mp4".equals(ext))return h[4]=='f'&&h[5]=='t'&&h[6]=='y'&&h[7]=='p';
-  if(".gif".equals(ext))return h[0]=='G'&&h[1]=='I'&&h[2]=='F';
+  if(".gif".equals(ext))return h[0]=='G'&&h[1]=='I'&&h[2]=='F'&&h[3]=='8'&&(h[4]=='7'||h[4]=='9')&&h[5]=='a';
   if(".png".equals(ext))return (h[0]&255)==137&&h[1]=='P'&&h[2]=='N'&&h[3]=='G';
   if(".webp".equals(ext))return h[0]=='R'&&h[1]=='I'&&h[2]=='F'&&h[3]=='F'&&h[8]=='W'&&h[9]=='E'&&h[10]=='B'&&h[11]=='P';
   return (h[0]&255)==255&&(h[1]&255)==216;
