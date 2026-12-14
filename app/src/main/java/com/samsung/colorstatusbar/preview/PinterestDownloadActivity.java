@@ -35,6 +35,8 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
  private TextView state;
  private ProgressBar progress;
  private Button download;
+ private Button directYoutubeButton;
+ private boolean externalReturnPending=false;
  private LinearLayout history;
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
  private volatile boolean closing;
@@ -46,13 +48,15 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
  @Override public void onCreate(Bundle saved){
   super.onCreate(saved);
   prefs=getSharedPreferences("pinterest_downloads",MODE_PRIVATE);
+  if(saved!=null)externalReturnPending=saved.getBoolean("externalReturnPending",false);
   ScrollView scroll=new ScrollView(this);LinearLayout root=new LinearLayout(this);
   root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
   button(root,"‹ 返回",()->finish());
-  label(root,"網頁素材下載｜V4.31 TEST80",23);
+  label(root,"網頁素材下載｜V4.31 TEST81",23);
   label(root,"支援 Pinterest、Google 分享轉址、一般公開 HTTPS 網頁及直接素材網址。下載你有權使用的 MP4、GIF、JPG、PNG、WebP。依實際檔案內容驗證格式；不登入、不繞過限制。YouTube 可嘗試下載來源直接提供的 MP4，或在手機內合併可直接取得的未加密影像與音訊；若未開放，請從官方下載後匯入。",15);
   link=new EditText(this);link.setSingleLine(false);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setHint("貼上 YouTube、Pinterest、Google 分享或公開 HTTPS 素材連結");root.addView(link);
   Intent incoming=getIntent();if(Intent.ACTION_SEND.equals(incoming.getAction())){String v=incoming.getStringExtra(Intent.EXTRA_TEXT);if(v!=null)link.setText(v);}
+  if(saved!=null&&saved.containsKey("mediaLink"))link.setText(saved.getString("mediaLink",""));
   button(root,"貼上連結",()->{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null&&cm.hasPrimaryClip()){ClipData clip=cm.getPrimaryClip();if(clip!=null&&clip.getItemCount()>0)link.setText(clip.getItemAt(0).coerceToText(this));}});
   kinds=new RadioGroup(this);kinds.setOrientation(RadioGroup.HORIZONTAL);String[] names={"影片 MP4","照片","GIF","自動辨識"};for(int i=0;i<names.length;i++){RadioButton rb=new RadioButton(this);rb.setId(100+i);rb.setText(names[i]);kinds.addView(rb);}kinds.check(103);root.addView(kinds);
   label(root,"YouTube 畫質（限可直接取得的 MP4）",15);
@@ -61,12 +65,22 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   qualities.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);youtubeQuality.setAdapter(qualities);root.addView(youtubeQuality);
   youtubeSilent=new CheckBox(this);youtubeSilent.setText("允許無聲 MP4（只作影片桌布時可勾選）");root.addView(youtubeSilent);
   authorized=new CheckBox(this);authorized.setText("我確認平台及權利人允許我下載及使用此素材");root.addView(authorized);
-  download=button(root,"解析並下載",()->startDownload());
+  download=button(root,"解析並下載",()->{
+   if(task!=null&&!task.isDone())return;
+   if(isYoutubeInput())openExternalYoutube();else startDownload();
+  });
+  directYoutubeButton=button(root,"YouTube 直接解析（實驗功能）",()->startDownload());
+  link.addTextChangedListener(new android.text.TextWatcher(){
+   public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+   public void onTextChanged(CharSequence s,int start,int before,int count){updateDownloadButtons();}
+   public void afterTextChanged(android.text.Editable e){}
+  });
+  updateDownloadButtons();
   button(root,"開啟原始網頁",()->{try{URL u=parse(link.getText().toString());startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u.toString())));}catch(Exception e){toast("請輸入有效 HTTPS 網頁連結");}});
   button(root,"YouTube 官方下載（自己上傳的影片）",()->{
    try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://studio.youtube.com/")));}catch(Exception e){toast("請開啟 YouTube Studio 下載後匯入");}
   });
-  button(root,"外部網站 YT1S（手動下載／匯入）",()->openExternalYoutube());
+  button(root,"快速匯入剛下載的 MP4",()->pickMedia(true));
   progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(100);progress.setVisibility(View.GONE);root.addView(progress);
   state=label(root,"尚未下載。影片上限 500 MB；照片／GIF 上限 30 MB。",15);
   state.setTextIsSelectable(true);
@@ -75,9 +89,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
    new AlertDialog.Builder(this).setTitle("網頁素材解析診斷").setMessage(report).setPositiveButton("複製診斷",(d,w)->{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null){cm.setPrimaryClip(ClipData.newPlainText("網頁素材解析診斷",report));toast("已複製診斷");}}).setNegativeButton("關閉",null).show();
   });
   button(root,"取消下載",()->{if(task!=null&&!task.isDone()){task.cancel(true);HttpURLConnection c=active;if(c!=null)c.disconnect();state.setText("已要求取消");}});
-  button(root,"匯入手機已下載的影片／照片／GIF",()->{
-   Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"video/mp4","image/jpeg","image/png","image/webp","image/gif"});i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,662);
-  });
+  button(root,"匯入手機已下載的影片／照片／GIF",()->pickMedia(false));
   label(root,"下載紀錄｜加入桌布",20);
    button(root,"全部清除紀錄（保留檔案）",()->clearAllRecords());
   history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);root.addView(history);refreshHistory();
@@ -88,29 +100,70 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   final String canonical;
   try{URL u=parse(link.getText().toString());if(!youtubeHost(u.getHost()))throw new IOException("請先貼上 YouTube 影片連結");canonical="https://www.youtube.com/watch?v="+youtubeId(u);}
   catch(Exception e){toast("請先貼上有效 YouTube 單支影片連結");return;}
-  new AlertDialog.Builder(this).setTitle("開啟第三方網站？")
-   .setMessage("YT1S 是外部網站，並非本 APP 或 YouTube 官方服務，安全性及服務可用性未經驗證。僅下載平台及權利人允許的影片。請勿登入、提供個人資料或安裝網站推薦的 APK。按繼續會將影片的標準連結複製到剪貼簿，並開啟瀏覽器；您可自行決定是否貼上。下載 MP4 後返回本 APP 匯入。")
+  new AlertDialog.Builder(this).setTitle("YouTube 外部下載／匯入")
+   .setMessage("YT1S 是未驗證的外部網站，並非 YouTube 官方服務。僅下載平台及權利人允許的影片，勿登入、提供個資或安裝推薦 APK。按繼續會複製標準網址並開啟瀏覽器，由您自行貼上及選擇畫質；返回本 APP 時可快速選取已下載的 MP4。")
    .setNegativeButton("取消",null).setPositiveButton("複製連結並開啟",(d,w)->{
     try{
      ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
      if(cm==null){toast("無法使用剪貼簿");return;}
      cm.setPrimaryClip(ClipData.newPlainText("YouTube",canonical));
+     externalReturnPending=true;
      startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://yt1ss.pro/zh-tw199/")));
-    }catch(Exception e){toast("無法開啟外部網站，請使用瀏覽器");}
+    }catch(Exception e){externalReturnPending=false;toast("無法開啟外部網站，請使用瀏覽器");}
    }).show();
+ }
+ private boolean isYoutubeInput(){
+  try{return youtubeHost(parse(link.getText().toString()).getHost());}catch(Exception e){return false;}
+ }
+ private void updateDownloadButtons(){
+  if(download==null||directYoutubeButton==null||link==null)return;
+  boolean yt=isYoutubeInput();
+  download.setText(yt?"YouTube 外部下載（YT1S）":"解析並下載");
+  directYoutubeButton.setVisibility(yt?View.VISIBLE:View.GONE);
+ }
+ private void pickMedia(boolean videoOnly){
+  Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+  i.addCategory(Intent.CATEGORY_OPENABLE);
+  i.setType(videoOnly?"video/mp4":"*/*");
+  if(!videoOnly)i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"video/mp4","image/jpeg","image/png","image/webp","image/gif"});
+  i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+  if(videoOnly&&Build.VERSION.SDK_INT>=26){
+   i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,android.provider.DocumentsContract.buildRootUri("com.android.providers.downloads.documents","downloads"));
+  }
+  try{startActivityForResult(i,videoOnly?663:662);}catch(Exception e){toast("無法開啟檔案選擇器");}
+ }
+ @Override protected void onSaveInstanceState(Bundle out){
+  out.putBoolean("externalReturnPending",externalReturnPending);
+  if(link!=null)out.putString("mediaLink",link.getText().toString());
+  super.onSaveInstanceState(out);
+ }
+ @Override protected void onResume(){
+  super.onResume();
+  if(externalReturnPending){
+   externalReturnPending=false;
+   if(state!=null)state.setText("已返回 APP。若影片已下載完成，請選取 MP4 匯入。");
+   new AlertDialog.Builder(this).setTitle("影片已下載完成？")
+    .setMessage("若已完成下載，可直接開啟手機下載資料夾選取 MP4；若尚未完成，可稍後按快速匯入。")
+    .setPositiveButton("選取 MP4",(d,w)->pickMedia(true)).setNegativeButton("稍後匯入",null).show();
+  }
  }
  private TextView label(LinearLayout root,String text,int sp){TextView t=new TextView(this);t.setText(text);t.setTextSize(sp);t.setPadding(0,dp(6),0,dp(6));root.addView(t);return t;}
  private Button button(LinearLayout root,String title,Runnable action){Button b=new Button(this);b.setText(title);b.setAllCaps(false);root.addView(b);b.setOnClickListener(v->action.run());styleSettings(b);return b;}
  private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
  @Override protected void onActivityResult(int request,int result,Intent data){
-  super.onActivityResult(request,result,data);if(request!=662||result!=RESULT_OK||data==null||data.getData()==null)return;
+  super.onActivityResult(request,result,data);if((request!=662&&request!=663)||result!=RESULT_OK||data==null||data.getData()==null)return;
   Uri u=data.getData();String mime=getContentResolver().getType(u);
   String kind="video/mp4".equals(mime)?"video":"image/gif".equals(mime)?"gif":mime!=null&&mime.matches("image/(jpeg|png|webp)")?"image":null;
-  if(kind==null){toast("請選擇 MP4、JPG、PNG、WEBP 或 GIF");return;}
+  if(kind==null||(request==663&&!"video".equals(kind))){toast("請選擇相容的 MP4、JPG、PNG、WEBP 或 GIF");return;}
   try{getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(SecurityException ex){toast("無法取得持續讀取權限，請從我的檔案選取");return;}
   String name="匯入素材";
   try(Cursor c=getContentResolver().query(u,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst())name=c.getString(0);}catch(Exception ignored){}
-  append(new WallpaperMedia.Item(u.toString(),name,kind),false);refreshHistory();state.setText("已匯入："+name);
+  WallpaperMedia.Item item=new WallpaperMedia.Item(u.toString(),name,kind);
+  boolean known=false;JSONArray old=records();for(int j=0;j<old.length();j++){JSONObject o=old.optJSONObject(j);if(o!=null&&item.uri.equals(o.optString("uri"))){known=true;break;}}
+  if(!known)append(item,false);
+  refreshHistory();state.setText((known?"已存在於紀錄：":"已匯入：")+name);
+  if(request==663)new AlertDialog.Builder(this).setTitle("已選取影片").setMessage(name)
+   .setItems(new String[]{"加入主畫面動態桌布","加入鎖定畫面動態桌布","只保留下載紀錄"},(d,which)->{if(which<2)addWallpaper(item,which);}).setNegativeButton("關閉",null).show();
  }
  private static final Pattern PIN_ID=Pattern.compile("^/pin/(?:[^/]*--)?([0-9]+)/?$");
  private static final Pattern SCRIPT=Pattern.compile("<script\\b[^>]*>(.*?)</script\\s*>",Pattern.CASE_INSENSITIVE|Pattern.DOTALL);
@@ -761,7 +814,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   if(youtube&&!"video".equals(kind)&&!"auto".equals(kind)){toast("YouTube 影片請選 MP4 或自動辨識");return;}
   final int requestedHeight=new int[]{0,360,480,720,1080}[Math.max(0,youtubeQuality.getSelectedItemPosition())];
   final boolean allowSilent=youtubeSilent.isChecked();
-  diagnostic="TEST80｜素材類型："+kind+"\n開始解析："+u.getHost();
+  diagnostic="TEST81｜素材類型："+kind+"\n開始解析："+u.getHost();
   download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);state.setText("正在解析公開素材…");
   task=worker.submit(()->{
    try{
