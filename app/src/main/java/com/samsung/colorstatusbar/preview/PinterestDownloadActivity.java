@@ -29,6 +29,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
  private static final long MAX_VIDEO=500L*1024*1024, MAX_IMAGE=30L*1024*1024;
  private EditText link;
  private RadioGroup kinds;
+ private Spinner youtubeQuality;
  private CheckBox authorized;
  private TextView state;
  private ProgressBar progress;
@@ -47,15 +48,22 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   ScrollView scroll=new ScrollView(this);LinearLayout root=new LinearLayout(this);
   root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
   button(root,"‹ 返回",()->finish());
-  label(root,"網頁素材下載｜V4.31 TEST73",23);
-  label(root,"支援 Pinterest、Google 分享轉址、一般公開 HTTPS 網頁及直接素材網址。下載你有權使用的 MP4、GIF、JPG、PNG、WebP。依實際檔案內容驗證格式；不登入、不繞過限制。部分動態網頁只支援從原網站下載後匯入。",15);
-  link=new EditText(this);link.setSingleLine(false);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setHint("貼上 Pinterest、Google 分享、公開 HTTPS 網頁或素材連結");root.addView(link);
+  label(root,"網頁素材下載｜V4.31 TEST74",23);
+  label(root,"支援 Pinterest、Google 分享轉址、一般公開 HTTPS 網頁及直接素材網址。下載你有權使用的 MP4、GIF、JPG、PNG、WebP。依實際檔案內容驗證格式；不登入、不繞過限制。YouTube 一般影片及 Shorts 可嘗試下載來源直接提供的有聲 MP4；若未開放，請從官方下載後匯入。",15);
+  link=new EditText(this);link.setSingleLine(false);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setHint("貼上 YouTube、Pinterest、Google 分享或公開 HTTPS 素材連結");root.addView(link);
   Intent incoming=getIntent();if(Intent.ACTION_SEND.equals(incoming.getAction())){String v=incoming.getStringExtra(Intent.EXTRA_TEXT);if(v!=null)link.setText(v);}
   button(root,"貼上連結",()->{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null&&cm.hasPrimaryClip()){ClipData clip=cm.getPrimaryClip();if(clip!=null&&clip.getItemCount()>0)link.setText(clip.getItemAt(0).coerceToText(this));}});
   kinds=new RadioGroup(this);kinds.setOrientation(RadioGroup.HORIZONTAL);String[] names={"影片 MP4","照片","GIF","自動辨識"};for(int i=0;i<names.length;i++){RadioButton rb=new RadioButton(this);rb.setId(100+i);rb.setText(names[i]);kinds.addView(rb);}kinds.check(103);root.addView(kinds);
-  authorized=new CheckBox(this);authorized.setText("我確認有權下載及使用此素材");root.addView(authorized);
+  label(root,"YouTube 畫質（僅限來源直接提供的有聲 MP4）",15);
+  youtubeQuality=new Spinner(this);
+  ArrayAdapter<String> qualities=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"自動（最高可用）","360p","480p","720p","1080p"});
+  qualities.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);youtubeQuality.setAdapter(qualities);root.addView(youtubeQuality);
+  authorized=new CheckBox(this);authorized.setText("我確認平台及權利人允許我下載及使用此素材");root.addView(authorized);
   download=button(root,"解析並下載",()->startDownload());
   button(root,"開啟原始網頁",()->{try{URL u=parse(link.getText().toString());startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u.toString())));}catch(Exception e){toast("請輸入有效 HTTPS 網頁連結");}});
+  button(root,"YouTube 官方下載（自己上傳的影片）",()->{
+   try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://studio.youtube.com/")));}catch(Exception e){toast("請開啟 YouTube Studio 下載後匯入");}
+  });
   progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(100);progress.setVisibility(View.GONE);root.addView(progress);
   state=label(root,"尚未下載。影片上限 500 MB；照片／GIF 上限 30 MB。",15);
   state.setTextIsSelectable(true);
@@ -211,7 +219,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   if(!"https".equalsIgnoreCase(u.getProtocol())||u.getUserInfo()!=null||(u.getPort()!=-1&&u.getPort()!=443)||u.getHost().isEmpty()||!(mediaHost(u.getHost())||(!mediaOnly&&pinHost(u.getHost()))))throw new IOException("僅支援 Pinterest HTTPS 公開連結");
   return u;
  }
- private static URL parse(String raw)throws IOException{Matcher m=LINK.matcher(raw.trim());if(!m.find())throw new IOException("請貼上 Pinterest HTTPS 連結");String s=m.group().replaceAll("[)\\]，。；、]+$","");return publicSyntax(new URL(s));}
+ private static URL parse(String raw)throws IOException{Matcher m=LINK.matcher(raw.trim());if(!m.find())throw new IOException("請貼上有效 HTTPS 連結");String s=m.group().replaceAll("[)\\]，。；、]+$","");return publicSyntax(new URL(s));}
  private HttpURLConnection connect(URL u,boolean mediaOnly)throws IOException{return connect(u,mediaOnly,false);}
  private HttpURLConnection connect(URL u,boolean mediaOnly,boolean fresh)throws IOException{
   for(int i=0;i<(fresh?10:6);i++){check(u,mediaOnly);if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
@@ -463,6 +471,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   HttpURLConnection c=genericConnect(u);
   URL finalUrl=c.getURL();String type=c.getContentType();
   String content=type==null?"":type.toLowerCase(Locale.ROOT);
+  if(youtubeHost(finalUrl.getHost())){c.disconnect();active=null;throw new IOException("請貼上 YouTube 原始影片網址再解析");}
   if(pinHost(finalUrl.getHost())){
    c.disconnect();active=null;URL media=resolveWithRetry(finalUrl,requested);
    String actual=kindOf(media);if(actual.isEmpty())throw new IOException("素材格式不符");
@@ -484,15 +493,90 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   URL media=genericPageCandidate(html,finalUrl,requested);
   return saveConnection(genericConnect(media),requested,null);
  }
+ // YouTube watch pages are never handled by the generic image/metadata resolver.
+ private static boolean youtubeHost(String raw){
+  String h=raw.toLowerCase(Locale.ROOT);
+  return h.equals("youtube.com")||h.equals("www.youtube.com")||h.equals("m.youtube.com")||h.equals("youtu.be")||h.equals("www.youtu.be");
+ }
+ private static String youtubeId(URL u)throws IOException{
+  String h=u.getHost().toLowerCase(Locale.ROOT),p=u.getPath(),id=null;
+  if(h.equals("youtu.be")||h.equals("www.youtu.be")){if(p.matches("/[A-Za-z0-9_-]{11}/?"))id=p.substring(1,12);}
+  else if("/watch".equals(p))id=Uri.parse(u.toString()).getQueryParameter("v");
+  else if(p.matches("/(shorts|live|embed)/[A-Za-z0-9_-]{11}/?"))id=p.split("/")[2];
+  if(id==null||!id.matches("[A-Za-z0-9_-]{11}"))throw new IOException("請貼上 YouTube 單支影片或 Shorts 網址，不支援播放清單");
+  return id;
+ }
+ private static boolean youtubeMediaHost(String raw){
+  String h=raw.toLowerCase(Locale.ROOT);return h.equals("googlevideo.com")||h.endsWith(".googlevideo.com");
+ }
+ private static JSONObject youtubePlayer(String html)throws IOException{
+  Matcher m=Pattern.compile("(?:\\bvar\\s+)?\\bytInitialPlayerResponse\\s*=\\s*\\{").matcher(html);
+  while(m.find()){
+   try{Object value=new JSONTokener(html.substring(m.end()-1)).nextValue();
+    if(value instanceof JSONObject)return (JSONObject)value;
+   }catch(JSONException ignored){}
+  }
+  throw new IOException("YouTube 未提供可讀取的公開影片資料，請使用官方下載後匯入");
+ }
+ private static int youtubeHeight(JSONObject f){
+  int h=f.optInt("height",0),w=f.optInt("width",0);
+  return h>0&&w>0?Math.min(h,w):h;
+ }
+ private WallpaperMedia.Item downloadYoutube(URL input,int requestedHeight)throws IOException{
+  String id=youtubeId(input);
+  diagnostic+="\nYouTube：已辨識單支影片";
+  showState("正在檢查 YouTube 公開 MP4…",-1);
+  HttpURLConnection c=genericConnect(new URL("https://www.youtube.com/watch?v="+id));
+  String html;
+  try{
+   if(!youtubeHost(c.getURL().getHost()))throw new IOException("YouTube 要求登入或同意設定，請使用官方下載");
+   ByteArrayOutputStream out=new ByteArrayOutputStream();
+   try(InputStream in=c.getInputStream()){
+    byte[] buf=new byte[16384];int n;
+    while((n=in.read(buf))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();if(out.size()+n>12*1024*1024)throw new IOException("YouTube 頁面過大");out.write(buf,0,n);}
+   }
+   html=new String(out.toByteArray(),StandardCharsets.UTF_8);
+  }finally{c.disconnect();active=null;}
+  JSONObject player=youtubePlayer(html),status=player.optJSONObject("playabilityStatus"),details=player.optJSONObject("videoDetails");
+  if(status==null||!"OK".equals(status.optString("status"))||details==null||!id.equals(details.optString("videoId"))||details.optBoolean("isLive")||details.optBoolean("isLiveContent"))
+   throw new IOException("無法確認此影片可公開下載，或為直播／限制影片；請使用官方下載");
+  JSONObject streaming=player.optJSONObject("streamingData");JSONArray formats=streaming==null?null:streaming.optJSONArray("formats");
+  URL selected=null;int selectedHeight=-1;TreeSet<Integer> available=new TreeSet<>();
+  if(formats!=null)for(int i=0;i<formats.length();i++){
+   JSONObject f=formats.optJSONObject(i);if(f==null)continue;
+   String mime=f.optString("mimeType").toLowerCase(Locale.ROOT);
+   if(!mime.startsWith("video/mp4")||f.optString("audioQuality").isEmpty()||f.has("drmFamilies")||f.has("drmTrackType")||f.has("signatureCipher")||f.has("cipher"))continue;
+   String raw=f.optString("url");if(raw.isEmpty())continue;
+   URL media;
+   try{media=publicSyntax(new URL(raw));if(!youtubeMediaHost(media.getHost()))continue;}catch(Exception ignored){continue;}
+   int height=youtubeHeight(f);if(height<=0)continue;
+   available.add(height);
+   if((requestedHeight==0||height==requestedHeight)&&height>selectedHeight){selected=media;selectedHeight=height;}
+  }
+  diagnostic+="\n直接有聲 MP4 可用畫質："+available;
+  if(selected==null)throw new IOException(available.isEmpty()?"此影片未提供可直接下載的有聲 MP4（不解密、不繞過限制），請使用官方下載後匯入":"所選畫質不可用，可用畫質："+available+"；請選自動畫質或相符畫質");
+  showState("正在下載 YouTube "+selectedHeight+"p MP4…",0);
+  HttpURLConnection media=genericConnect(selected);
+  if(!youtubeMediaHost(media.getURL().getHost())){media.disconnect();active=null;throw new IOException("影片轉址來源不符");}
+  // Actual file signature and size are verified by the existing save path.
+  return saveConnection(media,"video",null);
+ }
  private void startDownload(){
   if(task!=null&&!task.isDone())return;
   if(!authorized.isChecked()){toast("請先確認你有權下載此素材");return;}
   final URL u;try{u=parse(link.getText().toString());}catch(Exception e){toast(e.getMessage());return;}
   final String kind=kinds.getCheckedRadioButtonId()==100?"video":kinds.getCheckedRadioButtonId()==102?"gif":kinds.getCheckedRadioButtonId()==103?"auto":"image";
-  diagnostic="TEST73｜素材類型："+kind+"\n開始解析："+u.getHost();
+  final boolean youtube=youtubeHost(u.getHost());
+  if(youtube&&!"video".equals(kind)&&!"auto".equals(kind)){toast("YouTube 影片請選 MP4 或自動辨識");return;}
+  final int requestedHeight=new int[]{0,360,480,720,1080}[Math.max(0,youtubeQuality.getSelectedItemPosition())];
+  diagnostic="TEST74｜素材類型："+kind+"\n開始解析："+u.getHost();
   download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);state.setText("正在解析公開素材…");
   task=worker.submit(()->{
    try{
+    if(youtube){
+     WallpaperMedia.Item item=downloadYoutube(u,requestedHeight);
+     runOnUiThread(()->{if(closing)return;append(item,true);state.setText("YouTube 下載完成："+item.name);refreshHistory();});return;
+    }
     if(!pinHost(u.getHost())&&(!mediaHost(u.getHost())||kindOf(u).isEmpty())){
      WallpaperMedia.Item item=downloadGeneric(u,kind);
      runOnUiThread(()->{if(closing)return;append(item,true);state.setText("下載完成："+item.name);refreshHistory();});return;
