@@ -43,7 +43,7 @@ public final class VideoWallpaperActivity extends Activity {
         ScrollView scroll=new ScrollView(this);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(16),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
         button(root,"‹ 返回",()->finish());
-        info(root,"影片動態桌布｜V4.31 TEST60",24);
+        info(root,"影片動態桌布｜V4.31 TEST61",24);
         info(root,"主畫面與鎖定螢幕各有獨立影片及比例。循環播放、預設靜音；不可見或熄屏時釋放播放器。影片留在手機原本位置，不上傳。",16);
         button(root,"桌布介面設定",()->new AlertDialog.Builder(this).setTitle("介面設定").setItems(new String[]{"淺色模式","深色模式","預設色","海洋藍","紫色","青綠色"},(d,i)->{
             if(i<2)ui.edit().putBoolean("dark",i==1).apply();
@@ -95,7 +95,7 @@ public final class VideoWallpaperActivity extends Activity {
             p.edit().putInt(ZOOM,100).putInt(WIDTH,100).putInt(HEIGHT,100).putInt(X,0).putInt(Y,0).apply();
             bars[0].setProgress(50);bars[1].setProgress(50);bars[2].setProgress(50);bars[3].setProgress(100);bars[4].setProgress(100);
         });
-        info(root,"可進入即時編輯器雙指縮放、單指拖曳或精細調整。縮小後露出的區域為黑色。",14);
+        info(root,"進入即時編輯器雙指縮放、單指拖曳。按「背景填滿」選智慧延伸、模糊、原始黑邊或自訂色；主畫面與鎖定畫面分開儲存。",14);
         button(root,"預覽／套用"+title+"桌布",()->openEditor(slot));
     }
     private void openEditor(int slot){

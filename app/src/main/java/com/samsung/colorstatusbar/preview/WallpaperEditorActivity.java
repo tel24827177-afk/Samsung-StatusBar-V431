@@ -1,6 +1,7 @@
 package com.samsung.colorstatusbar.preview;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
@@ -21,7 +22,8 @@ public final class WallpaperEditorActivity extends Activity implements SurfaceHo
     private SurfaceHolder holder;
     private boolean resumed,ready,crop,updating,drag;
     private float zoom,w,h,x,y,lastX,lastY;
-    private int slot;
+    private int slot,fillMode,fillColor;
+    private Button fillButton;
     private TextView status;
     private Button save,apply;
     private LinearLayout detail;
@@ -42,6 +44,8 @@ public final class WallpaperEditorActivity extends Activity implements SurfaceHo
         zoom=prefs.getInt(VideoWallpaperActivity.ZOOM,100);w=prefs.getInt(VideoWallpaperActivity.WIDTH,100);h=prefs.getInt(VideoWallpaperActivity.HEIGHT,100);
         x=prefs.getInt(VideoWallpaperActivity.X,0);y=prefs.getInt(VideoWallpaperActivity.Y,0);crop=prefs.getBoolean(VideoWallpaperActivity.CROP,true);
         if(state!=null&&item.uri.equals(state.getString("uri"))){zoom=state.getFloat("z",zoom);w=state.getFloat("w",w);h=state.getFloat("h",h);x=state.getFloat("x",x);y=state.getFloat("y",y);crop=state.getBoolean("crop",crop);}
+        fillMode=WallpaperBackground.mode(prefs);fillColor=WallpaperBackground.color(prefs);
+        if(state!=null&&item.uri.equals(state.getString("uri"))){fillMode=WallpaperBackground.validMode(state.getInt("fillMode",fillMode));fillColor=state.getInt("fillColor",fillColor)|0xff000000;}
         zoom=clamp(zoom,50,300);w=clamp(w,50,200);h=clamp(h,50,200);x=clamp(x,-100,100);y=clamp(y,-100,100);
         getWindow().setStatusBarColor(Color.BLACK);getWindow().setNavigationBarColor(Color.BLACK);
         FrameLayout root=new FrameLayout(this);root.setBackgroundColor(Color.BLACK);
@@ -55,6 +59,8 @@ public final class WallpaperEditorActivity extends Activity implements SurfaceHo
         LinearLayout actions=new LinearLayout(this);actions.setGravity(Gravity.CENTER);bottom.addView(actions);
         rowButton(actions,"精細調整",()->detail.setVisibility(detail.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
         rowButton(actions,"重設",()->{zoom=w=h=100;x=y=0;crop=true;changed();});
+        fillButton=new Button(this);fillButton.setAllCaps(false);bottom.addView(fillButton);
+        fillButton.setOnClickListener(v->chooseBackground());
         detail=new LinearLayout(this);detail.setOrientation(LinearLayout.VERTICAL);detail.setVisibility(View.GONE);
         cropBox=new CheckBox(this);cropBox.setText("滿版裁切（取消＝拉伸填滿）");cropBox.setTextColor(Color.WHITE);detail.addView(cropBox);
         cropBox.setOnCheckedChangeListener((v,on)->{if(!updating){crop=on;changed();}});
@@ -101,8 +107,29 @@ public final class WallpaperEditorActivity extends Activity implements SurfaceHo
     }
     private Button rowButton(LinearLayout row,String title,Runnable action){Button b=new Button(this);b.setText(title);b.setAllCaps(false);row.addView(b,new LinearLayout.LayoutParams(0,-2,1));b.setOnClickListener(v->action.run());return b;}
     private void set(int i,float n){switch(i){case 0:zoom=n;break;case 1:w=n;break;case 2:h=n;break;case 3:x=n;break;case 4:y=n;break;}}
+    private void chooseBackground(){
+        new AlertDialog.Builder(this).setTitle("縮小後的背景填滿").setSingleChoiceItems(WallpaperBackground.NAMES,fillMode,(d,i)->{
+            d.dismiss();
+            if(i==3){chooseColor();return;}
+            fillMode=i;changed();
+        }).setNegativeButton("取消",null).show();
+    }
+    private void chooseColor(){
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(20),dp(8),dp(20),dp(8));
+        TextView tip=new TextView(this);tip.setText("輸入 RGB 色碼，例如 #AAAAAA（灰色）");panel.addView(tip);
+        EditText hex=new EditText(this);hex.setSingleLine(true);hex.setText(String.format(java.util.Locale.ROOT,"#%06X",fillColor&0xffffff));panel.addView(hex);
+        LinearLayout colors=new LinearLayout(this);panel.addView(colors);
+        int[] palette={0xffaaaaaa,0xffc6c3c0,0xff777777,0xffeeeeee,0xff000000};
+        for(int value:palette){Button swatch=new Button(this);swatch.setBackgroundTintList(android.content.res.ColorStateList.valueOf(value));swatch.setContentDescription(String.format(java.util.Locale.ROOT,"#%06X",value&0xffffff));colors.addView(swatch,new LinearLayout.LayoutParams(0,dp(42),1));swatch.setOnClickListener(v->hex.setText(String.format(java.util.Locale.ROOT,"#%06X",value&0xffffff)));}
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("自訂背景顏色").setView(panel).setNegativeButton("取消",null).setPositiveButton("確定",null).create();
+        dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(btn->{
+            String value=hex.getText().toString().trim();if(!value.matches("#[0-9a-fA-F]{6}")){hex.setError("請輸入 #RRGGBB");return;}
+            fillColor=Color.parseColor(value);fillMode=3;dialog.dismiss();changed();
+        }));dialog.show();
+    }
     private void changed(){
-        if(renderer!=null)renderer.previewGeometry(crop,zoom,w,h,x,y);
+        if(renderer!=null)renderer.previewGeometry(crop,zoom,w,h,x,y,fillMode,fillColor);
+        if(fillButton!=null)fillButton.setText("背景填滿："+WallpaperBackground.NAMES[fillMode]);
         updating=true;
         float[] v={zoom,w,h,x,y};
         for(int i=0;i<5;i++){labels[i].setText(titles[i]+" "+Math.round(v[i])+"%");bars[i].setProgress(Math.round(v[i])-min[i]);}
@@ -117,7 +144,7 @@ public final class WallpaperEditorActivity extends Activity implements SurfaceHo
         try{
             android.graphics.Rect rect=holder.getSurfaceFrame();
             renderer=new WallpaperVideoRenderer(holder.getSurface(),rect.width(),rect.height(),prefs,()->failure());
-            renderer.previewGeometry(crop,zoom,w,h,x,y);
+            renderer.previewGeometry(crop,zoom,w,h,x,y,fillMode,fillColor);
             if(!"video".equals(item.kind)){
                 still=new WallpaperStillSource(this,item,renderer,()->{if(resumed&&renderer!=null)ready(true);},()->failure());
                 return;
@@ -140,14 +167,14 @@ public final class WallpaperEditorActivity extends Activity implements SurfaceHo
         if(!ready)return;
         WallpaperMedia.Item current=WallpaperMedia.active(prefs);
         if(current==null||!item.uri.equals(current.uri)){Toast.makeText(this,"素材已變更，請重新開啟編輯器",Toast.LENGTH_LONG).show();return;}
-        boolean ok=prefs.edit().putBoolean(VideoWallpaperActivity.CROP,crop).putInt(VideoWallpaperActivity.ZOOM,Math.round(zoom)).putInt(VideoWallpaperActivity.WIDTH,Math.round(w)).putInt(VideoWallpaperActivity.HEIGHT,Math.round(h)).putInt(VideoWallpaperActivity.X,Math.round(x)).putInt(VideoWallpaperActivity.Y,Math.round(y)).commit();
+        boolean ok=prefs.edit().putBoolean(VideoWallpaperActivity.CROP,crop).putInt(VideoWallpaperActivity.ZOOM,Math.round(zoom)).putInt(VideoWallpaperActivity.WIDTH,Math.round(w)).putInt(VideoWallpaperActivity.HEIGHT,Math.round(h)).putInt(VideoWallpaperActivity.X,Math.round(x)).putInt(VideoWallpaperActivity.Y,Math.round(y)).putInt(WallpaperBackground.MODE,fillMode).putInt(WallpaperBackground.COLOR,fillColor).commit();
         if(!ok){Toast.makeText(this,"儲存失敗",Toast.LENGTH_SHORT).show();return;}
         setResult(RESULT_OK,new Intent().putExtra("apply",applyNow));finish();
     }
     @Override protected void onResume(){super.onResume();resumed=true;start();}
     @Override protected void onPause(){resumed=false;release();super.onPause();}
     @Override protected void onDestroy(){release();super.onDestroy();}
-    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);if(item!=null){out.putString("uri",item.uri);out.putFloat("z",zoom);out.putFloat("w",w);out.putFloat("h",h);out.putFloat("x",x);out.putFloat("y",y);out.putBoolean("crop",crop);}}
+    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);if(item!=null){out.putString("uri",item.uri);out.putFloat("z",zoom);out.putFloat("w",w);out.putFloat("h",h);out.putFloat("x",x);out.putFloat("y",y);out.putBoolean("crop",crop);out.putInt("fillMode",fillMode);out.putInt("fillColor",fillColor);}}
     @Override public void surfaceCreated(SurfaceHolder h){holder=h;start();}
     @Override public void surfaceChanged(SurfaceHolder h,int format,int width,int height){holder=h;if(renderer!=null)renderer.resize(width,height);else start();}
     @Override public void surfaceDestroyed(SurfaceHolder h){release();holder=null;}
