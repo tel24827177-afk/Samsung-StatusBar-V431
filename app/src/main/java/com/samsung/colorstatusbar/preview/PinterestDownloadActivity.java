@@ -39,6 +39,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
  private volatile HttpURLConnection active;
  private Future<?> task;
  private SharedPreferences prefs;
+ private volatile String diagnostic="尚未執行解析";
  private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
  @Override public void onCreate(Bundle saved){
   super.onCreate(saved);
@@ -46,7 +47,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   ScrollView scroll=new ScrollView(this);LinearLayout root=new LinearLayout(this);
   root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
   button(root,"‹ 返回",()->finish());
-  label(root,"Pinterest 素材下載｜V4.31 TEST66",23);
+  label(root,"Pinterest 素材下載｜V4.31 TEST67",23);
   label(root,"從 Pinterest 複製或分享連結，下載可直接存取且你有權使用的素材。無須登入、不會把連結傳給第三方下載網站。新版增加公開網頁內嵌影片資料解析，仍不支援需要登入或未開放下載的來源。",15);
   link=new EditText(this);link.setSingleLine(false);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setHint("貼上 https://pin.it/… 或 Pinterest 連結");root.addView(link);
   Intent incoming=getIntent();if(Intent.ACTION_SEND.equals(incoming.getAction())){String v=incoming.getStringExtra(Intent.EXTRA_TEXT);if(v!=null)link.setText(v);}
@@ -57,6 +58,11 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   button(root,"開啟原始 Pin",()->{try{URL u=parse(link.getText().toString());if(!pinHost(u.getHost()))throw new IOException();startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u.toString())));}catch(Exception e){toast("請輸入有效 Pinterest 網頁連結");}});
   progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(100);progress.setVisibility(View.GONE);root.addView(progress);
   state=label(root,"尚未下載。影片上限 500 MB；照片／GIF 上限 30 MB。",15);
+  state.setTextIsSelectable(true);
+  button(root,"查看／複製解析診斷",()->{
+   final String report=diagnostic;
+   new AlertDialog.Builder(this).setTitle("Pinterest 解析診斷").setMessage(report).setPositiveButton("複製診斷",(d,w)->{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null){cm.setPrimaryClip(ClipData.newPlainText("Pinterest 解析診斷",report));toast("已複製診斷");}}).setNegativeButton("關閉",null).show();
+  });
   button(root,"取消下載",()->{if(task!=null&&!task.isDone()){task.cancel(true);HttpURLConnection c=active;if(c!=null)c.disconnect();state.setText("已要求取消");}});
   button(root,"匯入手機已下載的影片／照片／GIF",()->{
    Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"video/mp4","image/jpeg","image/png","image/webp","image/gif"});i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,662);
@@ -121,6 +127,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   for(int i=0;i<6;i++){check(u,mediaOnly);if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
    HttpURLConnection c=(HttpURLConnection)u.openConnection();active=c;c.setConnectTimeout(15000);c.setReadTimeout(20000);c.setInstanceFollowRedirects(false);c.setRequestProperty("User-Agent","Mozilla/5.0 (Android)");c.setRequestProperty("Accept",mediaOnly?"video/mp4,image/*":"text/html,application/xhtml+xml");
    int status;try{status=c.getResponseCode();}catch(IOException ex){c.disconnect();throw ex;}
+   if(!mediaOnly)diagnostic += "\nHTTP "+status+"｜"+u.getHost()+"｜"+(pinId(u).isEmpty()?"非標準 Pin 路徑":"Pin ID "+pinId(u));
    if(status>=300&&status<400){String loc=c.getHeaderField("Location");c.disconnect();if(loc==null)throw new IOException("無效的轉址");u=new URL(u,loc);continue;}
    if(status!=200){c.disconnect();throw new IOException("來源暫時無法存取（HTTP "+status+"）");}return c;
   }throw new IOException("轉址次數過多");
@@ -134,6 +141,20 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
    for(String key:new String[]{"@graph","mainEntity","video","image"}){URL u=ldCandidate(o.opt(key),kind,depth+1);if(u!=null)return u;}
   }else if(node instanceof JSONArray){JSONArray a=(JSONArray)node;for(int i=0;i<a.length();i++){URL u=ldCandidate(a.opt(i),kind,depth+1);if(u!=null)return u;}}return null;
  }
+ private static int countToken(String text,String token){int n=0,pos=0;while((pos=text.indexOf(token,pos))>=0){n++;pos+=token.length();}return n;}
+ private void inspectPage(String html,URL url,String contentType){
+  String lower=html.toLowerCase(Locale.ROOT);int scripts=0,jsonScripts=0;Matcher m=SCRIPT.matcher(html);
+  while(m.find()){scripts++;String t=m.group(1).trim();if(t.startsWith("{")||t.startsWith("["))jsonScripts++;}
+  String id=pinId(url);
+  diagnostic+="\n網頁類型："+contentType+"\n網頁長度："+html.length()+" 字元"
+   +"\nPin ID："+(id.isEmpty()?"未取得":id)
+   +"\nScript / JSON 區塊："+scripts+" / "+jsonScripts
+   +"\nMP4 字樣："+countToken(lower,".mp4")
+   +"\nM3U8 字樣："+countToken(lower,".m3u8")
+   +"\nvideo_list 字樣："+countToken(lower,"video_list")
+   +"\n登入路徑："+(url.getPath().toLowerCase(Locale.ROOT).contains("login")?"是":"否")
+   +"\n說明：字樣數量不代表該素材可下載；未收集帳號、Cookie、完整網址或網頁原文。";
+ }
  private URL resolve(URL input,String kind)throws IOException{
   if(mediaHost(input.getHost())){if(kind.equals(kindOf(input)))return input;throw new IOException("連結格式與所選素材類型不符");}
   HttpURLConnection c=connect(input,false);
@@ -142,7 +163,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
    String contentType=c.getContentType();if(contentType==null||!contentType.toLowerCase(Locale.ROOT).contains("html"))throw new IOException("來源不是公開 Pin 網頁");
    ByteArrayOutputStream out=new ByteArrayOutputStream();
    try(InputStream in=c.getInputStream()){byte[] buf=new byte[16384];int n;while((n=in.read(buf))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();if(out.size()+n>8*1024*1024)throw new IOException("網頁過大，請改用直接素材連結");out.write(buf,0,n);}}
-   String html=new String(out.toByteArray(),StandardCharsets.UTF_8);Matcher m=META.matcher(html);
+   String html=new String(out.toByteArray(),StandardCharsets.UTF_8);inspectPage(html,c.getURL(),contentType);Matcher m=META.matcher(html);
    while(m.find()){Matcher a=ATTR.matcher(m.group());Map<String,String> attrs=new HashMap<>();while(a.find())attrs.put(a.group(1).toLowerCase(Locale.ROOT),a.group(3));String property=attrs.get("property");if(property==null)property=attrs.get("name");if(property==null)continue;String value=attrs.get("content");if(value==null)continue;
     boolean matches="video".equals(kind)?(property.startsWith("og:video")||property.equals("twitter:player:stream")):(property.startsWith("og:image")||property.equals("twitter:image"));
     if(matches){URL u=candidate(value,kind);if(u!=null)return u;}
@@ -160,10 +181,11 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   if(!authorized.isChecked()){toast("請先確認你有權下載此素材");return;}
   final URL u;try{u=parse(link.getText().toString());}catch(Exception e){toast(e.getMessage());return;}
   final String kind=kinds.getCheckedRadioButtonId()==100?"video":kinds.getCheckedRadioButtonId()==102?"gif":"image";
+  diagnostic="TEST67｜素材類型："+kind+"\n開始解析："+u.getHost();
   download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);state.setText("正在解析公開素材…");
   task=worker.submit(()->{
-   try{URL media=resolve(u,kind);showState("正在下載素材…",0);WallpaperMedia.Item item=save(media,kind);runOnUiThread(()->{if(closing)return;append(item);state.setText("下載完成："+item.name);refreshHistory();});}
-   catch(Exception ex){runOnUiThread(()->{if(!closing)state.setText("下載未完成："+(ex instanceof InterruptedIOException?"已取消或連線逾時":ex.getMessage()));});}
+   try{URL media=resolve(u,kind);diagnostic+="\n解析結果：找到相符媒體格式";showState("正在下載素材…",0);WallpaperMedia.Item item=save(media,kind);runOnUiThread(()->{if(closing)return;append(item);state.setText("下載完成："+item.name);refreshHistory();});}
+   catch(Exception ex){diagnostic+="\n結果：未完成（"+ex.getClass().getSimpleName()+"）";runOnUiThread(()->{if(!closing)state.setText("下載未完成："+(ex instanceof InterruptedIOException?"已取消或連線逾時":ex.getMessage())+"\n請按「查看／複製解析診斷」。");});}
    finally{runOnUiThread(()->{if(!closing){download.setEnabled(true);progress.setVisibility(View.GONE);}});}
   });
  }
