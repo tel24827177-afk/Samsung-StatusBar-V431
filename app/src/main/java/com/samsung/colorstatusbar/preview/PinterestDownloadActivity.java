@@ -47,21 +47,21 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   ScrollView scroll=new ScrollView(this);LinearLayout root=new LinearLayout(this);
   root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
   button(root,"‹ 返回",()->finish());
-  label(root,"Pinterest 素材下載｜V4.31 TEST73",23);
-  label(root,"從 Pinterest 複製或分享連結，下載可直接存取且你有權使用的素材。無須登入、不會把連結傳給第三方下載網站。新版先解析短網址轉址取得的第一個網頁，再視需要重新開啟正式 Pin；保留安全重試與自動格式判斷；仍不支援需要登入或未開放下載的來源。",15);
-  link=new EditText(this);link.setSingleLine(false);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setHint("貼上 https://pin.it/… 或 Pinterest 連結");root.addView(link);
+  label(root,"網路素材下載｜V4.31 TEST74",23);
+  label(root,"支援 Pinterest 專用解析及其他網站公開 HTTPS 素材：MP4、GIF、JPG、PNG、WEBP。可貼上素材直連或原始網頁，自動辨識格式。Google 分享連結可嘗試轉址；若到搜尋頁，請開啟原始網站並複製素材網址。不登入、不傳給第三方解析服務；不支援受保護或未開放下載的內容。",15);
+  link=new EditText(this);link.setSingleLine(false);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setHint("貼上 Pinterest／Google 分享／網站素材 HTTPS 連結");root.addView(link);
   Intent incoming=getIntent();if(Intent.ACTION_SEND.equals(incoming.getAction())){String v=incoming.getStringExtra(Intent.EXTRA_TEXT);if(v!=null)link.setText(v);}
   button(root,"貼上連結",()->{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null&&cm.hasPrimaryClip()){ClipData clip=cm.getPrimaryClip();if(clip!=null&&clip.getItemCount()>0)link.setText(clip.getItemAt(0).coerceToText(this));}});
-  kinds=new RadioGroup(this);kinds.setOrientation(RadioGroup.HORIZONTAL);String[] names={"影片 MP4","照片","GIF","自動辨識"};for(int i=0;i<names.length;i++){RadioButton rb=new RadioButton(this);rb.setId(100+i);rb.setText(names[i]);kinds.addView(rb);}kinds.check(100);root.addView(kinds);
+  kinds=new RadioGroup(this);kinds.setOrientation(RadioGroup.HORIZONTAL);String[] names={"影片 MP4","照片","GIF","自動辨識"};for(int i=0;i<names.length;i++){RadioButton rb=new RadioButton(this);rb.setId(100+i);rb.setText(names[i]);kinds.addView(rb);}kinds.check(103);root.addView(kinds);
   authorized=new CheckBox(this);authorized.setText("我確認有權下載及使用此素材");root.addView(authorized);
   download=button(root,"解析並下載",()->startDownload());
-  button(root,"開啟原始 Pin",()->{try{URL u=parse(link.getText().toString());if(!pinHost(u.getHost()))throw new IOException();startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u.toString())));}catch(Exception e){toast("請輸入有效 Pinterest 網頁連結");}});
+  button(root,"開啟原始網站",()->{try{URL u=parse(link.getText().toString());startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u.toString())));}catch(Exception e){toast("請輸入有效 HTTPS 公開連結");}});
   progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(100);progress.setVisibility(View.GONE);root.addView(progress);
   state=label(root,"尚未下載。影片上限 500 MB；照片／GIF 上限 30 MB。",15);
   state.setTextIsSelectable(true);
   button(root,"查看／複製解析診斷",()->{
    final String report=diagnostic;
-   new AlertDialog.Builder(this).setTitle("Pinterest 解析診斷").setMessage(report).setPositiveButton("複製診斷",(d,w)->{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null){cm.setPrimaryClip(ClipData.newPlainText("Pinterest 解析診斷",report));toast("已複製診斷");}}).setNegativeButton("關閉",null).show();
+   new AlertDialog.Builder(this).setTitle("網路素材解析診斷").setMessage(report).setPositiveButton("複製診斷",(d,w)->{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null){cm.setPrimaryClip(ClipData.newPlainText("網路素材解析診斷",report));toast("已複製診斷");}}).setNegativeButton("關閉",null).show();
   });
   button(root,"取消下載",()->{if(task!=null&&!task.isDone()){task.cancel(true);HttpURLConnection c=active;if(c!=null)c.disconnect();state.setText("已要求取消");}});
   button(root,"匯入手機已下載的影片／照片／GIF",()->{
@@ -211,7 +211,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   if(!"https".equalsIgnoreCase(u.getProtocol())||u.getUserInfo()!=null||(u.getPort()!=-1&&u.getPort()!=443)||u.getHost().isEmpty()||!(mediaHost(u.getHost())||(!mediaOnly&&pinHost(u.getHost()))))throw new IOException("僅支援 Pinterest HTTPS 公開連結");
   return u;
  }
- private static URL parse(String raw)throws IOException{Matcher m=LINK.matcher(raw.trim());if(!m.find())throw new IOException("請貼上 Pinterest HTTPS 連結");String s=m.group().replaceAll("[)\\]，。；、]+$","");return check(new URL(s),false);}
+ private static URL parse(String raw)throws IOException{Matcher m=LINK.matcher(raw.trim());if(!m.find())throw new IOException("請貼上 HTTPS 網路素材連結");String s=m.group().replaceAll("[)\\]，。；、]+$","");return publicUrl(new URL(s));}
  private HttpURLConnection connect(URL u,boolean mediaOnly)throws IOException{return connect(u,mediaOnly,false);}
  private HttpURLConnection connect(URL u,boolean mediaOnly,boolean fresh)throws IOException{
   for(int i=0;i<(fresh?10:6);i++){check(u,mediaOnly);if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
@@ -221,6 +221,100 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
    if(status>=300&&status<400){String loc=c.getHeaderField("Location");c.disconnect();if(loc==null)throw new IOException("無效的轉址");u=new URL(u,loc);continue;}
    if(status!=200){c.disconnect();throw new IOException("來源暫時無法存取（HTTP "+status+"）");}return c;
   }throw new IOException("轉址次數過多");
+ }
+ // General public-web path, separate from the original Pinterest allowlist.
+ private static URL publicUrl(URL u)throws IOException{
+  String h=u.getHost().toLowerCase(Locale.ROOT);
+  if(!"https".equalsIgnoreCase(u.getProtocol())||u.getUserInfo()!=null||(u.getPort()!=-1&&u.getPort()!=443)||h.isEmpty()||!h.contains(".")||h.endsWith(".")||h.endsWith(".local")||h.endsWith(".localhost")||h.endsWith(".internal")||h.matches("[0-9.]+")||h.contains(":"))throw new IOException("僅支援公開 HTTPS 網址，不支援本機或私人網路");
+  return u;
+ }
+ private static void requirePublicDns(URL u)throws IOException{
+  publicUrl(u);
+  for(InetAddress ip:InetAddress.getAllByName(u.getHost())){
+   byte[] b=ip.getAddress();int x=b[0]&255,y=b.length>1?b[1]&255:0;
+   boolean special=b.length==4&&(x==0||x==10||x==127||x>=224||(x==100&&y>=64&&y<=127)||(x==169&&y==254)||(x==172&&y>=16&&y<=31)||(x==192&&y==168)||(x==198&&(y==18||y==19)));
+   if(ip.isAnyLocalAddress()||ip.isLoopbackAddress()||ip.isLinkLocalAddress()||ip.isSiteLocalAddress()||ip.isMulticastAddress()||special||(b.length==16&&(x&254)==252))throw new IOException("不支援私人網路或本機來源");
+  }
+ }
+ private HttpURLConnection connectWeb(URL u)throws IOException{
+  for(int i=0;i<8;i++){
+   if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+   requirePublicDns(u);
+   HttpURLConnection c=(HttpURLConnection)u.openConnection(Proxy.NO_PROXY);active=c;
+   c.setConnectTimeout(15000);c.setReadTimeout(20000);c.setInstanceFollowRedirects(false);c.setUseCaches(false);
+   c.setRequestProperty("User-Agent","Mozilla/5.0 (Android)");c.setRequestProperty("Accept","video/mp4,image/*,text/html,application/xhtml+xml");c.setRequestProperty("Cache-Control","no-cache");
+   int code;try{code=c.getResponseCode();}catch(IOException ex){c.disconnect();throw ex;}
+   diagnostic+="\n公開網頁 HTTP "+code+"｜"+u.getHost();
+   if(code>=300&&code<400){String loc=c.getHeaderField("Location");c.disconnect();if(loc==null)throw new IOException("無效的轉址");u=publicUrl(new URL(u,loc));continue;}
+   if(code!=200){c.disconnect();throw new IOException("來源暫時無法存取（HTTP "+code+"）");}
+   return c;
+  }
+  throw new IOException("轉址次數過多");
+ }
+ private static String webExt(String contentType){
+  String t=contentType==null?"":contentType.split(";",2)[0].trim().toLowerCase(Locale.ROOT);
+  switch(t){case "video/mp4":return ".mp4";case "image/gif":return ".gif";case "image/jpeg":case "image/jpg":return ".jpg";case "image/png":return ".png";case "image/webp":return ".webp";default:return "";}
+ }
+ private static String extKind(String e){return ".mp4".equals(e)?"video":".gif".equals(e)?"gif":e.isEmpty()?"":"image";}
+ private static final class WebChoice{
+  final URL url;final String ext,kind;
+  WebChoice(URL u,String e){url=u;ext=e;kind=extKind(e);}
+ }
+ private static WebChoice webCandidate(URL base,String raw,String declared){
+  if(raw==null||raw.isEmpty())return null;
+  try{
+   URL u=publicUrl(new URL(base,decoded(raw)));
+   String e=kindOf(u).isEmpty()?webExt(declared):extension(u);
+   return e.isEmpty()?null:new WebChoice(u,e);
+  }catch(Exception ex){return null;}
+ }
+ private static void addWebCandidate(Map<String,WebChoice> out,WebChoice c,String kind){
+  if(c!=null&&("auto".equals(kind)||kind.equals(c.kind)))out.putIfAbsent(c.url.toExternalForm(),c);
+ }
+ private WebChoice resolveWeb(URL input,String kind)throws IOException{
+  HttpURLConnection c=connectWeb(input);URL finalUrl=c.getURL();String html;
+  try{
+   String content=c.getContentType(),ext=webExt(content);
+   String lower=content==null?"":content.toLowerCase(Locale.ROOT);
+   if(ext.isEmpty()&&lower.startsWith("application/octet-stream")&&!kindOf(finalUrl).isEmpty())ext=extension(finalUrl);
+   if(!ext.isEmpty()){
+    WebChoice choice=new WebChoice(finalUrl,ext);
+    if(!"auto".equals(kind)&&!kind.equals(choice.kind))throw new IOException("實際素材格式與選取格式不符，請改用自動辨識");
+    diagnostic+="\n直接素材格式："+ext;return choice;
+   }
+   if(pinHost(finalUrl.getHost())){
+    c.disconnect();active=null;
+    URL media=resolveWithRetry(finalUrl,kind);return new WebChoice(media,extension(media));
+   }
+   if(!lower.contains("html"))throw new IOException("來源不是支援的 MP4、GIF、JPG、PNG 或 WEBP");
+   String path=finalUrl.getPath().toLowerCase(Locale.ROOT),host=finalUrl.getHost().toLowerCase(Locale.ROOT);
+   if(path.contains("/login")||path.contains("/signin")||path.contains("/signup")||path.contains("/auth/"))throw new IOException("來源需要登入，請使用網站官方下載功能");
+   if((host.equals("google.com")||host.startsWith("www.google.")||host.equals("share.google")||host.equals("images.google.com"))&&(path.startsWith("/search")||path.startsWith("/imgres")||host.equals("share.google")||path.equals("/")))throw new IOException("Google 分享連結目前是搜尋結果，請點造訪原始網站，或長按圖片複製圖片網址，再貼回下載");
+   ByteArrayOutputStream out=new ByteArrayOutputStream();
+   try(InputStream in=c.getInputStream()){byte[] buf=new byte[16384];int n;while((n=in.read(buf))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();if(out.size()+n>8*1024*1024)throw new IOException("網頁過大，請使用直接素材網址");out.write(buf,0,n);}}
+   html=new String(out.toByteArray(),StandardCharsets.UTF_8);
+  }finally{c.disconnect();active=null;}
+  // Explicit download links and declared video sources; never choose arbitrary
+  // thumbnails, unrelated image tags or protected streaming manifests.
+  Map<String,WebChoice> explicit=new LinkedHashMap<>(),metadata=new LinkedHashMap<>();
+  String clean=html.replaceAll("(?is)<!--.*?-->|<(script|style|template|noscript)\\b[^>]*>.*?</\\1\\s*>","");
+  Matcher tags=Pattern.compile("(?is)<(?:a|video|source)\\b[^>]*>").matcher(clean);
+  while(tags.find()){
+   String tag=tags.group(),lower=tag.toLowerCase(Locale.ROOT);Map<String,String> a=attrs(tag);
+   if(lower.startsWith("<a")&&Pattern.compile("(?i)\\sdownload(?:\\s|=|>|/)").matcher(tag).find())addWebCandidate(explicit,webCandidate(finalUrl,a.get("href"),a.get("type")),kind);
+   else if(lower.startsWith("<video")||lower.startsWith("<source"))addWebCandidate(explicit,webCandidate(finalUrl,a.get("src"),a.get("type")),kind);
+  }
+  Matcher meta=META.matcher(pageHead(html));
+  while(meta.find()){
+   Map<String,String> a=attrs(meta.group());String prop=a.get("property");if(prop==null)prop=a.get("name");if(prop==null)continue;
+   prop=prop.toLowerCase(Locale.ROOT);
+   if(Arrays.asList("og:image","og:image:url","og:image:secure_url","twitter:image","twitter:image:src","og:video","og:video:url","og:video:secure_url","twitter:player:stream").contains(prop))addWebCandidate(metadata,webCandidate(finalUrl,a.get("content"),""),kind);
+  }
+  Map<String,WebChoice> choices=explicit.isEmpty()?metadata:explicit;
+  diagnostic+="\n明確下載／影片候選："+explicit.size()+"\n網頁分享素材候選："+metadata.size();
+  if(choices.size()==1)return choices.values().iterator().next();
+  if(choices.size()>1)throw new IOException("網頁有多個相符素材，為避免下載錯誤項目，請選擇格式或複製所需素材的直接網址");
+  throw new IOException("未找到可確認的公開素材，請在原始網站長按圖片複製圖片網址，或使用官方下載後匯入");
  }
  private static String decoded(String v){return Html.fromHtml(v,Html.FROM_HTML_MODE_LEGACY).toString().trim();}
  private static String kindOf(URL u){String p=u.getPath().toLowerCase(Locale.ROOT);if(p.endsWith(".mp4"))return "video";if(p.endsWith(".gif"))return "gif";if(p.matches(".*\\.(jpg|jpeg|png|webp)$"))return "image";return "";}
@@ -399,7 +493,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
  // Match a stable public CDN path, rather than the changing share link.
  private static String sourceKey(URL u){
   try{
-   String value=u.getHost().toLowerCase(Locale.ROOT)+u.getPath();
+   String value=u.getHost().toLowerCase(Locale.ROOT)+u.getPath()+(mediaHost(u.getHost())?"":u.getQuery()==null?"":"?"+u.getQuery());
    byte[] hash=java.security.MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
    StringBuilder b=new StringBuilder();for(byte v:hash)b.append(String.format(Locale.ROOT,"%02x",v&255));return b.toString();
   }catch(Exception e){return "";}
@@ -417,16 +511,18 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   if(!authorized.isChecked()){toast("請先確認你有權下載此素材");return;}
   final URL u;try{u=parse(link.getText().toString());}catch(Exception e){toast(e.getMessage());return;}
   final String kind=kinds.getCheckedRadioButtonId()==100?"video":kinds.getCheckedRadioButtonId()==102?"gif":kinds.getCheckedRadioButtonId()==103?"auto":"image";
-  diagnostic="TEST73｜素材類型："+kind+"\n開始解析："+u.getHost();
+  diagnostic="TEST74｜素材類型："+kind+"\n開始解析："+u.getHost();
   download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);state.setText("正在解析公開素材…");
   task=worker.submit(()->{
    try{
-    URL media=resolveWithRetry(u,kind);String actual=kindOf(media);
+    boolean general=!pinHost(u.getHost())&&!mediaHost(u.getHost());
+    WebChoice choice=general?resolveWeb(u,kind):null;
+    URL media=general?choice.url:resolveWithRetry(u,kind);String actual=general?choice.kind:kindOf(media);
     if(actual.isEmpty()||(!"auto".equals(kind)&&!kind.equals(actual)))throw new IOException("素材格式不符");
     String key=sourceKey(media);diagnostic+="\n解析結果：找到相符媒體格式 "+actual;
     String existing=existingDownload(key,actual);
     if(existing!=null){diagnostic+="\n結果：已有相同素材";runOnUiThread(()->{if(!closing)state.setText("已下載過此素材："+existing+"（保留原檔案）");});return;}
-    showState("正在下載 "+actual+" 素材…",0);WallpaperMedia.Item item=save(media,actual);
+    showState("正在下載 "+actual+" 素材…",0);WallpaperMedia.Item item=save(media,actual,general?choice.ext:extension(media),general&&!mediaHost(media.getHost()));
     runOnUiThread(()->{if(closing)return;append(item,true,key);state.setText("下載完成："+item.name);refreshHistory();});
    }
    catch(Exception ex){diagnostic+="\n結果：未完成（"+ex.getClass().getSimpleName()+"）";runOnUiThread(()->{if(!closing)state.setText("下載未完成："+(ex instanceof InterruptedIOException?"已取消或連線逾時":ex.getMessage())+"\n請按「查看／複製解析診斷」。");});}
@@ -443,11 +539,12 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   if(".webp".equals(ext))return h[0]=='R'&&h[1]=='I'&&h[2]=='F'&&h[3]=='F'&&h[8]=='W'&&h[9]=='E'&&h[10]=='B'&&h[11]=='P';
   return (h[0]&255)==255&&(h[1]&255)==216;
  }
- private WallpaperMedia.Item save(URL media,String kind)throws IOException{
-  HttpURLConnection c=connect(media,true);File temp=null;Uri dest=null;boolean done=false;
+ private WallpaperMedia.Item save(URL media,String kind,String ext,boolean general)throws IOException{
+  HttpURLConnection c=general?connectWeb(media):connect(media,true);File temp=null;Uri dest=null;boolean done=false;
   try{
-   String ext=extension(media),mime=mime(ext);
-   if(!kind.equals(kindOf(c.getURL())))throw new IOException("素材轉址格式不符");
+   String mime=mime(ext);
+   if(!general&&!kind.equals(kindOf(c.getURL())))throw new IOException("素材轉址格式不符");
+   if(general){String actualExt=webExt(c.getContentType());if(!actualExt.isEmpty()&&!mime(actualExt).equals(mime))throw new IOException("素材實際格式已變更，請重新解析");}
    long limit="video".equals(kind)?MAX_VIDEO:MAX_IMAGE,len=c.getContentLengthLong();
    if(len>limit)throw new IOException("素材超過大小上限");
    temp=File.createTempFile("pin_","part",getCacheDir());
