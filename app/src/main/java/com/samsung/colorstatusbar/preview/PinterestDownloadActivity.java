@@ -88,6 +88,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
    if(task!=null&&!task.isDone())return;
    int selected=sourceChoice.getSelectedItemPosition();
    if(selected>=1&&selected<=6)openSelectedSource(selected);
+   else if(selected==7&&isYoutubeInput()){toast("原本內建下載器無法直接取得 YouTube 影片，請選擇外部來源");}
    else if(isYoutubeInput())openYoutubeCustomTab();
    else startDownload();
   });
@@ -288,8 +289,8 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   boolean yt=isYoutubeInput();
   int selected=sourceChoice==null?0:sourceChoice.getSelectedItemPosition();
   boolean external=selected>=1&&selected<=6;
-  download.setText(external?"開啟 "+SOURCE_NAMES[selected].split("｜")[0]+" 下載網頁":yt?"YouTube 影片下載（瀏覽器分頁）":"解析並下載");
-  if(sourceHelp!=null)sourceHelp.setText(external?"在瀏覽器分頁貼上網址並選擇格式。外部網站的語言、支援範圍與服務可用性由該網站決定；下載後返回匯入。":yt?"YouTube 使用原有的 YT1S 瀏覽器分頁，不支援直接內建下載。":"使用原本內建素材下載器（僅公開且可直接取得的檔案）。");
+  download.setText(external?"開啟 "+SOURCE_NAMES[selected].split("｜")[0]+" 下載網頁":yt&&selected==7?"內建下載（YouTube 不支援）":yt?"YouTube 影片下載（瀏覽器分頁）":"解析並下載");
+  if(sourceHelp!=null)sourceHelp.setText(external?"在瀏覽器分頁貼上網址並選擇格式。外部網站的語言、支援範圍與服務可用性由該網站決定；下載後返回匯入。":yt&&selected==7?"內建下載器目前不支援 YouTube；請切換來源。":yt?"YouTube 使用原有的 YT1S 瀏覽器分頁，不支援直接內建下載。":"使用原本內建素材下載器（僅公開且可直接取得的檔案）。");
   directYoutubeButton.setVisibility(View.GONE);
   youtubeQualityLabel.setVisibility(View.GONE);youtubeQuality.setVisibility(View.GONE);youtubeSilent.setVisibility(View.GONE);
   kinds.setVisibility(yt||external?View.GONE:View.VISIBLE);
