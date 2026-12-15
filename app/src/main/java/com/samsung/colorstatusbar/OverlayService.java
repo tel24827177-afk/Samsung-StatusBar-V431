@@ -444,20 +444,11 @@ public class OverlayService extends AccessibilityService {
             batteryWidthPx = batteryIcon.compactCat50Width(batteryWidthPx, dp(renderedBatteryHeight));
         }
         LinearLayout.LayoutParams batteryLp = new LinearLayout.LayoutParams(batteryWidthPx, dp(renderedBatteryHeight));
-        // TEST15: upright styles sit directly next to the 4G/5G label.
-        batteryLp.leftMargin = dp((selectedBatteryStyle == 16 || selectedBatteryStyle == 20 || selectedBatteryStyle == 21 || selectedBatteryStyle == 22 || selectedBatteryStyle == 23 || selectedBatteryStyle == 30 || selectedBatteryStyle == 31 || selectedBatteryStyle == 32) ? 2
-            : (isUprightBatteryStyle(selectedBatteryStyle) ? 0 : opt("battery_spacing", 10, 0, 30)));
-        // TEST43: style 38 has much more internal transparent padding than
-        // other icons. Give only style 38 a zero-gap slot next to 4G;
-        // its cropped PNG retains a thin neon glow around the visible border.
-        if (compactRound || selectedBatteryStyle == 39 || selectedBatteryStyle == 37) batteryLp.leftMargin = dp(selectedBatteryStyle == 37 ? 0 : 2);
-        // TEST45: icon 07 (blue lightning, zero-based style 6) has an upright
-        // 0dp default gap and sits too close to the 4G/5G label.
-        // Add 6dp spacing only for this style; artwork and animations unchanged.
-        if (selectedBatteryStyle == 6) batteryLp.leftMargin = dp(6);
-        if (selectedBatteryStyle == 48 || selectedBatteryStyle == 49) batteryLp.leftMargin = dp(2);
-        if (selectedBatteryStyle == 18 || selectedBatteryStyle == 19) batteryLp.leftMargin = 0;
-        batteryLp.leftMargin = Math.max(0, batteryLp.leftMargin + dp(opt("battery_x_" + screenKey, 100, 0, 200) - 100));
+        // TEST95: every artwork uses the same adjustable signal gap.
+        // Optical corrections are additive and cannot override the slider.
+        batteryLp.leftMargin = dp(BatterySpacing.marginDp(
+            selectedBatteryStyle, opt("battery_spacing", 10, 0, 30),
+            opt("battery_x_" + screenKey, 100, 0, 200)));
         indicators.addView(batteryIcon, batteryLp);
         batteryIcon.setAlpha(opt("battery_opacity", 100, 20, 100) / 100f);
         overlay.addView(indicators, new LinearLayout.LayoutParams(-2, -1));
