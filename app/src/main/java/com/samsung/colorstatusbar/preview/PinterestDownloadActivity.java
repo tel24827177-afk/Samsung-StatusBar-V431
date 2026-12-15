@@ -42,8 +42,17 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
  private Button browserGuide;
  private static final String[] BROWSER_NAMES={"三星瀏覽器（使用已啟用的廣告阻擋器）","Chrome（快速返回分頁）","系統預設瀏覽器（快速返回分頁）"};
  private TextView sourceHelp;
- private static final String[] SOURCE_NAMES={"自動（原本下載方式）","SaveDock｜多平台（預設）","PasteAndSave｜多平台","Raptor｜影片及圖片","PasteDownload｜多平台","YT1S｜YouTube 繁體中文","原本內建素材下載器"};
- private static final String[] SOURCE_URLS={"","https://savedock.pro/","https://pasteandsave.com/","https://raptordownloader.com/","https://pastedownload.com/","https://yt1ss.pro/zh-tw199/",""};
+ private static final class DownloadSource{
+  final String id,name,url;
+  DownloadSource(String id,String name,String url){this.id=id;this.name=name;this.url=url;}
+ }
+ private final ArrayList<DownloadSource> downloadSources=new ArrayList<>();
+ private final ArrayList<DownloadSource> customSources=new ArrayList<>();
+ private static final String DEFAULT_SOURCE_KEY="download_default_v90";
+ private static final String CUSTOM_SOURCE_KEY="download_custom_v90";
+ private Button defaultSourceButton;
+ private TextView defaultSourceLabel;
+ private ArrayAdapter<String> sourceAdapter;
  private TextView youtubeQualityLabel, youtubeHelp;
  private final ExecutorService previewWorker=Executors.newSingleThreadExecutor();
  private final android.util.LruCache<String,MediaPreview> previews=new android.util.LruCache<>(32);
@@ -67,17 +76,27 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   ScrollView scroll=new ScrollView(this);LinearLayout root=new LinearLayout(this);
   root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
   button(root,"‹ 返回",()->finish());
-  label(root,"網頁素材下載｜V4.31 TEST89",23);
-  label(root,"多平台素材下載中心：預設 SaveDock，可切換其他外部網站，或使用原本內建的公開素材下載器。支援 MP4、GIF、JPG、PNG、WebP 匯入。僅下載平台及權利人允許的素材。",15);
+  label(root,"網頁素材下載｜V4.31 TEST90",23);
+  label(root,"多平台素材下載中心：可自行管理網站及設定預設來源，或使用原本內建的公開素材下載器。支援 MP4、GIF、JPG、PNG、WebP 匯入。僅下載平台及權利人允許的素材。",15);
   link=new EditText(this);link.setSingleLine(false);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setHint("貼上 YouTube、Pinterest、Google 分享或公開 HTTPS 素材連結");root.addView(link);
   Intent incoming=getIntent();if(Intent.ACTION_SEND.equals(incoming.getAction())){String v=incoming.getStringExtra(Intent.EXTRA_TEXT);if(v!=null)link.setText(v);}
   if(saved!=null&&saved.containsKey("mediaLink"))link.setText(saved.getString("mediaLink",""));
   button(root,"貼上連結",()->{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null&&cm.hasPrimaryClip()){ClipData clip=cm.getPrimaryClip();if(clip!=null&&clip.getItemCount()>0)link.setText(clip.getItemAt(0).coerceToText(this));}});
   label(root,"下載來源",17);
   sourceChoice=new Spinner(this);
-  ArrayAdapter<String> sources=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,SOURCE_NAMES);
-  sources.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);sourceChoice.setAdapter(sources);root.addView(sourceChoice);
-  sourceChoice.setSelection(Math.max(0,Math.min(SOURCE_NAMES.length-1,prefs.getInt("download_source_v88",1))));
+  sourceAdapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new ArrayList<String>());
+  sourceAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);sourceChoice.setAdapter(sourceAdapter);root.addView(sourceChoice);
+  loadCustomSources();
+  rebuildSources(prefs.getString(DEFAULT_SOURCE_KEY,"savedock"));
+  defaultSourceLabel=label(root,"",14);
+  defaultSourceButton=button(root,"將目前來源設為預設",()->{
+   DownloadSource src=selectedSource();
+   if(src==null)return;
+   prefs.edit().putString(DEFAULT_SOURCE_KEY,src.id).apply();
+   updateDefaultSourceLabel();toast("已設為預設："+src.name);
+  });
+  button(root,"管理自訂下載網站（新增／修改／刪除）",()->showCustomSources());
+  updateDefaultSourceLabel();
   sourceHelp=label(root,"",14);
   browserLabel=label(root,"瀏覽器選擇",17);
   browserChoice=new Spinner(this);
@@ -101,9 +120,10 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   authorized=new CheckBox(this);authorized.setText("我確認平台及權利人允許我下載及使用此素材");root.addView(authorized);
   download=button(root,"解析並下載",()->{
    if(task!=null&&!task.isDone())return;
-   int selected=sourceChoice.getSelectedItemPosition();
-   if(selected>=1&&selected<=5)openSelectedSource(selected);
-   else if(selected==6&&isYoutubeInput()){toast("原本內建下載器無法直接取得 YouTube 影片，請選擇外部來源");}
+   DownloadSource selected=selectedSource();
+   if(selected==null)return;
+   if(!selected.url.isEmpty())openSelectedSource(selected);
+   else if("builtin".equals(selected.id)&&isYoutubeInput()){toast("原本內建下載器無法直接取得 YouTube 影片，請選擇外部來源");}
    else if(isYoutubeInput())openYoutubeCustomTab();
    else startDownload();
   });
@@ -115,7 +135,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
    public void afterTextChanged(android.text.Editable e){}
   });
   sourceChoice.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
-   public void onItemSelected(AdapterView<?> parent,View view,int position,long id){prefs.edit().putInt("download_source_v88",position).apply();updateDownloadButtons();}
+   public void onItemSelected(AdapterView<?> parent,View view,int position,long id){updateDownloadButtons();updateDefaultSourceLabel();}
    public void onNothingSelected(AdapterView<?> parent){}
   });
   updateDownloadButtons();
@@ -192,15 +212,125 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
     }).setNegativeButton("取消",null).show();
   }
  }
- private void openSelectedSource(int selected){
-  if(selected<1||selected>5||closing||(task!=null&&!task.isDone()))return;
+ private DownloadSource selectedSource(){
+  int n=sourceChoice==null?-1:sourceChoice.getSelectedItemPosition();
+  return n>=0&&n<downloadSources.size()?downloadSources.get(n):null;
+ }
+ private String validatedSite(String value)throws IOException{
+  if(value==null||value.length()>2048)throw new IOException();
+  URL u=publicSyntax(new URL(value.trim()));
+  if(!u.getHost().matches("[A-Za-z0-9.-]{1,253}")||u.getRef()!=null||u.getQuery()!=null||!u.toString().equals(u.toString().trim()))throw new IOException();
+  if(value.matches("(?s).*\\s.*"))throw new IOException();
+  return u.toExternalForm();
+ }
+ private void loadCustomSources(){
+  customSources.clear();
+  try{
+   JSONArray list=new JSONArray(prefs.getString(CUSTOM_SOURCE_KEY,"[]"));
+   HashSet<String> ids=new HashSet<>();
+   for(int i=0;i<list.length()&&customSources.size()<30;i++){
+    JSONObject o=list.optJSONObject(i);if(o==null)continue;
+    String id=o.optString("id"),name=o.optString("name").trim();
+    if(!id.matches("custom-[a-f0-9-]{36}")||name.isEmpty()||name.length()>50||!ids.add(id))continue;
+    try{customSources.add(new DownloadSource(id,name,validatedSite(o.optString("url"))));}catch(Exception ignored){}
+   }
+  }catch(Exception ignored){}
+ }
+ private void saveCustomSources(){
+  JSONArray list=new JSONArray();
+  for(DownloadSource src:customSources){
+   JSONObject o=new JSONObject();
+   try{o.put("id",src.id);o.put("name",src.name);o.put("url",src.url);list.put(o);}catch(JSONException ignored){}
+  }
+  prefs.edit().putString(CUSTOM_SOURCE_KEY,list.toString()).apply();
+ }
+ private void rebuildSources(String selection){
+  downloadSources.clear();
+  downloadSources.add(new DownloadSource("auto","自動（原本下載方式）",""));
+  downloadSources.add(new DownloadSource("savedock","SaveDock｜多平台","https://savedock.pro/"));
+  downloadSources.add(new DownloadSource("pasteandsave","PasteAndSave｜多平台","https://pasteandsave.com/"));
+  downloadSources.add(new DownloadSource("raptor","Raptor｜影片及圖片","https://raptordownloader.com/"));
+  downloadSources.add(new DownloadSource("yt1s","YT1S｜YouTube 繁體中文",MEDIA_WEB_HOME));
+  downloadSources.add(new DownloadSource("builtin","原本內建素材下載器",""));
+  downloadSources.addAll(customSources);
+  int index=1;
+  ArrayList<String> names=new ArrayList<>();
+  for(int i=0;i<downloadSources.size();i++){
+   DownloadSource src=downloadSources.get(i);
+   names.add(src.id.startsWith("custom-")?"自訂｜"+src.name:src.name);
+   if(src.id.equals(selection))index=i;
+  }
+  sourceAdapter.setNotifyOnChange(false);
+  sourceAdapter.clear();sourceAdapter.addAll(names);sourceAdapter.notifyDataSetChanged();
+  sourceChoice.setSelection(index);
+  updateDownloadButtons();updateDefaultSourceLabel();
+ }
+ private void updateDefaultSourceLabel(){
+  if(defaultSourceLabel==null)return;
+  String id=prefs.getString(DEFAULT_SOURCE_KEY,"savedock");
+  String name="SaveDock｜多平台";
+  for(DownloadSource src:downloadSources)if(src.id.equals(id)){name=src.name;break;}
+  defaultSourceLabel.setText("預設來源："+name+"（下次進入時自動選取）");
+ }
+ private void showCustomSources(){
+  if(customSources.isEmpty()){
+   new AlertDialog.Builder(this).setTitle("自訂下載網站").setMessage("目前沒有自訂網站。可新增可信的公開 HTTPS 網站；網站服務及安全性由網站本身決定。")
+    .setPositiveButton("新增網站",(d,w)->editCustomSource(null)).setNegativeButton("關閉",null).show();return;
+  }
+  String[] entries=new String[customSources.size()];
+  for(int i=0;i<entries.length;i++){DownloadSource src=customSources.get(i);entries[i]=src.name+"\n"+src.url;}
+  new AlertDialog.Builder(this).setTitle("自訂下載網站")
+   .setItems(entries,(d,w)->showCustomActions(customSources.get(w)))
+   .setPositiveButton("新增網站",(d,w)->editCustomSource(null)).setNegativeButton("關閉",null).show();
+ }
+ private void showCustomActions(DownloadSource src){
+  new AlertDialog.Builder(this).setTitle(src.name)
+   .setItems(new String[]{"修改名稱／網址","設為預設來源","刪除此網站"},(d,w)->{
+    if(w==0)editCustomSource(src);
+    else if(w==1){prefs.edit().putString(DEFAULT_SOURCE_KEY,src.id).apply();rebuildSources(src.id);toast("已設為預設");}
+    else new AlertDialog.Builder(this).setTitle("刪除自訂網站？").setMessage("只刪除網站設定，不會刪除已下載檔案或紀錄。")
+     .setNegativeButton("取消",null).setPositiveButton("刪除",(dd,ww)->{
+      DownloadSource current=selectedSource();String keep=current==null?"savedock":current.id;
+      customSources.remove(src);
+      if(src.id.equals(prefs.getString(DEFAULT_SOURCE_KEY,"savedock")))prefs.edit().putString(DEFAULT_SOURCE_KEY,"savedock").apply();
+      saveCustomSources();rebuildSources(src.id.equals(keep)?"savedock":keep);
+     }).show();
+   }).setNegativeButton("返回",(d,w)->showCustomSources()).show();
+ }
+ private void editCustomSource(DownloadSource existing){
+  if(existing==null&&customSources.size()>=30){toast("最多可新增 30 個自訂網站");return;}
+  LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);layout.setPadding(dp(16),dp(8),dp(16),dp(8));
+  label(layout,"網站名稱",15);
+  EditText name=new EditText(this);name.setSingleLine(true);name.setHint("例如：我的素材網站");layout.addView(name);
+  label(layout,"網站首頁 HTTPS 網址（不含查詢參數）",15);
+  EditText url=new EditText(this);url.setSingleLine(true);url.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);url.setHint("https://example.com/");layout.addView(url);
+  if(existing!=null){name.setText(existing.name);url.setText(existing.url);}
+  CheckBox makeDefault=new CheckBox(this);makeDefault.setText("設為預設下載來源");layout.addView(makeDefault);
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle(existing==null?"新增自訂網站":"修改自訂網站")
+   .setView(layout).setPositiveButton("儲存",null).setNegativeButton("取消",null).create();
+  dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+   String n=name.getText().toString().trim(),u;
+   if(n.isEmpty()||n.length()>50||n.matches("(?s).*\\p{Cntrl}.*")){name.setError("請輸入 1 至 50 字的網站名稱");return;}
+   try{u=validatedSite(url.getText().toString().trim());}
+   catch(Exception e){url.setError("請輸入有效的 HTTPS 網站首頁網址");return;}
+   for(DownloadSource src:downloadSources)if(src!=existing&&(src.name.equalsIgnoreCase(n)||(!src.url.isEmpty()&&src.url.equalsIgnoreCase(u)))){url.setError("此名稱或網址已存在");return;}
+   DownloadSource changed=new DownloadSource(existing==null?"custom-"+UUID.randomUUID().toString():existing.id,n,u);
+   if(existing==null)customSources.add(changed);else{int index=customSources.indexOf(existing);if(index<0)return;customSources.set(index,changed);}
+   saveCustomSources();
+   if(makeDefault.isChecked())prefs.edit().putString(DEFAULT_SOURCE_KEY,changed.id).apply();
+   rebuildSources(changed.id);dialog.dismiss();toast("已儲存網站");
+  }));
+  dialog.show();
+ }
+ private void openSelectedSource(DownloadSource selected){
+  if(selected==null||selected.url.isEmpty()||closing||(task!=null&&!task.isDone()))return;
   if(!authorized.isChecked()){toast("請先確認平台及權利人允許下載及使用");return;}
   final URL input;
   try{input=parse(link.getText().toString());}
   catch(Exception e){toast("請先貼上有效 HTTPS 素材網址");return;}
-  if(selected==5&&!youtubeHost(input.getHost())){toast("YT1S 僅供 YouTube 使用，請切換多平台來源");return;}
-  final String title=SOURCE_NAMES[selected].split("｜")[0];
-  final String page=SOURCE_URLS[selected];
+  if("yt1s".equals(selected.id)&&!youtubeHost(input.getHost())){toast("YT1S 僅供 YouTube 使用，請切換多平台來源");return;}
+  final String title=selected.name;
+  final String page=selected.url;
   String copy=input.toString();
   if(youtubeHost(input.getHost()))try{copy="https://www.youtube.com/watch?v="+youtubeId(input);}catch(Exception ignored){}
   final String mediaLink=copy;
@@ -310,7 +440,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
  }
  private void downloadWebFile(URL file){
   if(closing||!authorized.isChecked()||(task!=null&&!task.isDone()))return;
-  diagnostic="TEST89｜內嵌網頁提供的直接 MP4\n來源："+file.getHost();
+  diagnostic="TEST90｜內嵌網頁提供的直接 MP4\n來源："+file.getHost();
   download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);state.setText("正在驗證網頁提供的 MP4…");
   task=worker.submit(()->{
    try{
@@ -328,16 +458,18 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
  private void updateDownloadButtons(){
   if(download==null||directYoutubeButton==null||link==null)return;
   boolean yt=isYoutubeInput();
-  int selected=sourceChoice==null?0:sourceChoice.getSelectedItemPosition();
-  boolean external=selected>=1&&selected<=5;
-  download.setText(external?"開啟 "+SOURCE_NAMES[selected].split("｜")[0]+" 下載網頁":yt&&selected==6?"內建下載（YouTube 不支援）":yt?"YouTube 影片下載（瀏覽器分頁）":"解析並下載");
-  if(sourceHelp!=null)sourceHelp.setText(external?"在選擇的瀏覽器貼上網址並選擇格式。外部網站的語言、支援範圍與服務可用性由該網站決定；下載後返回匯入。":yt&&selected==6?"內建下載器目前不支援 YouTube；請切換來源。":yt?"YouTube 使用原有的 YT1S 瀏覽器分頁，不支援直接內建下載。":"使用原本內建素材下載器（僅公開且可直接取得的檔案）。");
+  DownloadSource selected=selectedSource();
+  if(selected==null)return;
+  boolean external=!selected.url.isEmpty();
+  boolean builtin="builtin".equals(selected.id);
+  download.setText(external?"開啟 "+selected.name+" 下載網頁":yt&&builtin?"內建下載（YouTube 不支援）":yt?"YouTube 影片下載（瀏覽器分頁）":"解析並下載");
+  if(sourceHelp!=null)sourceHelp.setText(external?"在選擇的瀏覽器貼上網址並選擇格式。外部網站的語言、支援範圍與服務可用性由該網站決定；下載後返回匯入。":yt&&builtin?"內建下載器目前不支援 YouTube；請切換來源。":yt?"YouTube 使用原有的 YT1S 瀏覽器分頁，不支援直接內建下載。":"使用原本內建素材下載器（僅公開且可直接取得的檔案）。");
   directYoutubeButton.setVisibility(View.GONE);
   youtubeQualityLabel.setVisibility(View.GONE);youtubeQuality.setVisibility(View.GONE);youtubeSilent.setVisibility(View.GONE);
   kinds.setVisibility(yt||external?View.GONE:View.VISIBLE);
   youtubeHelp.setVisibility(yt&&!external?View.VISIBLE:View.GONE);
   if(externalBrowserButton!=null)externalBrowserButton.setVisibility(View.GONE);
-  int visibility=(external||(yt&&selected==0))?View.VISIBLE:View.GONE;
+  int visibility=(external||(yt&&"auto".equals(selected.id)))?View.VISIBLE:View.GONE;
   if(browserLabel!=null)browserLabel.setVisibility(visibility);
   if(browserChoice!=null)browserChoice.setVisibility(visibility);
   if(browserHelp!=null)browserHelp.setVisibility(visibility);
@@ -417,7 +549,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
  private void importSharedCopy(Uri source){
   if(closing||source==null||!"content".equals(source.getScheme())){toast("無法讀取此來源");return;}
   if(task!=null&&!task.isDone()){toast("請先完成目前下載");return;}
-  diagnostic="TEST89｜本機媒體匯入";download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);
+  diagnostic="TEST90｜本機媒體匯入";download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);
   state.setText("正在匯入媒體副本…");
   task=worker.submit(()->{
    File temp=null;
@@ -1109,7 +1241,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   if(youtube&&!"video".equals(kind)&&!"auto".equals(kind)){toast("YouTube 影片請選 MP4 或自動辨識");return;}
   final int requestedHeight=new int[]{0,360,480,720,1080}[Math.max(0,youtubeQuality.getSelectedItemPosition())];
   final boolean allowSilent=youtubeSilent.isChecked();
-  diagnostic="TEST89｜素材類型："+kind+"\n開始解析："+u.getHost();
+  diagnostic="TEST90｜素材類型："+kind+"\n開始解析："+u.getHost();
   download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);state.setText("正在解析公開素材…");
   task=worker.submit(()->{
    try{
