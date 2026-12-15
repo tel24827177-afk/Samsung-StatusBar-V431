@@ -35,7 +35,7 @@ public final class VideoWallpaperActivity extends com.samsung.colorstatusbar.Set
         ScrollView scroll=new ScrollView(this);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(16),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
         button(root,"‹ 返回",()->finish());
-        info(root,"影片動態桌布｜V4.31 TEST91",24);
+        info(root,"影片動態桌布｜V4.31 TEST92",24);
         info(root,"主畫面與鎖定螢幕各有獨立影片及比例。循環播放、預設靜音；不可見或熄屏時釋放播放器。影片留在手機原本位置，不上傳。",16);
         button(root,"Pinterest 素材下載（影片／照片／GIF）",()->startActivity(new Intent(this,PinterestDownloadActivity.class)));
         section(root,0);
@@ -54,9 +54,7 @@ public final class VideoWallpaperActivity extends com.samsung.colorstatusbar.Set
         info(root,title+"影片桌布",22);
         selected[slot]=new TextView(this);selected[slot].setTextSize(16);root.addView(selected[slot]);refresh(slot);
         LinearLayout types=new LinearLayout(this);types.setOrientation(LinearLayout.HORIZONTAL);root.addView(types);
-        mediaButton(types,"影片",()->pick(slot,"video/*"));
-        mediaButton(types,"GIF",()->pick(slot,"image/gif"));
-        mediaButton(types,"照片",()->pick(slot,"image/*"));
+        mediaButton(types,"相簿",()->pick(slot));
         mediaButton(types,"模板",()->templates(slot));
         info(root,"已加入的項目（點選套用／長按管理）",16);
         libraries[slot]=new LinearLayout(this);libraries[slot].setOrientation(LinearLayout.VERTICAL);root.addView(libraries[slot]);refresh(slot);
@@ -94,9 +92,26 @@ public final class VideoWallpaperActivity extends com.samsung.colorstatusbar.Set
         String[] names={"極光漸層","深海藍","紫夜星光","暖色夕陽"};
         new AlertDialog.Builder(this).setTitle("內建靜態配色模板").setItems(names,(d,i)->add(slot,new WallpaperMedia.Item("template:"+i,names[i],"template"))).show();
     }
-    private void pick(int slot,String type){
-        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(type);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        try{startActivityForResult(i,slot==0?PICK_HOME:PICK_LOCK);}catch(RuntimeException ex){toast("無法開啟影片選取器");}
+    private void pick(int slot){
+        if(android.os.Build.VERSION.SDK_INT>=33){
+            try{
+                // No MIME filter: Android Photo Picker displays both images and videos.
+                Intent i=new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivityForResult(i,slot==0?PICK_HOME:PICK_LOCK);
+                return;
+            }catch(RuntimeException ignored){}
+        }
+        pickLocalFiles(slot);
+    }
+    private void pickLocalFiles(int slot){
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","video/*"});
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try{startActivityForResult(i,slot==0?PICK_HOME:PICK_LOCK);}
+        catch(RuntimeException ex){toast("無法開啟相簿或本機素材選取器");}
     }
     private void toast(String t){Toast.makeText(this,t,Toast.LENGTH_LONG).show();}
     private void refresh(int slot){
@@ -146,8 +161,13 @@ public final class VideoWallpaperActivity extends com.samsung.colorstatusbar.Set
         try{
             getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
             try(android.os.ParcelFileDescriptor fd=getContentResolver().openFileDescriptor(uri,"r")){if(fd==null)throw new java.io.IOException("unreadable video");}
-        }catch(Exception e){toast("無法永久存取此影片，請改從手機本機檔案選擇");return;}
-        String name="已選取影片";
+        }catch(Exception e){
+            new AlertDialog.Builder(this).setTitle("無法長期存取素材")
+                .setMessage("此來源無法提供桌布所需的長期讀取權限，請從本機檔案重新選擇影片、GIF 或照片。")
+                .setPositiveButton("選取本機檔案",(d,w)->pickLocalFiles(slot))
+                .setNegativeButton("取消",null).show();return;
+        }
+        String name="已選取素材";
         try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst()&&c.getString(0)!=null)name=c.getString(0);}catch(RuntimeException ignored){}
         String mime=getContentResolver().getType(uri);
         String lower=name.toLowerCase(java.util.Locale.ROOT);
