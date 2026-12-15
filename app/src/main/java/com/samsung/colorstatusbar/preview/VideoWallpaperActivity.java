@@ -20,6 +20,8 @@ public final class VideoWallpaperActivity extends com.samsung.colorstatusbar.Set
     static final String PREF="local_video_wallpaper", LOCK_PREF="local_video_wallpaper_lock", URI="video_uri", NAME="video_name", CROP="fill_crop", ZOOM="video_zoom", WIDTH="video_width", HEIGHT="video_height", X="video_x", Y="video_y";
     private static final int PICK_HOME=561, PICK_LOCK=562, EDIT_HOME=601, EDIT_LOCK=602;
     static final String AUDIO="media_audio", SWIPE="media_swipe", TAP="media_tap", REPEAT_ALL="media_repeat_all", RESTART="media_restart";
+    private static final String SAMSUNG_GALLERY="com.sec.android.gallery3d";
+    private static final java.util.concurrent.atomic.AtomicBoolean COPYING=new java.util.concurrent.atomic.AtomicBoolean(false);
     private final TextView[] selected=new TextView[2];
     private final LinearLayout[] libraries=new LinearLayout[2];
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -35,8 +37,8 @@ public final class VideoWallpaperActivity extends com.samsung.colorstatusbar.Set
         ScrollView scroll=new ScrollView(this);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(16),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
         button(root,"‹ 返回",()->finish());
-        info(root,"影片動態桌布｜V4.31 TEST92",24);
-        info(root,"主畫面與鎖定螢幕各有獨立影片及比例。循環播放、預設靜音；不可見或熄屏時釋放播放器。影片留在手機原本位置，不上傳。",16);
+        info(root,"影片動態桌布｜V4.31 TEST93",24);
+        info(root,"主畫面與鎖定螢幕各有獨立影片及比例。循環播放、預設靜音；不可見或熄屏時釋放播放器。素材保存在手機，不上傳；三星相簿若不提供長期讀取權限，會儲存本機副本。",16);
         button(root,"Pinterest 素材下載（影片／照片／GIF）",()->startActivity(new Intent(this,PinterestDownloadActivity.class)));
         section(root,0);
         android.view.View divider=new android.view.View(this);divider.setBackgroundColor(0xffbdbdbd);
@@ -92,26 +94,72 @@ public final class VideoWallpaperActivity extends com.samsung.colorstatusbar.Set
         String[] names={"極光漸層","深海藍","紫夜星光","暖色夕陽"};
         new AlertDialog.Builder(this).setTitle("內建靜態配色模板").setItems(names,(d,i)->add(slot,new WallpaperMedia.Item("template:"+i,names[i],"template"))).show();
     }
-    private void pick(int slot){
-        if(android.os.Build.VERSION.SDK_INT>=33){
-            try{
-                // No MIME filter: Android Photo Picker displays both images and videos.
-                Intent i=new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
-                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                startActivityForResult(i,slot==0?PICK_HOME:PICK_LOCK);
-                return;
-            }catch(RuntimeException ignored){}
+    private boolean launchSamsungGallery(int slot,String type){
+        String[] actions={Intent.ACTION_GET_CONTENT,Intent.ACTION_PICK};
+        for(String action:actions){
+            Intent i=new Intent(action);
+            i.setPackage(SAMSUNG_GALLERY);
+            i.setType(type);
+            if(Intent.ACTION_GET_CONTENT.equals(action))i.addCategory(Intent.CATEGORY_OPENABLE);
+            if("*/*".equals(type))i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","video/*"});
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            try{startActivityForResult(i,slot==0?PICK_HOME:PICK_LOCK);return true;}
+            catch(RuntimeException ignored){}
         }
-        pickLocalFiles(slot);
+        return false;
     }
-    private void pickLocalFiles(int slot){
-        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("*/*");
-        i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","video/*"});
-        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        try{startActivityForResult(i,slot==0?PICK_HOME:PICK_LOCK);}
-        catch(RuntimeException ex){toast("無法開啟相簿或本機素材選取器");}
+    private void pick(int slot){
+        if(COPYING.get()){toast("正在儲存素材，請稍候");return;}
+        // Target Samsung Gallery explicitly; never launch Android/Google Photo Picker.
+        if(launchSamsungGallery(slot,"*/*"))return;
+        new AlertDialog.Builder(this).setTitle("三星相簿")
+            .setMessage("此版本的三星相簿可能不支援混合選取，請選擇素材類型。")
+            .setPositiveButton("照片／GIF",(d,w)->{if(!launchSamsungGallery(slot,"image/*"))toast("無法開啟三星相簿");})
+            .setNeutralButton("影片",(d,w)->{if(!launchSamsungGallery(slot,"video/*"))toast("無法開啟三星相簿");})
+            .setNegativeButton("取消",null).show();
+    }
+    private java.io.File privateMediaDir(){return new java.io.File(getFilesDir(),"wallpaper_album");}
+    private void releaseRemovedMedia(String value){
+        if(value.startsWith("template:"))return;
+        Uri u=Uri.parse(value);
+        if("file".equals(u.getScheme())){
+            try{
+                java.io.File file=new java.io.File(u.getPath()).getCanonicalFile();
+                if(privateMediaDir().getCanonicalFile().equals(file.getParentFile()))file.delete();
+            }catch(Exception ignored){}
+        }else try{getContentResolver().releasePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(RuntimeException ignored){}
+    }
+    private void copyAlbumMedia(int slot,Uri source,String name,String kind){
+        if(!COPYING.compareAndSet(false,true)){toast("正在儲存素材，請稍候");return;}
+        toast("正在儲存相簿素材的本機副本");
+        final android.content.Context app=getApplicationContext();
+        new Thread(()->{
+            java.io.File output=null;
+            try{
+                java.io.File dir=new java.io.File(app.getFilesDir(),"wallpaper_album");
+                if(!dir.isDirectory()&&!dir.mkdirs())throw new java.io.IOException("mkdir failed");
+                output=java.io.File.createTempFile("album_",".media",dir);
+                try(java.io.InputStream in=app.getContentResolver().openInputStream(source);
+                    java.io.FileOutputStream out=new java.io.FileOutputStream(output)){
+                    if(in==null)throw new java.io.IOException("missing source");
+                    byte[] buffer=new byte[65536];int count;
+                    while((count=in.read(buffer))!=-1)out.write(buffer,0,count);
+                }
+                if(output.length()==0)throw new java.io.IOException("empty file");
+                final java.io.File saved=output;
+                runOnUiThread(()->{
+                    try{
+                        SharedPreferences p=prefs(slot);
+                        if(WallpaperMedia.items(p).size()>=50){saved.delete();toast("每組最多 50 個素材");return;}
+                        add(slot,new WallpaperMedia.Item(Uri.fromFile(saved).toString(),name,kind));
+                    }finally{COPYING.set(false);}
+                });
+            }catch(Exception ex){
+                if(output!=null)output.delete();
+                COPYING.set(false);
+                runOnUiThread(()->toast("無法儲存相簿素材，請確認檔案可讀取且手機空間足夠"));
+            }
+        },"WallpaperAlbumImport").start();
     }
     private void toast(String t){Toast.makeText(this,t,Toast.LENGTH_LONG).show();}
     private void refresh(int slot){
@@ -137,7 +185,7 @@ public final class VideoWallpaperActivity extends com.samsung.colorstatusbar.Set
                     if(which==2&&at+1<list.size())java.util.Collections.swap(list,at,at+1);
                     if(which==3){list.remove(at);if(active!=null&&active.uri.equals(item.uri))active=list.isEmpty()?null:list.get(Math.min(at,list.size()-1));}
                     WallpaperMedia.save(p,list,active);
-                    if(which==3&&!item.uri.startsWith("template:")&&WallpaperMedia.index(WallpaperMedia.items(prefs(1-slot)),item.uri)<0)try{getContentResolver().releasePersistableUriPermission(Uri.parse(item.uri),Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(RuntimeException ignored){}
+                    if(which==3&&WallpaperMedia.index(WallpaperMedia.items(prefs(1-slot)),item.uri)<0)releaseRemovedMedia(item.uri);
                     refresh(slot);
                 }).show();return true;
             });
@@ -156,22 +204,24 @@ public final class VideoWallpaperActivity extends com.samsung.colorstatusbar.Set
         }
         if((request!=PICK_HOME&&request!=PICK_LOCK)||result!=RESULT_OK||data==null||data.getData()==null)return;
         int slot=request==PICK_HOME?0:1;
-        SharedPreferences p=prefs(slot);
         Uri uri=data.getData();
-        try{
-            getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            try(android.os.ParcelFileDescriptor fd=getContentResolver().openFileDescriptor(uri,"r")){if(fd==null)throw new java.io.IOException("unreadable video");}
-        }catch(Exception e){
-            new AlertDialog.Builder(this).setTitle("無法長期存取素材")
-                .setMessage("此來源無法提供桌布所需的長期讀取權限，請從本機檔案重新選擇影片、GIF 或照片。")
-                .setPositiveButton("選取本機檔案",(d,w)->pickLocalFiles(slot))
-                .setNegativeButton("取消",null).show();return;
-        }
+        if(!"content".equals(uri.getScheme())){toast("無法讀取相簿來源");return;}
         String name="已選取素材";
         try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst()&&c.getString(0)!=null)name=c.getString(0);}catch(RuntimeException ignored){}
         String mime=getContentResolver().getType(uri);
         String lower=name.toLowerCase(java.util.Locale.ROOT);
-        String kind=(lower.endsWith(".gif")||"image/gif".equals(mime))?"gif":((mime!=null&&mime.startsWith("image/"))||lower.matches(".*\\.(jpg|jpeg|png|webp|heic|heif|bmp)$")?"image":"video");
+        String kind=(lower.endsWith(".gif")||"image/gif".equals(mime))?"gif":
+            ((mime!=null&&mime.startsWith("image/"))||lower.matches(".*\\.(jpg|jpeg|png|webp|heic|heif|bmp)$"))?"image":
+            ((mime!=null&&mime.startsWith("video/"))||lower.matches(".*\\.(mp4|m4v|mov|webm|3gp|mkv|avi)$"))?"video":null;
+        if(kind==null){toast("請選擇影片、GIF 或照片");return;}
+        if(WallpaperMedia.index(WallpaperMedia.items(prefs(slot)),uri.toString())<0&&WallpaperMedia.items(prefs(slot)).size()>=50){toast("每組最多 50 個素材");return;}
+        try{
+            getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            try(android.os.ParcelFileDescriptor fd=getContentResolver().openFileDescriptor(uri,"r")){if(fd==null)throw new java.io.IOException("unreadable media");}
+        }catch(Exception e){
+            copyAlbumMedia(slot,uri,name,kind);
+            return;
+        }
         add(slot,new WallpaperMedia.Item(uri.toString(),name,kind));
     }
 }
