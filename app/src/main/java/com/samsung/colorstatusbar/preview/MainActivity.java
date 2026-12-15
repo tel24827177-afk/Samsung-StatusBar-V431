@@ -70,8 +70,6 @@ public class MainActivity extends com.samsung.colorstatusbar.SettingsThemeActivi
  .setPositiveButton("確定",null).show();
  });
  button("啟動／更新邊框",v->{p.edit().putBoolean("enabled",true).apply();refresh();Toast.makeText(this,"已啟用邊框；若未出現請確認無障礙服務已授權",Toast.LENGTH_LONG).show();});
- button("查看 V4.27 外螢幕旋轉診斷",v->{new android.app.AlertDialog.Builder(this).setTitle("V4.23 四邊座標診斷").setMessage(p.getString("v419_top_diagnostic","尚無數據：請開啟八色邊框，返回桌面，再回來查看。")+"\n請在外螢幕截圖此視窗。先在實驗關閉時截圖，再開啟實驗、返回桌面並重新截圖。需要懸浮視窗授權，若頂邊消失或鎖屏異常，立刻關閉實驗。 ").setPositiveButton("確定",null).show();});
- button("查看 V4.9 底部座標",v->{new android.app.AlertDialog.Builder(this).setTitle("底部邊框座標診斷").setMessage(p.getString("v49_bounds","尚無座標；請先啟動邊框。")+"\n備註：顯示區高度不一定包含三星系統導覽列，這不是實體底端保證。 ").setPositiveButton("確定",null).show();});
  button("查看鎖屏診斷",v->{new android.app.AlertDialog.Builder(this).setTitle("最近鎖屏／亮屏狀態變化").setMessage(p.getString("diagnostic_history",p.getString("diagnostic","尚無紀錄；請先開啟邊框、鎖屏後解鎖，再按此按鈕。"))+"\n注意：這不能判斷系統是否實際顯示了邊框。").setPositiveButton("確定",null).show();});
  button("測試充電亮起",v->{p.edit().putBoolean("enabled",true).putBoolean("charging",true).apply();Intent i=new Intent("edge.preview.CHARGE_TEST");i.setPackage(getPackageName());sendBroadcast(i);refresh();});
  button("測試通知亮起",v->{p.edit().putBoolean("enabled",true).putBoolean("always",false).putBoolean("notifications",true).apply();Intent i=new Intent("edge.preview.NOTIFY");i.setPackage(getPackageName());sendBroadcast(i);refresh();});
