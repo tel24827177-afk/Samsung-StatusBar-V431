@@ -206,7 +206,6 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         note("無障礙浮動列可顯示在頂部，但是否能完整覆蓋原生列、與第三方邊緣燈的前後層次，仍取決於三星系統。這項服務不讀取其他 App 的畫面文字。");
         note("第一次使用：按『啟動／更新』後，到系統『已安裝的應用程式／無障礙』啟用『三星彩色狀態列 V3』。啟用後會自動出現；再回此頁調整樣式。");
 
-        Button themeButton=new Button(this);themeButton.setText("共用介面設定（淺色／深色／主題色）");root.addView(themeButton);themeButton.setOnClickListener(v->showThemeSettings());
         heading("智慧省電", 18);
         addCheckBox("smart_power", "熄屏暫停狀態列更新，亮屏自動恢復", true);
         note("獨立於三星省電模式；熄屏移除狀態列浮動視窗，亮屏後重新建立。若鎖屏或摺疊切換異常，可關閉此選項。亮屏動畫速度及原本邊框設定不變。");
