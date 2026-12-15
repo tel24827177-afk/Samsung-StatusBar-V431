@@ -35,9 +35,8 @@ public final class VideoWallpaperActivity extends com.samsung.colorstatusbar.Set
         ScrollView scroll=new ScrollView(this);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(16),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
         button(root,"‹ 返回",()->finish());
-        info(root,"影片動態桌布｜V4.31 TEST69",24);
+        info(root,"影片動態桌布｜V4.31 TEST91",24);
         info(root,"主畫面與鎖定螢幕各有獨立影片及比例。循環播放、預設靜音；不可見或熄屏時釋放播放器。影片留在手機原本位置，不上傳。",16);
-        button(root,"共用介面設定（淺色／深色／主題色）",()->showThemeSettings());
         button(root,"Pinterest 素材下載（影片／照片／GIF）",()->startActivity(new Intent(this,PinterestDownloadActivity.class)));
         section(root,0);
         android.view.View divider=new android.view.View(this);divider.setBackgroundColor(0xffbdbdbd);
