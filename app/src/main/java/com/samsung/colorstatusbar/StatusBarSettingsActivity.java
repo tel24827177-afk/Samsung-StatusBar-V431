@@ -376,6 +376,8 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         note("免 Root 透明圖層，不修改原廠按鍵、不攔截觸控。先測試手機窄版直向三鍵；手勢、寬螢幕、鍵盤及鎖屏不顯示。三星系統可能遮住圖層或仍顯示白色原鍵，若重疊請關閉。");
         addCheckBox("navigation_native_compare", "原廠三鍵比對模式（只暫停底部彩色鍵）", false);
         note("開啟後保留上方七彩狀態列及邊框，只顯示原廠底部三鍵。關閉即可恢復原本彩色三鍵與校正數值。未讀取畫面或取得原廠圖案座標。");
+        addCheckBox("navigation_native_probe", "原廠三鍵節點座標診斷（實驗，預設關閉）", false);
+        note("只在開啟時嘗試讀取三星 SystemUI 底部導覽鍵節點範圍，不擷取畫面、不讀取文字、不上傳資料。節點中心不一定等於實際圖案中心；此版只診斷，不自動修改校正數值。");
         addSlider("navigation_wake_settle_seconds", "亮屏後等待原廠導覽列穩定（0＝立即）", 0, 0, 30, " 秒");
         note("預設 0 秒，不延遲顯示。若亮屏原廠鍵暫時偏移，可試 2～30 秒；等待期間仍可使用原廠鍵。此選項不會改動已儲存的座標，也不保證消除原廠位移。");
         addSlider("navigation_icon_size", "導覽鍵圖案大小", 20, 14, 28, " dp");
@@ -417,8 +419,8 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         navDiagnostic.setText("查看底部導覽列診斷");
         root.addView(navDiagnostic);
         navDiagnostic.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-            .setTitle("TEST109 導覽列診斷")
-            .setMessage(OverlayService.navigationDiagnostic)
+            .setTitle("TEST110 導覽列診斷")
+            .setMessage(OverlayService.navigationDiagnostic + "\n\n" + OverlayService.nativeNavigationReport)
             .setPositiveButton("關閉", null).show());
         Button wakeTrace = new Button(this);
         wakeTrace.setText("查看／複製亮屏座標紀錄");
@@ -426,14 +428,14 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         wakeTrace.setOnClickListener(v -> {
             final String record = OverlayService.navigationWakeTrace;
             new android.app.AlertDialog.Builder(this)
-                .setTitle("TEST109 亮屏座標紀錄")
+                .setTitle("TEST110 亮屏座標紀錄")
                 .setMessage("只記錄本 APP 圖層及系統導覽列區域，不是原廠按鍵座標。\n\n" + record)
                 .setNegativeButton("關閉", null)
                 .setPositiveButton("複製", (d, which) -> {
                     android.content.ClipboardManager clipboard =
                         (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
                     if (clipboard != null) clipboard.setPrimaryClip(
-                        android.content.ClipData.newPlainText("TEST109", record));
+                        android.content.ClipData.newPlainText("TEST110", record));
                 }).show();
         });
         note("以下七個色碼是七彩循環的顏色；修改後按右邊的儲存即可套用。");
