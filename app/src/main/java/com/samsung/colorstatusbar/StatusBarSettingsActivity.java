@@ -368,6 +368,13 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addCheckBox("rainbow_enabled", "全部時間、日期、星期與圖標七彩循環變色（覆蓋個別靜態色）", false);
         addCheckBox("rainbow_bg", "背景也七彩循環變色", false);
         addSlider("rainbow_period", "七彩循環週期", 7, 2, 30, " 秒");
+        heading("底部導覽列同步變色（實驗）", 18);
+        addCheckBox("navigation_color_enabled", "底部三鍵跟隨狀態列時間顏色", false);
+        note("免 Root 透明圖層，不修改原廠按鍵、不攔截觸控。先測試手機窄版直向三鍵；手勢、寬螢幕、鍵盤及鎖屏不顯示。三星系統可能遮住圖層或仍顯示白色原鍵，若重疊請關閉。");
+        addSlider("navigation_icon_size", "導覽鍵圖案大小", 20, 14, 28, " dp");
+        addSlider("navigation_spread", "左右導覽鍵離中心距離", 29, 20, 36, " %");
+        addSlider("navigation_vertical", "導覽鍵上下微調（10＝置中）", 10, 0, 20, " dp");
+        addCheckBox("navigation_reverse", "交換最近使用與返回圖案位置", false);
         note("以下七個色碼是七彩循環的顏色；修改後按右邊的儲存即可套用。");
         for (int i = 0; i < 7; i++) addRainbowEditor(i);
 
