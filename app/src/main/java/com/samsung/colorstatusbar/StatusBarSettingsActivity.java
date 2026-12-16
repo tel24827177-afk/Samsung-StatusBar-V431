@@ -371,6 +371,8 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         heading("底部導覽列同步變色（實驗）", 18);
         addCheckBox("navigation_color_enabled", "底部三鍵跟隨狀態列七彩變色", false);
         addCheckBox("navigation_individual_colors", "三鍵不同顏色（關閉＝三鍵同色）", true);
+        addCheckBox("navigation_fold_compat", "摺疊回外螢幕自動恢復（相容模式）", true);
+        note("若三星摺疊後誤報導覽列隱藏，嘗試恢復外螢幕七彩三鍵；全螢幕影片若出現多餘圖案，可關閉此相容模式。");
         note("免 Root 透明圖層，不修改原廠按鍵、不攔截觸控。先測試手機窄版直向三鍵；手勢、寬螢幕、鍵盤及鎖屏不顯示。三星系統可能遮住圖層或仍顯示白色原鍵，若重疊請關閉。");
         addSlider("navigation_icon_size", "導覽鍵圖案大小", 20, 14, 28, " dp");
         addSlider("navigation_spread", "左右導覽鍵離中心距離", 29, 20, 36, " %");
@@ -402,7 +404,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         navDiagnostic.setText("查看底部導覽列診斷");
         root.addView(navDiagnostic);
         navDiagnostic.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-            .setTitle("TEST104 導覽列診斷")
+            .setTitle("TEST105 導覽列診斷")
             .setMessage(OverlayService.navigationDiagnostic)
             .setPositiveButton("關閉", null).show());
         note("以下七個色碼是七彩循環的顏色；修改後按右邊的儲存即可套用。");
