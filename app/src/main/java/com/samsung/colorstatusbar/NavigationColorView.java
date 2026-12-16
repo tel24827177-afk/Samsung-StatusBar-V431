@@ -42,6 +42,12 @@ final class NavigationColorView extends View {
         expectedX = x; expectedY = y;
         updateInnerOrigin();
     }
+    void clearExpectedOrigin() {
+        if (!hasInnerExpectedOrigin && correctionX==0 && correctionY==0) return;
+        hasInnerExpectedOrigin=false;
+        correctionX=0; correctionY=0;
+        invalidate();
+    }
     private void updateInnerOrigin() {
         if (!hasInnerExpectedOrigin || !isLaidOut()) return;
         getLocationOnScreen(actualOrigin);
@@ -74,20 +80,20 @@ final class NavigationColorView extends View {
     private float recentCenterX() {
         if (innerX != null && innerY != null) return innerCenterX(0);
         float side = getWidth()*spread;
-        return getWidth()/2f + 3f*referenceScale + (reverse ? side : -side) + dx[0] + fine[0][0] + pixelDx;
+        return getWidth()/2f + 3f*referenceScale + (reverse ? side : -side) + dx[0] + fine[0][0] + correctionX + pixelDx;
     }
     private float recentCenterY() {
         if (innerX != null && innerY != null) return innerCenterY(0);
-        return clampY(getHeight()/2f + vertical - 3f*referenceScale + dy[0] + fine[0][1]) + pixelDy;
+        return clampY(getHeight()/2f + vertical - 3f*referenceScale + dy[0] + fine[0][1]) + correctionY + pixelDy;
     }
     private float backCenterX() {
         if (innerX != null && innerY != null) return innerCenterX(2);
         float side = getWidth()*spread;
-        return getWidth()/2f + 3f*referenceScale + (reverse ? -side : side) + dx[2] + fine[2][0] - 2f + pixelDx;
+        return getWidth()/2f + 3f*referenceScale + (reverse ? -side : side) + dx[2] + fine[2][0] - 2f + correctionX + pixelDx;
     }
     private float backCenterY() {
         if (innerX != null && innerY != null) return innerCenterY(2);
-        return clampY(getHeight()/2f + vertical - 3f*referenceScale + dy[2] + fine[2][1] - 2f) + pixelDy;
+        return clampY(getHeight()/2f + vertical - 3f*referenceScale + dy[2] + fine[2][1] - 2f) + correctionY + pixelDy;
     }
     String allCentersDiagnostic(int x, int y) {
         updateInnerOrigin();
@@ -148,11 +154,11 @@ final class NavigationColorView extends View {
     // Use one formula for diagnostics and actual drawing; no new alignment offsets.
     private float homeCenterX() {
         if (innerX != null && innerY != null) return innerCenterX(1);
-        return getWidth()/2f + 3f*referenceScale + dx[1] + fine[1][0] - 2f + pixelDx;
+        return getWidth()/2f + 3f*referenceScale + dx[1] + fine[1][0] - 2f + correctionX + pixelDx;
     }
     private float homeCenterY() {
         if (innerX != null && innerY != null) return innerCenterY(1);
-        return clampY(getHeight()/2f + vertical - 3f*referenceScale + dy[1] + fine[1][1] - 2f) + pixelDy;
+        return clampY(getHeight()/2f + vertical - 3f*referenceScale + dy[1] + fine[1][1] - 2f) + correctionY + pixelDy;
     }
     String homeCenterDiagnostic(int x, int y) {
         float r = Math.max(2f, size*.43f - 2f * referenceScale);
