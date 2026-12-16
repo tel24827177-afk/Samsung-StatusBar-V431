@@ -44,6 +44,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
     private EditText hexField;
     private View colorPreview;
     private CheckBox colorItemRainbow;
+    private TextView navigationSummary;
     private boolean updatingColorSelection;
 
     // The original V3 color keys (0-8) remain unchanged, so existing settings
@@ -368,6 +369,11 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addCheckBox("rainbow_bg", "背景也七彩循環變色", false);
         addSlider("rainbow_period", "七彩循環週期", 7, 2, 30, " 秒");
         heading("底部七彩導覽列", 18);
+        navigationSummary = label("", 15);
+        root.addView(navigationSummary);
+        refreshNavigationSummary();
+        note("已勾選的設定會自動儲存，日常使用不必重複設定。像素辨識可能短暫擷取畫面至記憶體，可在下方設定關閉。");
+        LinearLayout navigationParent = beginSettingsSection("自動定位與功能開關");
         addCheckBox("navigation_color_enabled", "底部三鍵跟隨狀態列七彩變色", false);
         addCheckBox("navigation_individual_colors", "三鍵不同顏色（關閉＝三鍵同色）", true);
         addCheckBox("navigation_fold_compat", "摺疊回外螢幕自動恢復（相容模式）", true);
@@ -377,6 +383,18 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addCheckBox("navigation_outer_pixel_align","外螢幕原廠圖案自動對位（主桌面／解鎖）",false);
         addCheckBox("navigation_outer_pixel_apps","外螢幕一般APP也使用像素自動對位",false);
         note("兩項預設關閉，不影響內螢幕原設定。開啟後僅在外屏直向三鍵模式、解鎖及穩定場景優先擷取原廠底部導覽視窗（Android 14以上）；若不可用才沿用完整螢幕辨識，只分析底部三鍵，不儲存、不上傳。一般APP需另行開啟；鎖屏、通知面板、鍵盤、浮窗不主動截圖。首次三鍵辨識通過即停止；只有失敗才複查，一般場景最多兩次辨識、解鎖後最多三次辨識。同輪亮屏已驗證的場景直接恢復座標，不反覆截圖；已有同場景測量座標時，完整截圖每輪亮屏最多一次，失敗保留舊座標，下次亮屏再確認；原廠視窗辨識時彩色三鍵保持顯示。辨識失敗保留手動定位或同場景已驗證位置。");
+        heading("內螢幕七彩三鍵（獨立設定）",18);
+        addCheckBox("navigation_inner_enabled","展開大螢幕時顯示七彩三鍵",false);
+        note("需開啟上方七彩三鍵總開關。預設依三星 SystemUI 三鍵節點定位；未取得完整節點則不繪製。預設只讀節點範圍，不讀文字、不截圖、不上傳；下方像素對位另行開啟；不修改外螢幕校正。先保留原廠圖案，確認內屏顯示與觸控正常後再設定 NavStar 透明圖案。");
+        addCheckBox("navigation_inner_manual","內螢幕手動定位（不使用原廠節點）",false);
+        heading("內螢幕原廠三鍵自動對位",18);
+        note("預設關閉。開啟後，Android 無障礙服務會在內屏穩定主桌面、解鎖或場景切換時短暫擷取完整螢幕至記憶體，僅分析底部三鍵附近的像素，不儲存、不上傳畫面，不變更手動設定。辨識不確定時保留手動位置，辨識時彩色鍵可能短暫消失，原廠按鍵仍可使用。");
+        addCheckBox("navigation_inner_pixel_align","原廠圖案自動對位（主桌面／解鎖後複查）",false);
+        note("需開啟內螢幕手動定位。解鎖後會安排最多兩次辨識；第二次保留前次成功的位置，直到取得可信的新結果。若系統未授予截圖能力，請自行重新啟用彩色狀態列無障礙服務。");
+        addCheckBox("navigation_inner_pixel_apps","一般APP也使用像素自動對位（另行啟用）",false);
+        note("此項會在一般APP切換時暫時擷取完整螢幕。若不希望擷取個人或敏感APP的畫面，請保持關閉。鎖屏、通知面板與可辨識浮窗不主動截圖。 浮窗解鎖或切換背景APP時優先恢復該APP已驗證座標；沒有紀錄時，參考同內屏版面且一致的已辨識座標。參考值不是該APP實測，僅暫存數值，不另行截圖。");
+        note("僅在原廠導覽列可見且三鍵模式時繪製。若原廠節點無法取得，可試手動定位；三星工作列靠右時，可將三鍵分別向右調整。");
+        root = navigationParent;
         LinearLayout outerParent = beginSettingsSection("外螢幕進階手動校正");
         addSlider("navigation_icon_size", "導覽鍵圖案大小", 20, 14, 28, " dp");
         addSlider("navigation_spread", "左右導覽鍵離中心距離", 29, 20, 36, " %");
@@ -414,17 +432,6 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
             }
         }
         root = outerParent;
-        heading("內螢幕七彩三鍵（獨立設定）",18);
-        addCheckBox("navigation_inner_enabled","展開大螢幕時顯示七彩三鍵",false);
-        note("需開啟上方七彩三鍵總開關。預設依三星 SystemUI 三鍵節點定位；未取得完整節點則不繪製。預設只讀節點範圍，不讀文字、不截圖、不上傳；下方像素對位另行開啟；不修改外螢幕校正。先保留原廠圖案，確認內屏顯示與觸控正常後再設定 NavStar 透明圖案。");
-        addCheckBox("navigation_inner_manual","內螢幕手動定位（不使用原廠節點）",false);
-        heading("內螢幕原廠三鍵自動對位",18);
-        note("預設關閉。開啟後，Android 無障礙服務會在內屏穩定主桌面、解鎖或場景切換時短暫擷取完整螢幕至記憶體，僅分析底部三鍵附近的像素，不儲存、不上傳畫面，不變更手動設定。辨識不確定時保留手動位置，辨識時彩色鍵可能短暫消失，原廠按鍵仍可使用。");
-        addCheckBox("navigation_inner_pixel_align","原廠圖案自動對位（主桌面／解鎖後複查）",false);
-        note("需開啟內螢幕手動定位。解鎖後會安排最多兩次辨識；第二次保留前次成功的位置，直到取得可信的新結果。若系統未授予截圖能力，請自行重新啟用彩色狀態列無障礙服務。");
-        addCheckBox("navigation_inner_pixel_apps","一般APP也使用像素自動對位（另行啟用）",false);
-        note("此項會在一般APP切換時暫時擷取完整螢幕。若不希望擷取個人或敏感APP的畫面，請保持關閉。鎖屏、通知面板與可辨識浮窗不主動截圖。 浮窗解鎖或切換背景APP時優先恢復該APP已驗證座標；沒有紀錄時，參考同內屏版面且一致的已辨識座標。參考值不是該APP實測，僅暫存數值，不另行截圖。");
-        note("僅在原廠導覽列可見且三鍵模式時繪製。若原廠節點無法取得，可試手動定位；三星工作列靠右時，可將三鍵分別向右調整。");
         LinearLayout innerParent = beginSettingsSection("內螢幕進階手動校正");
         addSlider("navigation_inner_recent_percent","內屏最近使用鍵｜水平位置",22,1,99," %");
         addSlider("navigation_inner_home_percent","內屏主畫面鍵｜水平位置",50,1,99," %");
@@ -565,7 +572,23 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         t.setPadding(0, dp(8), 0, dp(5));
         return t;
     }
-    // TEST134: UI-only grouping. No preference defaults, keys or rendering paths change.
+    // TEST135: UI-only grouping. No preference defaults, keys or rendering paths change.
+    private void refreshNavigationSummary() {
+        if (navigationSummary == null || settings == null) return;
+        boolean enabled = settings.getBoolean("navigation_color_enabled", false);
+        boolean outer = settings.getBoolean("navigation_outer_pixel_align", false)
+                && settings.getBoolean("navigation_outer_pixel_apps", false);
+        boolean inner = settings.getBoolean("navigation_inner_enabled", false)
+                && settings.getBoolean("navigation_inner_manual", false)
+                && settings.getBoolean("navigation_inner_pixel_align", false)
+                && settings.getBoolean("navigation_inner_pixel_apps", false);
+        if (!enabled || settings.getBoolean("navigation_native_compare", false)) {
+            navigationSummary.setText("七彩三鍵目前未啟用或處於原廠比對模式");
+        } else {
+            navigationSummary.setText("外螢幕自動對位：" + (outer ? "已設定" : "未完整啟用")
+                + "｜內螢幕自動對位：" + (inner ? "已設定" : "未完整啟用"));
+        }
+    }
     private LinearLayout beginSettingsSection(String name) {
         LinearLayout parent = root;
         Button toggle = new Button(this);
@@ -595,6 +618,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         root.addView(box);
         box.setOnCheckedChangeListener((button, checked) -> {
             settings.edit().putBoolean(key, checked).apply();
+            refreshNavigationSummary();
         });
     }
 
