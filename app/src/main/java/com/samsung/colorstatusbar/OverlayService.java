@@ -61,6 +61,11 @@ public class OverlayService extends AccessibilityService {
     private String lastInnerBaseScene;
     private String lastInnerAppIdentity = "";
     private boolean innerPopupPresent;
+    // TEST123: retain only verified numeric corrections across overlay recreation.
+    // Bounded, in-memory, scoped to base scene, geometry and current settings.
+    private final java.util.LinkedHashMap<String,int[]> pixelCorrectionCache = new java.util.LinkedHashMap<>();
+    private String pixelLastRestoreTrace;
+    private String pixelVerifiedCacheKey;
     private String pixelCurrentKey, pixelPendingKey, pixelAttemptKey;
     private NavigationColorView pixelPendingView, pixelAttemptView;
     private long pixelLastAttemptAt;
@@ -456,6 +461,8 @@ public class OverlayService extends AccessibilityService {
         colorsDirty = true;
         if (key != null && key.startsWith("navigation_")) {
             if ("navigation_native_probe".equals(key) || "navigation_inner_enabled".equals(key)) configureNativeNavigationProbe();
+            pixelCorrectionCache.clear();
+            pixelLastRestoreTrace=null; pixelVerifiedCacheKey=null;
             pixelAttemptKey = null; pixelAttemptView = null;
             pixelAttemptCount = 0; pixelRetryNeeded = false;
             pixelPendingView = null; pixelPendingKey = null;
@@ -1108,6 +1115,8 @@ public class OverlayService extends AccessibilityService {
 
     private void removeNavigationOverlay() {
         pixelCurrentKey = null;
+        pixelVerifiedCacheKey=null;
+        pixelLastRestoreTrace=null;
         pixelPendingKey=null; pixelPendingView=null;
         if (pixelBusy) { pixelSerial++; pixelBusy=false; }
         if (navigationOverlay != null) {
@@ -1265,6 +1274,44 @@ public class OverlayService extends AccessibilityService {
     // Capture is limited to stable manual inner-display scenes. The Android API supplies
     // a transient full-display buffer; only three small navigation glyph neighborhoods
     // are extracted. Uncertain matches never change the user's stored settings.
+    private String pixelCacheKey(String scene, Rect bounds) {
+        if (scene==null || !show("navigation_inner_pixel_align",false)
+                || !show("navigation_inner_manual",false)) return null;
+        boolean home=scene.endsWith("三星主畫面") || scene.endsWith("主畫面浮窗預覽");
+        boolean app=scene.endsWith("一般APP") || scene.endsWith("分割／多視窗APP");
+        if (!home && (!app || !show("navigation_inner_pixel_apps",false)
+                || lastInnerAppIdentity.isEmpty())) return null;
+        // Keep split-screen and normal-app layouts separate, and never reuse
+        // another app's measurement or a measurement from a different display.
+        String profile=home ? "home" : (scene.endsWith("分割／多視窗APP") ? "split:" : "app:")+lastInnerAppIdentity;
+        return bounds.toShortString()+":"+getResources().getDisplayMetrics().densityDpi
+            +":"+navigationHeight+":"+profile;
+    }
+
+    private void rememberPixelCorrection(String key,int[] match) {
+        if (key==null) return;
+        pixelCorrectionCache.remove(key);
+        pixelCorrectionCache.put(key,new int[]{match[0],match[1]});
+        while (pixelCorrectionCache.size()>24)
+            pixelCorrectionCache.remove(pixelCorrectionCache.keySet().iterator().next());
+    }
+
+    private boolean restorePixelCorrection(NavigationColorView v,String scene,Rect bounds) {
+        String key=pixelCacheKey(scene,bounds);
+        int[] cached=key==null ? null : pixelCorrectionCache.get(key);
+        if (cached==null) return false;
+        v.setPixelCorrection(cached[0],cached[1]);
+        pixelVerifiedCacheKey=key;
+        String trace=navigationWakeSequence+":"+key;
+        if (!trace.equals(pixelLastRestoreTrace)) {
+            pixelLastRestoreTrace=trace;
+            pixelNavigationReport="恢復已驗證座標（非本次重新辨識）｜水平 "+cached[0]
+                +" px｜上下 "+cached[1]+" px";
+            traceNavigation("#"+navigationWakeSequence+" 浮窗／分割座標恢復｜"+pixelNavigationReport);
+        }
+        return true;
+    }
+
     private String pixelSceneKey(String scene, Rect bounds) {
         if (Build.VERSION.SDK_INT < 30 || !show("navigation_inner_pixel_align",false)
                 || !show("navigation_inner_manual",false) || scene==null || innerPopupPresent) return null;
@@ -1310,6 +1357,7 @@ public class OverlayService extends AccessibilityService {
             visit="app:"+lastInnerAppIdentity;
         if (visit!=null && !visit.equals(pixelVisitIdentity)) {
             pixelVisitIdentity=visit;
+            pixelVerifiedCacheKey=null; pixelLastRestoreTrace=null;
             pixelVisitGeneration++;
             pixelAttemptKey=null; pixelAttemptView=null;
             pixelAttemptCount=0; pixelRetryNeeded=false;
@@ -1319,6 +1367,12 @@ public class OverlayService extends AccessibilityService {
         String key=pixelSceneKey(scene,bounds);
         pixelCurrentKey=key;
         if (key==null) {
+            // TEST123: a locked/unlocked freeform window recreates the overlay
+            // but screenshot sampling is intentionally excluded here. Restore
+            // the last verified correction for the same base layout instead.
+            // No screenshot is taken in a floating window or shade.
+            if (innerPopupPresent && scene!=null && !scene.startsWith("通知面板")
+                    && !scene.startsWith("過渡") && restorePixelCorrection(v,scene,bounds)) return;
             // Retain a successful underlying correction while the shade/popup is open.
             // Never initiate a screenshot in these transient scenes.
             if (scene==null || (visit!=null && visit.startsWith("app:")
@@ -1332,7 +1386,11 @@ public class OverlayService extends AccessibilityService {
         if (sameAttempt && (!pixelRetryNeeded || pixelAttemptCount>=2)) return;
         if (v==pixelPendingView && key.equals(pixelPendingKey)) return;
         if (pixelBusy) return;
-        if (!sameAttempt) v.setPixelCorrection(0,0);
+        if (!sameAttempt) {
+            boolean splitWake=scene!=null && scene.equals("分割／多視窗APP")
+                && navigationWakeAt>=0 && android.os.SystemClock.elapsedRealtime()-navigationWakeAt<8000L;
+            if (!splitWake || !restorePixelCorrection(v,scene,bounds)) v.setPixelCorrection(0,0);
+        }
         pixelPendingView=v; pixelPendingKey=key;
         final Rect expected=new Rect(bounds);
         long now=android.os.SystemClock.elapsedRealtime();
@@ -1430,6 +1488,9 @@ public class OverlayService extends AccessibilityService {
                                 int[] match=NativeNavigationMatcher.match(crops,side,density);
                                 if (match!=null && pixelStillValid(v,key,bounds)) {
                                     v.setPixelCorrection(match[0],match[1]);
+                                    String cacheKey=pixelCacheKey(lastInnerBaseScene,bounds);
+                                    rememberPixelCorrection(cacheKey,match);
+                                    pixelVerifiedCacheKey=cacheKey;
                                     report="三鍵辨識通過｜水平 "+match[0]+" px｜上下 "+match[1]+" px｜信心 "+match[2];
                                 }
                             } catch (RuntimeException | OutOfMemoryError e) {
