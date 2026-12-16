@@ -117,7 +117,7 @@ public class OverlayService extends AccessibilityService {
     }
     // Bounded wake/unlock reconciliation; no new perpetual polling or wakelock.
     private boolean wakeChecksPending;
-    private boolean navigationRecoveryAttempted;
+    private int navigationRecoveryCount;
     // TEST109: sample only our own overlay and public insets; never read other apps.
     // TEST110: opt-in SystemUI accessibility bounds probe; never capture pixels or text.
     static volatile String nativeNavigationReport = "原廠座標診斷未啟用";
@@ -262,7 +262,7 @@ public class OverlayService extends AccessibilityService {
         handler.removeCallbacks(rebuildTask);
         if (!show("enabled", false)) return;
         wakeChecksPending = true;
-        navigationRecoveryAttempted = false;
+        navigationRecoveryCount = 0;
         navigationWakeAt = android.os.SystemClock.elapsedRealtime();
         navigationTraceBucket = -1;
         nativeNavigationBucket = -2;
@@ -278,7 +278,13 @@ public class OverlayService extends AccessibilityService {
         handler.postDelayed(wakeGeometryCheck, 1000L);
         handler.postDelayed(wakeGeometryCheck, 1500L);
         handler.postDelayed(wakeGeometryCheck, 2200L);
-        handler.postDelayed(finishWakeCheck, 3000L);
+        if (show("navigation_inner_enabled", false)) {
+            handler.postDelayed(wakeGeometryCheck, 3000L);
+            handler.postDelayed(wakeGeometryCheck, 3800L);
+            handler.postDelayed(finishWakeCheck, Math.max(4500L, settleMs + 600L));
+        } else {
+            handler.postDelayed(finishWakeCheck, Math.max(3000L, settleMs + 600L));
+        }
     }
     private final BroadcastReceiver powerReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -1262,6 +1268,9 @@ public class OverlayService extends AccessibilityService {
                             w*opt("navigation_inner_home_percent",50,1,99)/100f,
                             w*opt("navigation_inner_back_percent",78,1,99)/100f};
                         innerY=new float[]{bottom/2f,bottom/2f,bottom/2f};
+                        // TEST117: shared horizontal base; launcher total stays identical to TEST116.
+                        float innerShiftX = w * (15f / 1384f);
+                        for (int i=0; i<3; i++) innerX[i] += innerShiftX;
                         String scene = innerNavigationScene(bounds);
                         innerLauncherProfile = show("navigation_inner_launcher_profile",true)
                             && (scene.endsWith("三星主畫面") || scene.endsWith("主畫面浮窗預覽"));
@@ -1271,12 +1280,9 @@ public class OverlayService extends AccessibilityService {
                             drawingHeight = Math.min(h,bottom+extra);
                             extra = drawingHeight-bottom;
                             int shift = dp(opt("navigation_inner_launcher_vertical", -20, -40, 20));
-                            // TEST116: paired native/colored screenshot calibration: +15 px at 1384 px width.
-                            // Scale with display width; retain all individual user offsets and shade profile.
-                            float launcherShiftX = w * (15f / 1384f);
                             String[] keyNames = {"recent","home","back"};
                             for(int i=0;i<3;i++) {
-                                innerX[i] += launcherShiftX + opt("navigation_inner_launcher_"+keyNames[i]+"_x",0,-32,32);
+                                innerX[i] += opt("navigation_inner_launcher_"+keyNames[i]+"_x",0,-32,32);
                                 innerY[i] += extra+shift
                                     + opt("navigation_inner_launcher_"+keyNames[i]+"_y",0,-32,32);
                             }
@@ -1287,7 +1293,7 @@ public class OverlayService extends AccessibilityService {
                             + "｜內屏場景 " + scene + "｜內屏配置 " + (innerLauncherProfile ? "主畫面校正" : "一般APP校正")
                             + "｜主畫面額外上下 " + (innerLauncherProfile
                                 ? opt("navigation_inner_launcher_vertical",-20,-40,20) : 0) + " dp"
-                            + "｜主畫面水平補償 " + (innerLauncherProfile ? w * (15f / 1384f) : 0f) + " px"
+                            + "｜內屏共用水平補償 " + innerShiftX + " px"
                             + "｜繪製高度 " + drawingHeight + " px";
                     } else details += "｜內屏原廠節點未公開／手動模式未符合顯示條件";
                 }
@@ -1333,14 +1339,14 @@ public class OverlayService extends AccessibilityService {
                 int[] location = new int[2];
                 navigationOverlay.getLocationOnScreen(location);
                 // A matching cached size does not guarantee a correct actual window.
-                // Recreate at most once during each wake reconciliation, after layout.
-                if (wakeChecksPending && !navigationRecoveryAttempted &&
+                // TEST117: allow a second wide-display recovery if geometry moves again.
+                if (wakeChecksPending && navigationRecoveryCount < (inner ? 2 : 1) &&
                         navigationOverlay.isLaidOut() &&
                         (Math.abs(location[0] - bounds.left) > 1 ||
                          Math.abs(location[1] - (bounds.bottom-drawingHeight)) > 1 ||
                          navigationOverlay.getWidth() != w ||
                          navigationOverlay.getHeight() != drawingHeight)) {
-                    navigationRecoveryAttempted = true;
+                    navigationRecoveryCount++;
                     removeNavigationOverlay();
                     syncNavigationOverlay();
                     return;
@@ -1350,7 +1356,7 @@ public class OverlayService extends AccessibilityService {
                     + "｜預期 Y " + (bounds.bottom-drawingHeight)
                     + "｜圖層尺寸 " + navigationOverlay.getWidth() + "x" + navigationOverlay.getHeight()
                     + "｜亮屏校正中 " + wakeChecksPending
-                    + "｜亮屏重建 " + navigationRecoveryAttempted
+                    + "｜亮屏重建次數 " + navigationRecoveryCount
                     + "｜密度 " + densityDpi
                     + "｜" + navigationOverlay.allCentersDiagnostic(location[0], location[1])
                     + "｜座標僅為彩色圖層，非三星原廠按鍵";
