@@ -1090,6 +1090,34 @@ public class OverlayService extends AccessibilityService {
         for(int i=0;i<3;i++) for(int j=i+1;j<3;j++) if(Rect.intersects(found[i],found[j])) return null;
         return found;
     }
+    // Detect One UI Home from the active application window only; no text or screenshots.
+    private boolean isInnerSamsungLauncher() {
+        try {
+            for (android.view.accessibility.AccessibilityWindowInfo window : getWindows()) {
+                if (window.getType() != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION
+                        || !window.isActive()) continue;
+                android.view.accessibility.AccessibilityNodeInfo root = window.getRoot();
+                if (root == null) continue;
+                try {
+                    return "com.sec.android.app.launcher".contentEquals(
+                        root.getPackageName() == null ? "" : root.getPackageName());
+                } finally { root.recycle(); }
+            }
+            // Some transitions report a focused app before an active app.
+            for (android.view.accessibility.AccessibilityWindowInfo window : getWindows()) {
+                if (window.getType() != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION
+                        || !window.isFocused()) continue;
+                android.view.accessibility.AccessibilityNodeInfo root = window.getRoot();
+                if (root == null) continue;
+                try {
+                    return "com.sec.android.app.launcher".contentEquals(
+                        root.getPackageName() == null ? "" : root.getPackageName());
+                } finally { root.recycle(); }
+            }
+        } catch (RuntimeException ignored) { }
+        return false;
+    }
+
     private void syncNavigationOverlay() {
         if (Build.VERSION.SDK_INT < 30 || overlay == null || !hasServiceWindow
                 || !canRender() || !show("navigation_color_enabled", false)) {
@@ -1143,6 +1171,8 @@ public class OverlayService extends AccessibilityService {
                 + "｜曾有寬螢幕 " + navigationSawWide + "｜相容恢復 " + foldFallback;
             float[] innerX = null, innerY = null;
             boolean innerAllowed = false;
+            boolean innerLauncherProfile = false;
+            int drawingHeight = bottom;
             if (inner) {
                 details += "｜內螢幕";
                 if (!keyboard && (navMode==0 || navMode==-1) && bottom>=dp(24) && bottom<=dp(120) && tap>=dp(16)) {
@@ -1160,9 +1190,28 @@ public class OverlayService extends AccessibilityService {
                             w*opt("navigation_inner_home_percent",50,1,99)/100f,
                             w*opt("navigation_inner_back_percent",78,1,99)/100f};
                         innerY=new float[]{bottom/2f,bottom/2f,bottom/2f};
+                        innerLauncherProfile = show("navigation_inner_launcher_profile",true)
+                            && isInnerSamsungLauncher();
+                        if (innerLauncherProfile) {
+                            // Extra transparent drawing area above the bar; all touches pass through.
+                            int extra = dp(64);
+                            drawingHeight = Math.min(h,bottom+extra);
+                            extra = drawingHeight-bottom;
+                            int shift = dp(opt("navigation_inner_launcher_vertical", -20, -40, 20));
+                            String[] keyNames = {"recent","home","back"};
+                            for(int i=0;i<3;i++) {
+                                innerX[i] += opt("navigation_inner_launcher_"+keyNames[i]+"_x",0,-32,32);
+                                innerY[i] += extra+shift
+                                    + opt("navigation_inner_launcher_"+keyNames[i]+"_y",0,-32,32);
+                            }
+                        }
                         innerAllowed=Math.abs(innerX[0]-innerX[1])>=dp(32) &&
                             Math.abs(innerX[1]-innerX[2])>=dp(32) && Math.abs(innerX[0]-innerX[2])>=dp(32);
-                        details += "｜內屏手動定位 " + innerAllowed;
+                        details += "｜內屏手動定位 " + innerAllowed
+                            + "｜內屏配置 " + (innerLauncherProfile ? "三星主畫面" : "一般APP")
+                            + "｜主畫面額外上下 " + (innerLauncherProfile
+                                ? opt("navigation_inner_launcher_vertical",-20,-40,20) : 0) + " dp"
+                            + "｜繪製高度 " + drawingHeight + " px";
                     } else details += "｜內屏原廠節點未公開／手動模式未符合顯示條件";
                 }
             }
@@ -1188,10 +1237,10 @@ public class OverlayService extends AccessibilityService {
                 return;
             }
             navigationDiagnostic = "符合顯示條件｜" + details;
-            int y = h-bottom;
+            int y = h-drawingHeight;
             int densityDpi = getResources().getDisplayMetrics().densityDpi;
             if (navigationOverlay != null && navigationWidth==w &&
-                    navigationHeight==bottom && navigationY==y && navigationOverlayInner==inner) {
+                    navigationHeight==drawingHeight && navigationY==y && navigationOverlayInner==inner) {
                 if(inner) navigationOverlay.setInnerAnchors(innerX,innerY);
                 if (navigationDensityDpi != densityDpi) {
                     navigationDensityDpi = densityDpi;
@@ -1205,9 +1254,9 @@ public class OverlayService extends AccessibilityService {
                 if (wakeChecksPending && !navigationRecoveryAttempted &&
                         navigationOverlay.isLaidOut() &&
                         (Math.abs(location[0] - bounds.left) > 1 ||
-                         Math.abs(location[1] - (bounds.bottom-bottom)) > 1 ||
+                         Math.abs(location[1] - (bounds.bottom-drawingHeight)) > 1 ||
                          navigationOverlay.getWidth() != w ||
-                         navigationOverlay.getHeight() != bottom)) {
+                         navigationOverlay.getHeight() != drawingHeight)) {
                     navigationRecoveryAttempted = true;
                     removeNavigationOverlay();
                     syncNavigationOverlay();
@@ -1215,7 +1264,7 @@ public class OverlayService extends AccessibilityService {
                 }
                 navigationDiagnostic = "圖層已存在（不代表系統可見）｜" + details
                     + "｜實際座標 " + location[0] + "," + location[1]
-                    + "｜預期 Y " + (bounds.bottom-bottom)
+                    + "｜預期 Y " + (bounds.bottom-drawingHeight)
                     + "｜圖層尺寸 " + navigationOverlay.getWidth() + "x" + navigationOverlay.getHeight()
                     + "｜亮屏校正中 " + wakeChecksPending
                     + "｜亮屏重建 " + navigationRecoveryAttempted
@@ -1230,7 +1279,7 @@ public class OverlayService extends AccessibilityService {
             configureNavigationView(v,inner);
             if(inner) v.setInnerAnchors(innerX,innerY);
             applyNavigationColors(v);
-            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w,bottom,
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w,drawingHeight,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                     | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
@@ -1245,7 +1294,7 @@ public class OverlayService extends AccessibilityService {
             wm.addView(v,lp);
             navigationOverlay=v;
             navigationOverlayInner=inner;
-            navigationWidth=w; navigationHeight=bottom; navigationY=y;
+            navigationWidth=w; navigationHeight=drawingHeight; navigationY=y;
             navigationDensityDpi=densityDpi;
             navigationDiagnostic = "已建立圖層（不代表系統可見）｜" + details;
         } catch (RuntimeException error) {
