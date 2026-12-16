@@ -69,6 +69,8 @@ public class OverlayService extends AccessibilityService {
     private String outerRestoredKey;
     // TEST132: keep verified cover calibrations for the current wake only.
     private final java.util.HashMap<String,Integer> outerVerifiedWake = new java.util.HashMap<>();
+    // TEST134: visible attempts are distinct from verified measurements.
+    private final java.util.HashMap<String,Integer> outerVisibleAttemptWake = new java.util.HashMap<>();
     private int outerWindowUnsupportedWake=-1;
     // TEST123: retain only verified numeric corrections across overlay recreation.
     // Bounded, in-memory, scoped to base scene, geometry and current settings.
@@ -497,6 +499,7 @@ public class OverlayService extends AccessibilityService {
             if (key.startsWith("navigation_outer_pixel_")) pixelCorrectionCache.keySet().removeIf(k -> k.startsWith("outer:"));
             else pixelCorrectionCache.clear();
             outerVerifiedWake.clear();
+            outerVisibleAttemptWake.clear();
             pixelLastRestoreTrace=null; pixelVerifiedCacheKey=null;
             outerRestoredView=null; outerRestoredKey=null;
             pixelAttemptKey = null; pixelAttemptView = null;
@@ -1333,6 +1336,7 @@ public class OverlayService extends AccessibilityService {
             String oldest=pixelCorrectionCache.keySet().iterator().next();
             pixelCorrectionCache.remove(oldest);
             outerVerifiedWake.remove(oldest);
+            outerVisibleAttemptWake.remove(oldest);
         }
     }
 
@@ -1715,6 +1719,17 @@ public class OverlayService extends AccessibilityService {
             outerAlignmentStatus("同輪亮屏已驗證，直接套用座標，不重複截圖");
             return;
         }
+        // A failed visible capture must not flash again in the same wake
+        // if the exact same layout already has a measured correction.
+        Integer visibleWake=outerVisibleAttemptWake.get(cache);
+        if (!pixelBusy && visibleWake!=null && visibleWake==navigationWakeSequence
+                && pixelCorrectionCache.containsKey(cache)) {
+            restoreOuterWakeCorrection(v,cache,scene,bounds);
+            pixelRetryNeeded=false;
+            pixelPendingView=null; pixelPendingKey=null;
+            outerAlignmentStatus("本輪已嘗試可見辨識，保留同場景舊座標；下次亮屏再確認");
+            return;
+        }
         boolean same=v==pixelAttemptView && key.equals(pixelAttemptKey);
         boolean nearWake=navigationWakeAt>=0 && android.os.SystemClock.elapsedRealtime()-navigationWakeAt<8500L;
         int limit=nearWake ? 3 : 2;
@@ -1729,7 +1744,8 @@ public class OverlayService extends AccessibilityService {
         final Rect expected=new Rect(bounds);
         long now=android.os.SystemClock.elapsedRealtime();
         long wakeDelay=navigationWakeAt<0 ? 0 : 850-(now-navigationWakeAt);
-        long delay=Math.max(250L,Math.max(wakeDelay,1600L-(now-pixelLastAttemptAt)));
+        long sceneDelay="三星主畫面".equals(scene) ? 250L : 500L;
+        long delay=Math.max(sceneDelay,Math.max(wakeDelay,1600L-(now-pixelLastAttemptAt)));
         if (same) delay=Math.max(delay,pixelRetryAt-now);
         handler.postDelayed(() -> {
             if (v!=pixelPendingView || !key.equals(pixelPendingKey)) return;
@@ -1863,6 +1879,21 @@ public class OverlayService extends AccessibilityService {
             pixelRetryNeeded=false;
             pixelNavigationReport="未取得截圖能力，保留手動位置；請重新啟用無障礙服務";
             return;
+        }
+        if (key.startsWith("outer:")) {
+            if (!pixelStillValid(v,key,bounds)) return;
+            String cache=outerPixelCacheKey(lastInnerBaseScene,bounds);
+            if (cache!=null && pixelCorrectionCache.containsKey(cache)) {
+                Integer prior=outerVisibleAttemptWake.get(cache);
+                if (prior!=null && prior==navigationWakeSequence) {
+                    pixelRetryNeeded=false;
+                    restoreOuterWakeCorrection(v,cache,lastInnerBaseScene,bounds);
+                    outerAlignmentStatus("避免重複閃爍，保留同場景舊座標");
+                    return;
+                }
+                outerVisibleAttemptWake.put(cache,navigationWakeSequence);
+            }
+            traceNavigation("#"+navigationWakeSequence+" 外螢幕完整截圖辨識：暫隱三鍵");
         }
         pixelBusy=true;
         final int serial=++pixelSerial;
