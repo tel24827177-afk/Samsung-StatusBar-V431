@@ -453,7 +453,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         navDiagnostic.setText("查看底部導覽列診斷");
         root.addView(navDiagnostic);
         navDiagnostic.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-            .setTitle("TEST114 導覽列診斷")
+            .setTitle("TEST115 導覽列診斷")
             .setMessage(OverlayService.navigationDiagnostic + "\n\n" + OverlayService.nativeNavigationReport)
             .setPositiveButton("關閉", null).show());
         Button wakeTrace = new Button(this);
@@ -462,14 +462,14 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         wakeTrace.setOnClickListener(v -> {
             final String record = OverlayService.navigationWakeTrace;
             new android.app.AlertDialog.Builder(this)
-                .setTitle("TEST114 亮屏座標紀錄")
+                .setTitle("TEST115 亮屏座標紀錄")
                 .setMessage("只記錄本 APP 圖層及系統導覽列區域，不是原廠按鍵座標。\n\n" + record)
                 .setNegativeButton("關閉", null)
                 .setPositiveButton("複製", (d, which) -> {
                     android.content.ClipboardManager clipboard =
                         (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
                     if (clipboard != null) clipboard.setPrimaryClip(
-                        android.content.ClipData.newPlainText("TEST114", record));
+                        android.content.ClipData.newPlainText("TEST115", record));
                 }).show();
         });
         note("以下七個色碼是七彩循環的顏色；修改後按右邊的儲存即可套用。");
