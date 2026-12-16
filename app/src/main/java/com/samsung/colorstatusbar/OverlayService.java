@@ -114,7 +114,7 @@ public class OverlayService extends AccessibilityService {
     // Bounded wake/unlock reconciliation; no new perpetual polling or wakelock.
     private boolean wakeChecksPending;
     private boolean navigationRecoveryAttempted;
-    // TEST108: sample only our own overlay and public insets; never read other apps.
+    // TEST109: sample only our own overlay and public insets; never read other apps.
     private long navigationWakeAt = -1L;
     private int navigationWakeSequence, navigationTraceBucket = -1;
     private static final int[] NAV_TRACE_MS = {0, 250, 1000, 1500, 3000, 8000, 15000, 30000};
@@ -188,8 +188,8 @@ public class OverlayService extends AccessibilityService {
         navigationTraceBucket = -1;
         navigationWakeSequence++;
         if (show("navigation_color_enabled", false)) traceNavigation("#" + navigationWakeSequence + " 亮屏／解鎖事件");
-        int settleMs = opt("navigation_wake_settle_seconds", 0, 0, 10)*1000;
-        if (settleMs > 1500) handler.postDelayed(wakeGeometryCheck, settleMs);
+        int settleMs = opt("navigation_wake_settle_seconds", 0, 0, 30)*1000;
+        if (settleMs > 0) handler.postDelayed(wakeGeometryCheck, settleMs + 50L);
         wakeGeometryCheck.run();
         handler.postDelayed(wakeGeometryCheck, 32L);
         handler.postDelayed(wakeGeometryCheck, 80L);
@@ -1043,10 +1043,17 @@ public class OverlayService extends AccessibilityService {
                 navigationDiagnostic = "暫停顯示｜" + details;
                 removeNavigationOverlay(); return;
             }
+            // TEST109: isolate native glyphs without disabling the status bar or changing calibration.
+            if (show("navigation_native_compare", false)) {
+                navigationDiagnostic = "原廠三鍵比對模式（彩色三鍵暫停）｜" + details
+                    + "｜未取得原廠按鍵實際繪製座標";
+                removeNavigationOverlay();
+                return;
+            }
             // Optional settling interval, off by default. The native buttons remain usable.
             long sinceWake = navigationWakeAt < 0 ? Long.MAX_VALUE :
                 android.os.SystemClock.elapsedRealtime() - navigationWakeAt;
-            int settleMs = opt("navigation_wake_settle_seconds", 0, 0, 10)*1000;
+            int settleMs = opt("navigation_wake_settle_seconds", 0, 0, 30)*1000;
             if (sinceWake < settleMs) {
                 navigationDiagnostic = "亮屏等待原廠版面穩定｜" + sinceWake + "/" + settleMs + " ms｜" + details;
                 removeNavigationOverlay();
