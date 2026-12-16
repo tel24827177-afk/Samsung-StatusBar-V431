@@ -1119,6 +1119,7 @@ public class OverlayService extends AccessibilityService {
             int shadeLayer = Integer.MIN_VALUE;
             boolean settingsSmall = false;
             boolean settingsActive = false;
+            boolean floatingApp = false;
             boolean activeLauncher = false;
             boolean shadeFocused = false;
             int appCount = 0;
@@ -1166,9 +1167,18 @@ public class OverlayService extends AccessibilityService {
                 if ("com.sec.android.app.launcher".equals(pkg)) {
                     if (substantial || active) launcherLayer = Math.max(launcherLayer, window.getLayer());
                     activeLauncher |= active;
-                } else if (substantial || (active && !pkg.isEmpty())) {
-                    appLayer = Math.max(appLayer, window.getLayer());
-                    appCount++;
+                } else if (!pkg.isEmpty()) {
+                    // TEST118: a freeform popup over Home does not own the taskbar.
+                    // Side-by-side/top-bottom split panes span a screen axis or
+                    // reach the bottom taskbar, so they still count as real apps.
+                    boolean floating = r.width() < screen.width()*.90f
+                        && r.height() < screen.height()*.85f
+                        && r.bottom < screen.bottom - dp(72);
+                    if (floating) { floatingApp = true; continue; }
+                    if (substantial || active) {
+                        appLayer = Math.max(appLayer, window.getLayer());
+                        appCount++;
+                    }
                 }
             }
             int baseLayer = Math.max(launcherLayer, appLayer);
@@ -1178,7 +1188,7 @@ public class OverlayService extends AccessibilityService {
             else if (appLayer != Integer.MIN_VALUE && appLayer >= launcherLayer)
                 base = appCount > 1 ? "分割／多視窗APP" : "一般APP";
             else if (launcherLayer != Integer.MIN_VALUE || activeLauncher)
-                base = settingsSmall ? "主畫面浮窗預覽" : "三星主畫面";
+                base = (settingsSmall || floatingApp) ? "主畫面浮窗預覽" : "三星主畫面";
 
             // The shade is not a new app layout. Keep the last confirmed base
             // because Samsung may temporarily drop or reorder underlying windows.
@@ -1268,12 +1278,13 @@ public class OverlayService extends AccessibilityService {
                             w*opt("navigation_inner_home_percent",50,1,99)/100f,
                             w*opt("navigation_inner_back_percent",78,1,99)/100f};
                         innerY=new float[]{bottom/2f,bottom/2f,bottom/2f};
-                        // TEST117: shared horizontal base; launcher total stays identical to TEST116.
-                        float innerShiftX = w * (15f / 1384f);
-                        for (int i=0; i<3; i++) innerX[i] += innerShiftX;
                         String scene = innerNavigationScene(bounds);
                         innerLauncherProfile = show("navigation_inner_launcher_profile",true)
                             && (scene.endsWith("三星主畫面") || scene.endsWith("主畫面浮窗預覽"));
+                        // TEST118: remove the TEST117 forced right shift; independent optional tuning.
+                        int innerShiftX = opt(innerLauncherProfile ? "navigation_inner_launcher_group_x"
+                            : "navigation_inner_app_group_x",0,-48,48);
+                        for (int i=0; i<3; i++) innerX[i] += innerShiftX;
                         if (innerLauncherProfile) {
                             // Extra transparent drawing area above the bar; all touches pass through.
                             int extra = dp(64);
@@ -1293,7 +1304,8 @@ public class OverlayService extends AccessibilityService {
                             + "｜內屏場景 " + scene + "｜內屏配置 " + (innerLauncherProfile ? "主畫面校正" : "一般APP校正")
                             + "｜主畫面額外上下 " + (innerLauncherProfile
                                 ? opt("navigation_inner_launcher_vertical",-20,-40,20) : 0) + " dp"
-                            + "｜內屏共用水平補償 " + innerShiftX + " px"
+                            + "｜場景獨立水平補償 " + innerShiftX + " px"
+                            + "｜原廠節點 " + (nativeButtons == null ? "未公開" : java.util.Arrays.toString(nativeButtons))
                             + "｜繪製高度 " + drawingHeight + " px";
                     } else details += "｜內屏原廠節點未公開／手動模式未符合顯示條件";
                 }
