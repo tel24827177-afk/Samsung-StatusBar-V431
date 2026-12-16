@@ -114,6 +114,31 @@ public class OverlayService extends AccessibilityService {
     // Bounded wake/unlock reconciliation; no new perpetual polling or wakelock.
     private boolean wakeChecksPending;
     private boolean navigationRecoveryAttempted;
+    // TEST108: sample only our own overlay and public insets; never read other apps.
+    private long navigationWakeAt = -1L;
+    private int navigationWakeSequence, navigationTraceBucket = -1;
+    private static final int[] NAV_TRACE_MS = {0, 250, 1000, 1500, 3000, 8000, 15000, 30000};
+    private final java.util.ArrayDeque<String> navigationTraceRows = new java.util.ArrayDeque<>();
+    static volatile String navigationWakeTrace = "尚無亮屏紀錄";
+    private void traceNavigation(String row) {
+        if (navigationTraceRows.size() >= 32) navigationTraceRows.removeFirst();
+        navigationTraceRows.addLast(row);
+        navigationWakeTrace = android.text.TextUtils.join("\n\n", navigationTraceRows);
+    }
+    private void sampleNavigationWake(String details, int[] location) {
+        if (navigationWakeAt < 0 || navigationOverlay == null || !navigationOverlay.isLaidOut()) return;
+        long elapsed = android.os.SystemClock.elapsedRealtime() - navigationWakeAt;
+        int bucket = -1;
+        for (int i=0; i<NAV_TRACE_MS.length; i++) {
+            if (elapsed >= NAV_TRACE_MS[i]) bucket=i;
+        }
+        if (bucket <= navigationTraceBucket) return;
+        navigationTraceBucket = bucket;
+        traceNavigation("#" + navigationWakeSequence + " +" + elapsed + "ms｜"
+            + details + "｜圖層 " + location[0] + "," + location[1]
+            + " " + navigationOverlay.getWidth() + "x" + navigationOverlay.getHeight()
+            + "｜" + navigationOverlay.allCentersDiagnostic(location[0], location[1]));
+    }
     private final Runnable wakeGeometryCheck = () -> {
         if (!connected || !canRender() || !isScreenInteractive()) return;
         if (overlay == null) {
@@ -159,6 +184,12 @@ public class OverlayService extends AccessibilityService {
         if (!show("enabled", false)) return;
         wakeChecksPending = true;
         navigationRecoveryAttempted = false;
+        navigationWakeAt = android.os.SystemClock.elapsedRealtime();
+        navigationTraceBucket = -1;
+        navigationWakeSequence++;
+        if (show("navigation_color_enabled", false)) traceNavigation("#" + navigationWakeSequence + " 亮屏／解鎖事件");
+        int settleMs = opt("navigation_wake_settle_seconds", 0, 0, 10)*1000;
+        if (settleMs > 1500) handler.postDelayed(wakeGeometryCheck, settleMs);
         wakeGeometryCheck.run();
         handler.postDelayed(wakeGeometryCheck, 32L);
         handler.postDelayed(wakeGeometryCheck, 80L);
@@ -172,6 +203,13 @@ public class OverlayService extends AccessibilityService {
             if (!connected) return;
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
                 cancelWakeChecks();
+                if (show("navigation_color_enabled", false) && navigationOverlay != null && navigationOverlay.isLaidOut()) {
+                    int[] beforeOff = new int[2];
+                    navigationOverlay.getLocationOnScreen(beforeOff);
+                    traceNavigation("#" + navigationWakeSequence + " 熄屏前｜"
+                        + navigationOverlay.allCentersDiagnostic(beforeOff[0], beforeOff[1]));
+                }
+                navigationWakeAt = -1L;
                 removeNavigationOverlay();
                 if (prefs.getBoolean("smart_power", true)) {
                     handler.removeCallbacks(rebuildTask);
@@ -1005,6 +1043,15 @@ public class OverlayService extends AccessibilityService {
                 navigationDiagnostic = "暫停顯示｜" + details;
                 removeNavigationOverlay(); return;
             }
+            // Optional settling interval, off by default. The native buttons remain usable.
+            long sinceWake = navigationWakeAt < 0 ? Long.MAX_VALUE :
+                android.os.SystemClock.elapsedRealtime() - navigationWakeAt;
+            int settleMs = opt("navigation_wake_settle_seconds", 0, 0, 10)*1000;
+            if (sinceWake < settleMs) {
+                navigationDiagnostic = "亮屏等待原廠版面穩定｜" + sinceWake + "/" + settleMs + " ms｜" + details;
+                removeNavigationOverlay();
+                return;
+            }
             navigationDiagnostic = "符合顯示條件｜" + details;
             int y = h-bottom;
             int densityDpi = getResources().getDisplayMetrics().densityDpi;
@@ -1039,6 +1086,7 @@ public class OverlayService extends AccessibilityService {
                     + "｜密度 " + densityDpi
                     + "｜" + navigationOverlay.allCentersDiagnostic(location[0], location[1])
                     + "｜座標僅為彩色圖層，非三星原廠按鍵";
+                sampleNavigationWake(details, location);
                 return;
             }
             removeNavigationOverlay();
