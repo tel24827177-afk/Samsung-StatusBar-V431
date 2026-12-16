@@ -398,6 +398,11 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
                 int limit = j==4 ? 8 : 16;
                 addNavigationFineStepper("navigation_fine_"+fineKeys[i]+"_"+fineFields[j],fineLabels[j],limit);
             }
+            if(i==0) {
+                addNavigationFineStepper("navigation_recent_gap_adjust","三條線獨立間距",8);
+                addSlider("navigation_recent_coverage","最近使用鍵防露白補償",1,0,6," px");
+                note("三條線間距可單獨微調，補償只加寬筆畫，不移動中心。補償 0 恢復 TEST106 左鍵筆畫。");
+            }
             if(i==1) {
                 addNavigationFineStepper("navigation_fine_home_corner","圓角",12);
                 addSlider("navigation_home_coverage", "主畫面鍵防露白輪廓補償", 2, 0, 6, " px");
@@ -408,7 +413,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         navDiagnostic.setText("查看底部導覽列診斷");
         root.addView(navDiagnostic);
         navDiagnostic.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-            .setTitle("TEST106 導覽列診斷")
+            .setTitle("TEST107 導覽列診斷")
             .setMessage(OverlayService.navigationDiagnostic)
             .setPositiveButton("關閉", null).show());
         note("以下七個色碼是七彩循環的顏色；修改後按右邊的儲存即可套用。");
