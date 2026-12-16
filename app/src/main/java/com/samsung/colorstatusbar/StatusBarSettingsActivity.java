@@ -374,6 +374,8 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addCheckBox("navigation_fold_compat", "摺疊回外螢幕自動恢復（相容模式）", true);
         note("若三星摺疊後誤報導覽列隱藏，嘗試恢復外螢幕七彩三鍵；全螢幕影片若出現多餘圖案，可關閉此相容模式。");
         note("免 Root 透明圖層，不修改原廠按鍵、不攔截觸控。先測試手機窄版直向三鍵；手勢、寬螢幕、鍵盤及鎖屏不顯示。三星系統可能遮住圖層或仍顯示白色原鍵，若重疊請關閉。");
+        addSlider("navigation_wake_settle_seconds", "亮屏後等待原廠導覽列穩定（0＝立即）", 0, 0, 10, " 秒");
+        note("預設 0 秒，不延遲顯示。若亮屏原廠鍵暫時偏移，可試 2～10 秒；等待期間仍可使用原廠鍵。此選項不會改動已儲存的座標，也不保證消除原廠位移。");
         addSlider("navigation_icon_size", "導覽鍵圖案大小", 20, 14, 28, " dp");
         addSlider("navigation_spread", "左右導覽鍵離中心距離", 29, 20, 36, " %");
         addSlider("navigation_vertical", "導覽鍵上下微調（10＝置中）", 10, 0, 20, " dp");
@@ -413,9 +415,25 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         navDiagnostic.setText("查看底部導覽列診斷");
         root.addView(navDiagnostic);
         navDiagnostic.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-            .setTitle("TEST107 導覽列診斷")
+            .setTitle("TEST108 導覽列診斷")
             .setMessage(OverlayService.navigationDiagnostic)
             .setPositiveButton("關閉", null).show());
+        Button wakeTrace = new Button(this);
+        wakeTrace.setText("查看／複製亮屏座標紀錄");
+        root.addView(wakeTrace);
+        wakeTrace.setOnClickListener(v -> {
+            final String record = OverlayService.navigationWakeTrace;
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("TEST108 亮屏座標紀錄")
+                .setMessage("只記錄本 APP 圖層及系統導覽列區域，不是原廠按鍵座標。\n\n" + record)
+                .setNegativeButton("關閉", null)
+                .setPositiveButton("複製", (d, which) -> {
+                    android.content.ClipboardManager clipboard =
+                        (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                    if (clipboard != null) clipboard.setPrimaryClip(
+                        android.content.ClipData.newPlainText("TEST108", record));
+                }).show();
+        });
         note("以下七個色碼是七彩循環的顏色；修改後按右邊的儲存即可套用。");
         for (int i = 0; i < 7; i++) addRainbowEditor(i);
 
