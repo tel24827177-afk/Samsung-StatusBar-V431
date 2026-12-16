@@ -124,9 +124,12 @@ public class OverlayService extends AccessibilityService {
         }
     };
     private final Runnable finishWakeCheck = () -> {
-        wakeChecksPending = false;
-        if (!connected || !canRender() || !isScreenInteractive()) return;
+        if (!connected || !canRender() || !isScreenInteractive()) {
+            wakeChecksPending = false;
+            return;
+        }
         if (overlay != null) {
+            // Allow the last bounded wake check to correct a misplaced window too.
             checkDisplayGeometry();
             // Reconcile once after the system has settled, even if metrics
             // are identical to the first frame of the unlock transition.
@@ -134,8 +137,11 @@ public class OverlayService extends AccessibilityService {
                 configureNavigationView(navigationOverlay);
                 applyNavigationColors(navigationOverlay);
                 navigationOverlay.requestLayout();
+                navigationOverlay.invalidate();
             }
         }
+        wakeChecksPending = false;
+        if (overlay != null) syncNavigationOverlay();
     };
     private boolean isScreenInteractive() {
         PowerManager power = (PowerManager)getSystemService(POWER_SERVICE);
@@ -922,6 +928,8 @@ public class OverlayService extends AccessibilityService {
         }
         view.configureFine(fine,opt("navigation_fine_home_corner",0,-12,12));
         view.configureHomeCoverage(opt("navigation_home_coverage",2,0,6));
+        view.configureRecentFine(opt("navigation_recent_gap_adjust",0,-8,8),
+            opt("navigation_recent_coverage",1,0,6));
     }
 
     private void applyNavigationColors(NavigationColorView view) {
@@ -1029,7 +1037,8 @@ public class OverlayService extends AccessibilityService {
                     + "｜亮屏校正中 " + wakeChecksPending
                     + "｜亮屏重建 " + navigationRecoveryAttempted
                     + "｜密度 " + densityDpi
-                    + "｜主鍵中心 " + navigationOverlay.homeCenterDiagnostic(location[0], location[1]);
+                    + "｜" + navigationOverlay.allCentersDiagnostic(location[0], location[1])
+                    + "｜座標僅為彩色圖層，非三星原廠按鍵";
                 return;
             }
             removeNavigationOverlay();
