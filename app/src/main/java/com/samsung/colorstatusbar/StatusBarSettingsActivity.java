@@ -384,11 +384,25 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addSlider("navigation_back_x", "返回鍵｜左右", 12, 0, 24, " dp");
         addSlider("navigation_back_y", "返回鍵｜上下", 12, 0, 24, " dp");
         note("小於12向左／上，大於12向右／下。只移動彩色圖案，原廠觸控區不變。");
+        heading("三鍵像素級精準校正（每次 1 px）", 18);
+        note("保留上方原設定。以下使用＋／－立即微調，點數值歸零。位置、寬、高、筆畫粗細各自獨立；主畫面鍵另可調圓角。");
+        String[] fineKeys = {"recent","home","back"};
+        String[] fineNames = {"最近使用鍵","主畫面鍵","返回鍵"};
+        String[] fineFields = {"x","y","width","height","stroke"};
+        String[] fineLabels = {"左右","上下","寬度","高度","線條粗細"};
+        for (int i=0;i<3;i++) {
+            heading(fineNames[i], 16);
+            for (int j=0;j<5;j++) {
+                int limit = j==4 ? 8 : 16;
+                addNavigationFineStepper("navigation_fine_"+fineKeys[i]+"_"+fineFields[j],fineLabels[j],limit);
+            }
+            if(i==1) addNavigationFineStepper("navigation_fine_home_corner","圓角",12);
+        }
         Button navDiagnostic = new Button(this);
         navDiagnostic.setText("查看底部導覽列診斷");
         root.addView(navDiagnostic);
         navDiagnostic.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-            .setTitle("TEST98 導覽列診斷")
+            .setTitle("TEST99 導覽列診斷")
             .setMessage(OverlayService.navigationDiagnostic)
             .setPositiveButton("關閉", null).show());
         note("以下七個色碼是七彩循環的顏色；修改後按右邊的儲存即可套用。");
@@ -502,6 +516,38 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
                 settings.edit().putInt(key, seekBar.getProgress() + min).apply();
             }
         });
+    }
+
+    private void addNavigationFineStepper(String key, String title, int limit) {
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        TextView caption = label(title,15);
+        line.addView(caption,new LinearLayout.LayoutParams(0,-2,1f));
+        Button minus = new Button(this), value = new Button(this), plus = new Button(this);
+        minus.setText("−"); plus.setText("＋");
+        minus.setContentDescription(title+" 減少一像素");
+        plus.setContentDescription(title+" 增加一像素");
+        value.setContentDescription(title+" 歸零");
+        minus.setMinimumWidth(0); minus.setMinWidth(0);
+        plus.setMinimumWidth(0); plus.setMinWidth(0);
+        value.setMinimumWidth(0); value.setMinWidth(0);
+        float density = getResources().getDisplayMetrics().density;
+        int buttonWidth = Math.round(48*density), valueWidth = Math.round(78*density);
+        line.addView(minus,new LinearLayout.LayoutParams(buttonWidth,-2));
+        line.addView(value,new LinearLayout.LayoutParams(valueWidth,-2));
+        line.addView(plus,new LinearLayout.LayoutParams(buttonWidth,-2));
+        Runnable refresh = () -> {
+            int v = Math.max(-limit,Math.min(limit,settings.getInt(key,0)));
+            value.setText((v>0?"+":"")+v+" px");
+            minus.setEnabled(v>-limit);
+            plus.setEnabled(v<limit);
+        };
+        minus.setOnClickListener(v -> { settings.edit().putInt(key,Math.max(-limit,settings.getInt(key,0)-1)).apply(); refresh.run(); });
+        plus.setOnClickListener(v -> { settings.edit().putInt(key,Math.min(limit,settings.getInt(key,0)+1)).apply(); refresh.run(); });
+        value.setOnClickListener(v -> { settings.edit().putInt(key,0).apply(); refresh.run(); });
+        root.addView(line);
+        refresh.run();
     }
 
     private void updateOverlayIfEnabled() {
