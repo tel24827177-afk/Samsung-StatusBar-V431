@@ -61,6 +61,8 @@ public class OverlayService extends AccessibilityService {
     private String lastInnerBaseScene;
     private String lastInnerAppIdentity = "";
     private boolean innerPopupPresent;
+    private String outerPreflightKey, outerLastStatus;
+    private int outerPreflightRetries;
     // TEST123: retain only verified numeric corrections across overlay recreation.
     // Bounded, in-memory, scoped to base scene, geometry and current settings.
     private final java.util.LinkedHashMap<String,int[]> pixelCorrectionCache = new java.util.LinkedHashMap<>();
@@ -1430,7 +1432,7 @@ public class OverlayService extends AccessibilityService {
         pixelBusy=false;
         v.setAlpha(1f);
         pixelNavigationReport=report;
-        traceNavigation("#"+navigationWakeSequence+" 像素對位第"+pixelAttemptCount+"次｜"+report);
+        traceNavigation("#"+navigationWakeSequence+" "+(pixelAttemptKey!=null && pixelAttemptKey.startsWith("outer:") ? "外螢幕 " : "")+"像素對位第"+pixelAttemptCount+"次｜"+report);
         if (pixelRetryNeeded && pixelAttemptView==v && pixelAttemptKey!=null
                 && pixelAttemptKey.equals(pixelCurrentKey)) {
             final String key=pixelAttemptKey;
@@ -1461,6 +1463,14 @@ public class OverlayService extends AccessibilityService {
         String cache=outerPixelCacheKey(scene,bounds);
         return cache==null ? null : cache+":wake"+navigationWakeSequence+":visit"+pixelVisitGeneration;
     }
+    private void outerAlignmentStatus(String status) {
+        String report="外螢幕｜"+status;
+        if (!report.equals(outerLastStatus)) {
+            outerLastStatus=report;
+            pixelNavigationReport=report;
+            traceNavigation("#"+navigationWakeSequence+" "+report);
+        }
+    }
     private void queueOuterPixelAlignment(NavigationColorView v,Rect bounds,boolean nativeVisible) {
         if (!show("navigation_outer_pixel_align",false)) {
             pixelCurrentKey=null;
@@ -1470,7 +1480,8 @@ public class OverlayService extends AccessibilityService {
         String scene=innerNavigationScene(bounds);
         String cache=outerPixelCacheKey(scene,bounds);
         String visit=cache==null ? "outer:disabled:"+bounds.toShortString() : cache;
-        boolean transientScene=scene.startsWith("通知面板") || scene.startsWith("過渡");
+        boolean transientScene=scene.startsWith("通知面板") || scene.startsWith("過渡")
+            || "背景未確認".equals(scene);
         if (!transientScene && !visit.equals(pixelVisitIdentity)) {
             pixelVisitIdentity=visit;
             pixelVisitGeneration++;
@@ -1478,12 +1489,14 @@ public class OverlayService extends AccessibilityService {
             pixelAttemptCount=0; pixelRetryNeeded=false;
             pixelPendingKey=null; pixelPendingView=null;
             pixelLastRestoreTrace=null; pixelVerifiedCacheKey=null;
+            outerPreflightKey=null; outerPreflightRetries=0; outerLastStatus=null;
             v.setPixelCorrection(0,0);
         }
         String key=nativeVisible ? outerPixelSceneKey(scene,bounds) : null;
         pixelCurrentKey=key;
         if (cache==null) {
             if (!transientScene) v.setPixelCorrection(0,0);
+            outerAlignmentStatus(transientScene ? "場景過渡，等待確認" : "此場景未啟用像素定位");
             return;
         }
         int[] cached=pixelCorrectionCache.get(cache);
@@ -1491,12 +1504,15 @@ public class OverlayService extends AccessibilityService {
             // No capture on shade, floating windows, hidden native bar or uncertain state.
             if (cached!=null && (innerPopupPresent || transientScene || !nativeVisible))
                 v.setPixelCorrection(cached[0],cached[1]);
+            outerAlignmentStatus((!nativeVisible ? "原廠導覽列未回報可見" : "浮窗／場景過渡")
+                +(cached!=null ? "，保留同場景已驗證座標" : "，保留手動位置"));
             return;
         }
         boolean same=v==pixelAttemptView && key.equals(pixelAttemptKey);
         if (same && (!pixelRetryNeeded || pixelAttemptCount>=2)) return;
         if (v==pixelPendingView && key.equals(pixelPendingKey)) return;
         if (pixelBusy) return;
+        if (!key.equals(outerPreflightKey)) { outerPreflightKey=key; outerPreflightRetries=0; }
         if (!same) {
             if (cached!=null) v.setPixelCorrection(cached[0],cached[1]);
             else v.setPixelCorrection(0,0);
@@ -1510,16 +1526,29 @@ public class OverlayService extends AccessibilityService {
         handler.postDelayed(() -> {
             if (v!=pixelPendingView || !key.equals(pixelPendingKey)) return;
             pixelPendingView=null; pixelPendingKey=null;
-            if (!pixelStillValid(v,key,expected) || pixelBusy) return;
+            if (!pixelStillValid(v,key,expected) || pixelBusy) {
+                outerAlignmentStatus("辨識前畫面尚未穩定");
+                if (navigationOverlay==v && key.equals(pixelCurrentKey) && outerPreflightRetries<2) {
+                    outerPreflightRetries++;
+                    handler.postDelayed(() -> {
+                        if (navigationOverlay==v && key.equals(pixelCurrentKey) && isScreenInteractive())
+                            syncNavigationOverlay();
+                    },650L);
+                }
+                return;
+            }
             if (v!=pixelAttemptView || !key.equals(pixelAttemptKey)) {
                 pixelAttemptCount=0; pixelRetryNeeded=false;
             }
             pixelAttemptView=v; pixelAttemptKey=key;
             pixelLastAttemptAt=android.os.SystemClock.elapsedRealtime();
             pixelAttemptCount++;
-            pixelRetryNeeded=pixelAttemptCount==1 && navigationWakeAt>=0
-                && pixelLastAttemptAt-navigationWakeAt<5000L;
-            pixelRetryAt=Math.max(pixelLastAttemptAt+2000L,navigationWakeAt+4800L);
+            // TEST125: also confirm ordinary app entries, not just wake events.
+            pixelRetryNeeded=pixelAttemptCount==1;
+            pixelRetryAt=pixelLastAttemptAt+2000L;
+            if (navigationWakeAt>=0 && pixelLastAttemptAt-navigationWakeAt<5000L)
+                pixelRetryAt=Math.max(pixelRetryAt,navigationWakeAt+4800L);
+            outerLastStatus=null;
             beginPixelAlignment(v,key,expected);
         },delay);
     }
