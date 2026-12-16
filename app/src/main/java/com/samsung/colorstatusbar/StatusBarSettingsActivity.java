@@ -369,17 +369,26 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addCheckBox("rainbow_bg", "背景也七彩循環變色", false);
         addSlider("rainbow_period", "七彩循環週期", 7, 2, 30, " 秒");
         heading("底部導覽列同步變色（實驗）", 18);
-        addCheckBox("navigation_color_enabled", "底部三鍵跟隨狀態列時間顏色", false);
+        addCheckBox("navigation_color_enabled", "底部三鍵跟隨狀態列七彩變色", false);
+        addCheckBox("navigation_individual_colors", "三鍵不同顏色（關閉＝三鍵同色）", true);
         note("免 Root 透明圖層，不修改原廠按鍵、不攔截觸控。先測試手機窄版直向三鍵；手勢、寬螢幕、鍵盤及鎖屏不顯示。三星系統可能遮住圖層或仍顯示白色原鍵，若重疊請關閉。");
         addSlider("navigation_icon_size", "導覽鍵圖案大小", 20, 14, 28, " dp");
         addSlider("navigation_spread", "左右導覽鍵離中心距離", 29, 20, 36, " %");
         addSlider("navigation_vertical", "導覽鍵上下微調（10＝置中）", 10, 0, 20, " dp");
         addCheckBox("navigation_reverse", "交換最近使用與返回圖案位置", false);
+        heading("三鍵獨立位置微調（12＝原位）", 16);
+        addSlider("navigation_recent_x", "最近使用鍵｜左右", 12, 0, 24, " dp");
+        addSlider("navigation_recent_y", "最近使用鍵｜上下", 12, 0, 24, " dp");
+        addSlider("navigation_home_x", "主畫面鍵｜左右", 12, 0, 24, " dp");
+        addSlider("navigation_home_y", "主畫面鍵｜上下", 12, 0, 24, " dp");
+        addSlider("navigation_back_x", "返回鍵｜左右", 12, 0, 24, " dp");
+        addSlider("navigation_back_y", "返回鍵｜上下", 12, 0, 24, " dp");
+        note("小於12向左／上，大於12向右／下。只移動彩色圖案，原廠觸控區不變。");
         Button navDiagnostic = new Button(this);
         navDiagnostic.setText("查看底部導覽列診斷");
         root.addView(navDiagnostic);
         navDiagnostic.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-            .setTitle("TEST97 導覽列診斷")
+            .setTitle("TEST98 導覽列診斷")
             .setMessage(OverlayService.navigationDiagnostic)
             .setPositiveButton("關閉", null).show());
         note("以下七個色碼是七彩循環的顏色；修改後按右邊的儲存即可套用。");
