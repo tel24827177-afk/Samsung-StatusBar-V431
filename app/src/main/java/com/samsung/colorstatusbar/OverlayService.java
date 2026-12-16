@@ -297,6 +297,25 @@ public class OverlayService extends AccessibilityService {
         navigationTraceBucket = -1;
         nativeNavigationBucket = -2;
         navigationWakeSequence++;
+        // TEST129: invalidate callbacks from a previous cover unlock, including
+        // SCREEN_ON followed immediately by USER_PRESENT on the same view.
+        if (show("navigation_outer_pixel_align",false)) {
+            try {
+                Rect cover=wm.getCurrentWindowMetrics().getBounds();
+                if (cover.width()<dp(600) && cover.width()<cover.height()) {
+                    if (pixelBusy && navigationOverlay!=null && !navigationOverlayInner) {
+                        pixelSerial++; pixelBusy=false; navigationOverlay.setAlpha(1f);
+                    }
+                    pixelPendingKey=null; pixelPendingView=null;
+                    pixelAttemptKey=null; pixelAttemptView=null;
+                    pixelAttemptCount=0; pixelRetryNeeded=false;
+                    outerPreflightKey=null; outerPreflightRetries=0;
+                    outerWakePollSequence=navigationWakeSequence;
+                    outerWakePollCount=0; outerWakePollPending=false;
+                    outerRestoredView=null; outerRestoredKey=null;
+                }
+            } catch (RuntimeException ignored) {}
+        }
         if (show("navigation_color_enabled", false)) traceNavigation("#" + navigationWakeSequence + " 亮屏／解鎖事件");
         int settleMs = opt("navigation_wake_settle_seconds", 0, 0, 30)*1000;
         if (settleMs > 0) handler.postDelayed(wakeGeometryCheck, settleMs + 50L);
@@ -1570,7 +1589,7 @@ public class OverlayService extends AccessibilityService {
             if (outerWakePollSequence!=sequence) return;
             outerWakePollPending=false;
             if (sequence!=navigationWakeSequence || navigationWakeAt<0 || !isScreenInteractive()
-                    || navigationOverlay!=v || navigationOverlayInner
+                    || navigationOverlay==null || navigationOverlayInner
                     || !show("navigation_outer_pixel_align",false)) return;
             syncNavigationOverlay();
         },400L);
@@ -1615,7 +1634,9 @@ public class OverlayService extends AccessibilityService {
             return;
         }
         boolean same=v==pixelAttemptView && key.equals(pixelAttemptKey);
-        if (same && (!pixelRetryNeeded || pixelAttemptCount>=2)) return;
+        boolean nearWake=navigationWakeAt>=0 && android.os.SystemClock.elapsedRealtime()-navigationWakeAt<8500L;
+        int limit=nearWake ? 3 : 2;
+        if (same && (!pixelRetryNeeded || pixelAttemptCount>=limit)) return;
         if (v==pixelPendingView && key.equals(pixelPendingKey)) return;
         if (!same && (outerRestoredView!=v || !cache.equals(outerRestoredKey))) {
             if (!restoreOuterWakeCorrection(v,cache,scene,bounds)) v.setPixelCorrection(0,0);
@@ -1649,10 +1670,11 @@ public class OverlayService extends AccessibilityService {
             pixelLastAttemptAt=android.os.SystemClock.elapsedRealtime();
             pixelAttemptCount++;
             // TEST125: also confirm ordinary app entries, not just wake events.
-            pixelRetryNeeded=pixelAttemptCount==1;
+            boolean wakeVisit=navigationWakeAt>=0 && pixelLastAttemptAt-navigationWakeAt<8500L;
+            pixelRetryNeeded=pixelAttemptCount==1 || (wakeVisit && pixelAttemptCount==2);
             pixelRetryAt=pixelLastAttemptAt+2000L;
-            if (navigationWakeAt>=0 && pixelLastAttemptAt-navigationWakeAt<5000L)
-                pixelRetryAt=Math.max(pixelRetryAt,navigationWakeAt+3200L);
+            if (wakeVisit)
+                pixelRetryAt=Math.max(pixelRetryAt,navigationWakeAt+(pixelAttemptCount==1?3200L:6000L));
             outerLastStatus=null;
             beginPixelAlignment(v,key,expected);
         },delay);
@@ -1883,7 +1905,9 @@ public class OverlayService extends AccessibilityService {
                 if(inner) {
                     navigationOverlay.setInnerAnchors(innerX,innerY);
                     navigationOverlay.setInnerExpectedOrigin(bounds.left,bounds.bottom-drawingHeight);
-                }
+                } else if (show("navigation_outer_pixel_align",false)) {
+                    navigationOverlay.setInnerExpectedOrigin(bounds.left,bounds.bottom-drawingHeight);
+                } else navigationOverlay.clearExpectedOrigin();
                 if (navigationDensityDpi != densityDpi) {
                     navigationDensityDpi = densityDpi;
                     configureNavigationView(navigationOverlay);
@@ -1924,6 +1948,8 @@ public class OverlayService extends AccessibilityService {
             if(inner) {
                 v.setInnerAnchors(innerX,innerY);
                 v.setInnerExpectedOrigin(bounds.left,bounds.bottom-drawingHeight);
+            } else if (show("navigation_outer_pixel_align",false)) {
+                v.setInnerExpectedOrigin(bounds.left,bounds.bottom-drawingHeight);
             }
             applyNavigationColors(v);
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w,drawingHeight,
@@ -1943,7 +1969,7 @@ public class OverlayService extends AccessibilityService {
             navigationOverlayInner=inner;
             navigationWidth=w; navigationHeight=drawingHeight; navigationY=y;
             navigationDensityDpi=densityDpi;
-            if (inner) {
+            if (inner || show("navigation_outer_pixel_align",false)) {
                 v.addOnLayoutChangeListener((view,l,t,r,b,ol,ot,or,ob) -> {
                     if (navigationOverlay == v) v.invalidate();
                 });
