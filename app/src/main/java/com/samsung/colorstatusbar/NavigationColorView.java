@@ -21,12 +21,30 @@ final class NavigationColorView extends View {
     private int homeCorner;
     // Inner display: independent absolute local anchors from native node bounds or manual percentages.
     private float[] innerX, innerY;
+    // TEST115: translate the calibrated logical origin to the actual overlay origin.
+    private boolean hasInnerExpectedOrigin;
+    private int expectedX, expectedY, correctionX, correctionY;
+    private final int[] actualOrigin = new int[2];
+    void setInnerExpectedOrigin(int x, int y) {
+        hasInnerExpectedOrigin = true;
+        expectedX = x; expectedY = y;
+        updateInnerOrigin();
+    }
+    private void updateInnerOrigin() {
+        if (!hasInnerExpectedOrigin || !isLaidOut()) return;
+        getLocationOnScreen(actualOrigin);
+        int x = expectedX - actualOrigin[0], y = expectedY - actualOrigin[1];
+        if (x != correctionX || y != correctionY) {
+            correctionX = x; correctionY = y;
+            invalidate();
+        }
+    }
     void setInnerAnchors(float[] x, float[] y) {
         if (java.util.Arrays.equals(innerX,x) && java.util.Arrays.equals(innerY,y)) return;
         innerX=x==null?null:x.clone(); innerY=y==null?null:y.clone(); invalidate();
     }
-    private float innerCenterX(int i) { return Math.max(size/2f,Math.min(getWidth()-size/2f,innerX[i]+dx[i]+fine[i][0])); }
-    private float innerCenterY(int i) { return clampY(innerY[i]+vertical+dy[i]+fine[i][1]); }
+    private float innerCenterX(int i) { return Math.max(size/2f,Math.min(getWidth()-size/2f,innerX[i]+dx[i]+fine[i][0])) + correctionX; }
+    private float innerCenterY(int i) { return clampY(innerY[i]+vertical+dy[i]+fine[i][1]) + correctionY; }
     // TEST106: small, independent coverage margin for the native Home outline.
     private int homeCoverage;
     private int recentGapAdjust, recentCoverage;
@@ -60,6 +78,7 @@ final class NavigationColorView extends View {
         return clampY(getHeight()/2f + vertical - 3f*referenceScale + dy[2] + fine[2][1] - 2f);
     }
     String allCentersDiagnostic(int x, int y) {
+        updateInnerOrigin();
         return "左鍵中心 " + (x+recentCenterX()) + "," + (y+recentCenterY())
             + "｜左鍵線距 " + recentGap() + " px｜左鍵筆畫 " + recentStroke() + " px"
             + "｜主鍵中心 " + homeCenterDiagnostic(x,y)
@@ -133,6 +152,7 @@ final class NavigationColorView extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+        updateInnerOrigin();
         float y = recentCenterY();
         float recentX = recentCenterX();
         float backX = backCenterX();
