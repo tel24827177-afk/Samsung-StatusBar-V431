@@ -57,6 +57,9 @@ public class OverlayService extends AccessibilityService {
     private NavigationColorView navigationOverlay;
     private int navigationWidth, navigationHeight, navigationY, navigationDensityDpi;
     private boolean navigationOverlayInner;
+    // TEST115: keep the underlying scene while SystemUI overlays it.
+    private String lastInnerBaseScene;
+    private int lastInnerSceneWidth, lastInnerSceneHeight;
     // TEST105: remember geometry transitions, not a transient visibility bit.
     private boolean navigationSawWide, navigationKnownThreeButton;
     static volatile String navigationDiagnostic = "尚未啟動彩色狀態列服務";
@@ -273,7 +276,9 @@ public class OverlayService extends AccessibilityService {
         handler.postDelayed(wakeGeometryCheck, 250L);
         handler.postDelayed(wakeGeometryCheck, 650L);
         handler.postDelayed(wakeGeometryCheck, 1000L);
-        handler.postDelayed(finishWakeCheck, 1500L);
+        handler.postDelayed(wakeGeometryCheck, 1500L);
+        handler.postDelayed(wakeGeometryCheck, 2200L);
+        handler.postDelayed(finishWakeCheck, 3000L);
     }
     private final BroadcastReceiver powerReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -376,7 +381,7 @@ public class OverlayService extends AccessibilityService {
             (event.getEventType() == AccessibilityEvent.TYPE_WINDOWS_CHANGED
              || event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
         handler.postDelayed(deferredGeometryCheck,
-            windowTransition && show("navigation_inner_enabled",false) ? 60L : 200L);
+            windowTransition && show("navigation_inner_enabled",false) ? 32L : 200L);
     }
 
     @Override public void onInterrupt() { }
@@ -1094,9 +1099,14 @@ public class OverlayService extends AccessibilityService {
         for(int i=0;i<3;i++) for(int j=i+1;j<3;j++) if(Rect.intersects(found[i],found[j])) return null;
         return found;
     }
-    // TEST114: classify the underlying layout, not the floating settings window.
+    // TEST115: classify underlying layout separately from notification shade.
     // Use only window metadata and root package; never inspect app text or pixels.
     private String innerNavigationScene(Rect screen) {
+        if (lastInnerSceneWidth != screen.width() || lastInnerSceneHeight != screen.height()) {
+            lastInnerBaseScene = null;
+            lastInnerSceneWidth = screen.width();
+            lastInnerSceneHeight = screen.height();
+        }
         try {
             int launcherLayer = Integer.MIN_VALUE;
             int appLayer = Integer.MIN_VALUE;
@@ -1133,9 +1143,9 @@ public class OverlayService extends AccessibilityService {
                 if (systemUI || type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM) {
                     boolean topPanel = r.top <= screen.top + dp(96)
                         && r.width() >= screen.width() * .30f
-                        && r.height() >= screen.height() * .15f;
+                        && r.height() >= dp(96);
                     if (topPanel && (systemUI || (pkg.isEmpty() && active))) {
-                        if (active || large || r.height() >= screen.height()*.35f) {
+                        if (active || large || r.height() >= screen.height()*.25f) {
                             shadeLayer = Math.max(shadeLayer, window.getLayer());
                             shadeFocused |= active;
                         }
@@ -1156,19 +1166,28 @@ public class OverlayService extends AccessibilityService {
                 }
             }
             int baseLayer = Math.max(launcherLayer, appLayer);
-            if (shadeLayer != Integer.MIN_VALUE && (shadeFocused || shadeLayer >= baseLayer))
-                return "通知面板";
+            String base = null;
             if (settingsSmall && settingsActive && !show("navigation_inner_popup_preview", true))
-                return "一般APP（預覽關閉）";
-            // A real app behind our popup (including either half of split screen)
-            // must use ordinary app anchors. Never force the launcher profile
-            // solely because the settings window is small.
-            if (appLayer != Integer.MIN_VALUE && appLayer >= launcherLayer)
-                return appCount > 1 ? "分割／多視窗APP" : "一般APP";
-            if (launcherLayer != Integer.MIN_VALUE || activeLauncher)
-                return settingsSmall ? "主畫面浮窗預覽" : "三星主畫面";
-            return "一般APP（背景未確認）";
-        } catch (RuntimeException ignored) { return "一般APP（視窗未取得）"; }
+                base = "一般APP（預覽關閉）";
+            else if (appLayer != Integer.MIN_VALUE && appLayer >= launcherLayer)
+                base = appCount > 1 ? "分割／多視窗APP" : "一般APP";
+            else if (launcherLayer != Integer.MIN_VALUE || activeLauncher)
+                base = settingsSmall ? "主畫面浮窗預覽" : "三星主畫面";
+
+            // The shade is not a new app layout. Keep the last confirmed base
+            // because Samsung may temporarily drop or reorder underlying windows.
+            if (shadeLayer != Integer.MIN_VALUE && (shadeFocused || shadeLayer >= baseLayer)) {
+                String retained = lastInnerBaseScene != null ? lastInnerBaseScene : base;
+                return "通知面板／" + (retained != null ? retained : "背景未確認");
+            }
+            if (base != null) {
+                lastInnerBaseScene = base;
+                return base;
+            }
+            return lastInnerBaseScene != null ? "過渡／" + lastInnerBaseScene : "背景未確認";
+        } catch (RuntimeException ignored) {
+            return lastInnerBaseScene != null ? "過渡／" + lastInnerBaseScene : "背景未確認";
+        }
     }
 
     private void syncNavigationOverlay() {
@@ -1245,7 +1264,7 @@ public class OverlayService extends AccessibilityService {
                         innerY=new float[]{bottom/2f,bottom/2f,bottom/2f};
                         String scene = innerNavigationScene(bounds);
                         innerLauncherProfile = show("navigation_inner_launcher_profile",true)
-                            && ("三星主畫面".equals(scene) || "主畫面浮窗預覽".equals(scene));
+                            && (scene.endsWith("三星主畫面") || scene.endsWith("主畫面浮窗預覽"));
                         if (innerLauncherProfile) {
                             // Extra transparent drawing area above the bar; all touches pass through.
                             int extra = dp(64);
@@ -1285,6 +1304,9 @@ public class OverlayService extends AccessibilityService {
             long sinceWake = navigationWakeAt < 0 ? Long.MAX_VALUE :
                 android.os.SystemClock.elapsedRealtime() - navigationWakeAt;
             int settleMs = opt("navigation_wake_settle_seconds", 0, 0, 30)*1000;
+            // The wide display can publish a temporary SystemUI layout just after unlock.
+            // Keep the outer-screen behavior and user-selected longer wait unchanged.
+            if (inner) settleMs = Math.max(settleMs, 350);
             if (sinceWake < settleMs) {
                 navigationDiagnostic = "亮屏等待原廠版面穩定｜" + sinceWake + "/" + settleMs + " ms｜" + details;
                 removeNavigationOverlay();
@@ -1295,7 +1317,10 @@ public class OverlayService extends AccessibilityService {
             int densityDpi = getResources().getDisplayMetrics().densityDpi;
             if (navigationOverlay != null && navigationWidth==w &&
                     navigationHeight==drawingHeight && navigationY==y && navigationOverlayInner==inner) {
-                if(inner) navigationOverlay.setInnerAnchors(innerX,innerY);
+                if(inner) {
+                    navigationOverlay.setInnerAnchors(innerX,innerY);
+                    navigationOverlay.setInnerExpectedOrigin(bounds.left,bounds.bottom-drawingHeight);
+                }
                 if (navigationDensityDpi != densityDpi) {
                     navigationDensityDpi = densityDpi;
                     configureNavigationView(navigationOverlay);
@@ -1331,7 +1356,10 @@ public class OverlayService extends AccessibilityService {
             removeNavigationOverlay();
             NavigationColorView v = new NavigationColorView(this);
             configureNavigationView(v,inner);
-            if(inner) v.setInnerAnchors(innerX,innerY);
+            if(inner) {
+                v.setInnerAnchors(innerX,innerY);
+                v.setInnerExpectedOrigin(bounds.left,bounds.bottom-drawingHeight);
+            }
             applyNavigationColors(v);
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w,drawingHeight,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -1350,6 +1378,11 @@ public class OverlayService extends AccessibilityService {
             navigationOverlayInner=inner;
             navigationWidth=w; navigationHeight=drawingHeight; navigationY=y;
             navigationDensityDpi=densityDpi;
+            if (inner) {
+                v.addOnLayoutChangeListener((view,l,t,r,b,ol,ot,or,ob) -> {
+                    if (navigationOverlay == v) v.invalidate();
+                });
+            }
             navigationDiagnostic = "已建立圖層（不代表系統可見）｜" + details;
         } catch (RuntimeException error) {
             navigationDiagnostic = "圖層建立失敗：" + error.getClass().getSimpleName();
