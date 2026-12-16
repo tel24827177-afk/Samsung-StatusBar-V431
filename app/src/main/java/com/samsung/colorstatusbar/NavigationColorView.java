@@ -13,6 +13,7 @@ final class NavigationColorView extends View {
     private final int[] colors = new int[3];
     private float size, spread, vertical;
     private boolean reverse;
+    private final float[] dx = new float[3], dy = new float[3];
 
     NavigationColorView(Context context) {
         super(context);
@@ -31,6 +32,18 @@ final class NavigationColorView extends View {
         invalidate();
     }
 
+    void configureOffsets(int recentX, int recentY, int homeX, int homeY, int backX, int backY) {
+        float d = getResources().getDisplayMetrics().density;
+        dx[0]=recentX*d; dy[0]=recentY*d;
+        dx[1]=homeX*d; dy[1]=homeY*d;
+        dx[2]=backX*d; dy[2]=backY*d;
+        invalidate();
+    }
+
+    private float clampY(float y) {
+        return Math.max(size/2f, Math.min(getHeight()-size/2f, y));
+    }
+
     void setColors(int recent, int home, int backColor) {
         if (colors[0] == recent && colors[1] == home && colors[2] == backColor) return;
         colors[0] = recent; colors[1] = home; colors[2] = backColor;
@@ -40,10 +53,12 @@ final class NavigationColorView extends View {
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         float half = getWidth() / 2f;
-        float y = Math.max(size/2f, Math.min(getHeight()-size/2f, getHeight()/2f + vertical));
+        float centerY = getHeight()/2f + vertical;
+        float y = clampY(centerY + dy[0]);
         float side = getWidth() * spread;
-        float recentX = half + (reverse ? side : -side);
-        float backX = half + (reverse ? -side : side);
+        float recentX = half + (reverse ? side : -side) + dx[0];
+        float backX = half + (reverse ? -side : side) + dx[2];
+        float homeX = half + dx[1];
         paint.setStrokeWidth(Math.max(1f, size * .105f));
         paint.setColor(colors[0]);
         for (int i=-1; i<=1; i++) {
@@ -52,8 +67,10 @@ final class NavigationColorView extends View {
         }
         paint.setColor(colors[1]);
         float r = size*.43f;
-        canvas.drawRoundRect(half-r,y-r,half+r,y+r,r*.65f,r*.65f,paint);
+        y = clampY(centerY + dy[1]);
+        canvas.drawRoundRect(homeX-r,y-r,homeX+r,y+r,r*.65f,r*.65f,paint);
         paint.setColor(colors[2]);
+        y = clampY(centerY + dy[2]);
         back.reset();
         back.moveTo(backX+size*.22f,y-size*.44f);
         back.lineTo(backX-size*.22f,y);
