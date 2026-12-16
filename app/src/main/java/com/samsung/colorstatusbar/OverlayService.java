@@ -111,6 +111,7 @@ public class OverlayService extends AccessibilityService {
     }
     // Bounded wake/unlock reconciliation; no new perpetual polling or wakelock.
     private boolean wakeChecksPending;
+    private boolean navigationRecoveryAttempted;
     private final Runnable wakeGeometryCheck = () -> {
         if (!connected || !canRender() || !isScreenInteractive()) return;
         if (overlay == null) {
@@ -149,11 +150,14 @@ public class OverlayService extends AccessibilityService {
         handler.removeCallbacks(rebuildTask);
         if (!show("enabled", false)) return;
         wakeChecksPending = true;
+        navigationRecoveryAttempted = false;
         wakeGeometryCheck.run();
+        handler.postDelayed(wakeGeometryCheck, 32L);
         handler.postDelayed(wakeGeometryCheck, 80L);
         handler.postDelayed(wakeGeometryCheck, 250L);
         handler.postDelayed(wakeGeometryCheck, 650L);
-        handler.postDelayed(finishWakeCheck, 1200L);
+        handler.postDelayed(wakeGeometryCheck, 1000L);
+        handler.postDelayed(finishWakeCheck, 1500L);
     }
     private final BroadcastReceiver powerReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -978,11 +982,25 @@ public class OverlayService extends AccessibilityService {
                     navigationHeight==bottom && navigationY==y) {
                 int[] location = new int[2];
                 navigationOverlay.getLocationOnScreen(location);
+                // A matching cached size does not guarantee a correct actual window.
+                // Recreate at most once during each wake reconciliation, after layout.
+                if (wakeChecksPending && !navigationRecoveryAttempted &&
+                        navigationOverlay.isLaidOut() &&
+                        (Math.abs(location[0] - bounds.left) > 1 ||
+                         Math.abs(location[1] - (bounds.bottom-bottom)) > 1 ||
+                         navigationOverlay.getWidth() != w ||
+                         navigationOverlay.getHeight() != bottom)) {
+                    navigationRecoveryAttempted = true;
+                    removeNavigationOverlay();
+                    syncNavigationOverlay();
+                    return;
+                }
                 navigationDiagnostic = "圖層已存在（不代表系統可見）｜" + details
                     + "｜實際座標 " + location[0] + "," + location[1]
                     + "｜預期 Y " + (bounds.bottom-bottom)
                     + "｜圖層尺寸 " + navigationOverlay.getWidth() + "x" + navigationOverlay.getHeight()
-                    + "｜亮屏校正中 " + wakeChecksPending;
+                    + "｜亮屏校正中 " + wakeChecksPending
+                    + "｜亮屏重建 " + navigationRecoveryAttempted;
                 return;
             }
             removeNavigationOverlay();
