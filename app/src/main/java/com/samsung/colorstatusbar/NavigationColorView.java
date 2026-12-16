@@ -61,6 +61,17 @@ final class NavigationColorView extends View {
         invalidate();
     }
 
+    // Use one formula for diagnostics and actual drawing; no new alignment offsets.
+    private float homeCenterX() {
+        return getWidth()/2f + 3f*referenceScale + dx[1] + fine[1][0] - 2f;
+    }
+    private float homeCenterY() {
+        return clampY(getHeight()/2f + vertical - 3f*referenceScale + dy[1] + fine[1][1] - 2f);
+    }
+    String homeCenterDiagnostic(int x, int y) {
+        return (x + homeCenterX()) + "," + (y + homeCenterY());
+    }
+
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         float half = getWidth() / 2f + 3f * referenceScale;
@@ -69,7 +80,7 @@ final class NavigationColorView extends View {
         float side = getWidth() * spread;
         float recentX = half + (reverse ? side : -side) + dx[0] + fine[0][0];
         float backX = half + (reverse ? -side : side) + dx[2] + fine[2][0] - 2f;
-        float homeX = half + dx[1] + fine[1][0] - 2f;
+        float homeX = homeCenterX();
         paint.setStrokeWidth(Math.max(1f, size * .105f - 3f * referenceScale + fine[0][4] + 1f));
         paint.setColor(colors[0]);
         float gap = Math.max(2f,size*.30f + fine[0][2]/2f);
@@ -83,7 +94,7 @@ final class NavigationColorView extends View {
         float r = Math.max(2f, size*.43f - 2f * referenceScale);
         float hw = Math.max(2f,r + fine[1][2]/2f), hh = Math.max(2f,r + fine[1][3]/2f);
         float corner = Math.max(0f,Math.min(Math.min(hw,hh),r*.65f+homeCorner));
-        y = clampY(centerY + dy[1] + fine[1][1] - 2f);
+        y = homeCenterY();
         canvas.drawRoundRect(homeX-hw,y-hh,homeX+hw,y+hh,corner,corner,paint);
         paint.setColor(colors[2]);
         paint.setStrokeWidth(Math.max(1f,size*.105f - 3f * referenceScale + fine[2][4] + 1f));
