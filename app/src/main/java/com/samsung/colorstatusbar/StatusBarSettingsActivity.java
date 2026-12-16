@@ -376,7 +376,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         heading("外螢幕原廠三鍵自動對位（獨立設定）",18);
         addCheckBox("navigation_outer_pixel_align","外螢幕原廠圖案自動對位（主桌面／解鎖）",false);
         addCheckBox("navigation_outer_pixel_apps","外螢幕一般APP也使用像素自動對位",false);
-        note("兩項預設關閉，不影響內螢幕原設定。開啟後僅在外屏直向三鍵模式、解鎖及穩定場景短暫擷取完整螢幕至記憶體，只分析底部三鍵，不儲存、不上傳。一般APP需另行開啟；鎖屏、通知面板、鍵盤、浮窗不主動截圖。一般場景最多兩次辨識；解鎖後最多三次複查。辨識失敗保留手動定位或同場景已驗證位置。");
+        note("兩項預設關閉，不影響內螢幕原設定。開啟後僅在外屏直向三鍵模式、解鎖及穩定場景短暫擷取完整螢幕至記憶體，只分析底部三鍵，不儲存、不上傳。一般APP需另行開啟；鎖屏、通知面板、鍵盤、浮窗不主動截圖。一般場景最多兩次辨識；解鎖後最多三次複查。外屏本次辨識與上次座標一致時，提前停止複查以減少閃爍。辨識失敗保留手動定位或同場景已驗證位置。");
         LinearLayout outerParent = beginSettingsSection("外螢幕進階手動校正");
         addSlider("navigation_icon_size", "導覽鍵圖案大小", 20, 14, 28, " dp");
         addSlider("navigation_spread", "左右導覽鍵離中心距離", 29, 20, 36, " %");
@@ -565,7 +565,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         t.setPadding(0, dp(8), 0, dp(5));
         return t;
     }
-    // TEST129: UI-only grouping. No preference defaults, keys or rendering paths change.
+    // TEST131: UI-only grouping. No preference defaults, keys or rendering paths change.
     private LinearLayout beginSettingsSection(String name) {
         LinearLayout parent = root;
         Button toggle = new Button(this);
