@@ -67,6 +67,9 @@ public class OverlayService extends AccessibilityService {
     private boolean outerWakePollPending;
     private NavigationColorView outerRestoredView;
     private String outerRestoredKey;
+    // TEST132: keep verified cover calibrations for the current wake only.
+    private final java.util.HashMap<String,Integer> outerVerifiedWake = new java.util.HashMap<>();
+    private int outerWindowUnsupportedWake=-1;
     // TEST123: retain only verified numeric corrections across overlay recreation.
     // Bounded, in-memory, scoped to base scene, geometry and current settings.
     private final java.util.LinkedHashMap<String,int[]> pixelCorrectionCache = new java.util.LinkedHashMap<>();
@@ -493,6 +496,7 @@ public class OverlayService extends AccessibilityService {
             if ("navigation_native_probe".equals(key) || "navigation_inner_enabled".equals(key) || "navigation_outer_pixel_align".equals(key)) configureNativeNavigationProbe();
             if (key.startsWith("navigation_outer_pixel_")) pixelCorrectionCache.keySet().removeIf(k -> k.startsWith("outer:"));
             else pixelCorrectionCache.clear();
+            outerVerifiedWake.clear();
             pixelLastRestoreTrace=null; pixelVerifiedCacheKey=null;
             outerRestoredView=null; outerRestoredKey=null;
             pixelAttemptKey = null; pixelAttemptView = null;
@@ -1325,8 +1329,11 @@ public class OverlayService extends AccessibilityService {
         if (key==null) return;
         pixelCorrectionCache.remove(key);
         pixelCorrectionCache.put(key,new int[]{match[0],match[1]});
-        while (pixelCorrectionCache.size()>24)
-            pixelCorrectionCache.remove(pixelCorrectionCache.keySet().iterator().next());
+        while (pixelCorrectionCache.size()>24) {
+            String oldest=pixelCorrectionCache.keySet().iterator().next();
+            pixelCorrectionCache.remove(oldest);
+            outerVerifiedWake.remove(oldest);
+        }
     }
 
     private boolean restorePixelCorrection(NavigationColorView v,String scene,Rect bounds) {
@@ -1629,6 +1636,36 @@ public class OverlayService extends AccessibilityService {
             syncNavigationOverlay();
         },400L);
     }
+    // Select only the small SystemUI window containing all three native nav
+    // buttons. Never target the foreground app or notification panel.
+    private int coverNavigationWindow(Rect screen,Rect out) {
+        int bottom=navigationHeight;
+        if (bottom<=0 || bottom>dp(80)) return -1;
+        Rect area=new Rect(screen.left,screen.bottom-bottom,screen.right,screen.bottom);
+        int id=-1;
+        try {
+            for (android.view.accessibility.AccessibilityWindowInfo w:getWindows()) {
+                if (w.getType()!=android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM
+                        || w.getDisplayId()!=android.view.Display.DEFAULT_DISPLAY) continue;
+                Rect r=new Rect(); w.getBoundsInScreen(r);
+                if (!area.contains(r) || r.width()<screen.width()*.8f || r.height()<dp(16)) continue;
+                android.view.accessibility.AccessibilityNodeInfo root=w.getRoot();
+                if (root==null) continue;
+                Rect[] found=new Rect[3];
+                try { findNativeButtons(root,area,found,new int[]{0}); }
+                finally { root.recycle(); }
+                if (found[0]==null || found[1]==null || found[2]==null) continue;
+                boolean valid=true;
+                for (Rect b:found) if (!r.contains(b)) valid=false;
+                for (int a=0;a<3;a++) for (int b=a+1;b<3;b++)
+                    if (Rect.intersects(found[a],found[b])) valid=false;
+                if (!valid) continue;
+                if (id!=-1) return -1;
+                id=w.getId(); out.set(r);
+            }
+        } catch(RuntimeException e) { return -1; }
+        return id;
+    }
     private void queueOuterPixelAlignment(NavigationColorView v,Rect bounds,boolean nativeVisible) {
         if (!show("navigation_outer_pixel_align",false)) {
             pixelCurrentKey=null;
@@ -1666,6 +1703,16 @@ public class OverlayService extends AccessibilityService {
             if (!nativeVisible || transientScene) scheduleOuterWakePoll(v);
             if (!restored) outerAlignmentStatus((!nativeVisible ? "原廠導覽列未回報可見" : "浮窗／場景過渡")
                 +"，尚無可用座標");
+            return;
+        }
+        // An exact pixel result measured during this wake can be restored
+        // without hiding the overlay again on each app visit.
+        Integer verifiedWake=outerVerifiedWake.get(cache);
+        if (!pixelBusy && verifiedWake!=null && verifiedWake==navigationWakeSequence
+                && pixelCorrectionCache.containsKey(cache) && !pixelRetryNeeded) {
+            restoreOuterWakeCorrection(v,cache,scene,bounds);
+            pixelPendingView=null; pixelPendingKey=null;
+            outerAlignmentStatus("同輪亮屏已驗證，直接套用座標，不重複截圖");
             return;
         }
         boolean same=v==pixelAttemptView && key.equals(pixelAttemptKey);
@@ -1711,8 +1758,99 @@ public class OverlayService extends AccessibilityService {
             if (wakeVisit)
                 pixelRetryAt=Math.max(pixelRetryAt,navigationWakeAt+(pixelAttemptCount==1?3200L:6000L));
             outerLastStatus=null;
-            beginPixelAlignment(v,key,expected);
+            beginCoverPixelAlignment(v,key,expected);
         },delay);
+    }
+
+    // Android 14+ can capture a single native window without the accessibility
+    // overlay obscuring it. Keep the colored buttons visible on this path.
+    private void beginCoverPixelAlignment(NavigationColorView v,String key,Rect bounds) {
+        if (Build.VERSION.SDK_INT<34 || outerWindowUnsupportedWake==navigationWakeSequence) {
+            beginPixelAlignment(v,key,bounds); return;
+        }
+        Rect window=new Rect();
+        int windowId=coverNavigationWindow(bounds,window);
+        if (windowId<0) { beginPixelAlignment(v,key,bounds); return; }
+        android.accessibilityservice.AccessibilityServiceInfo info=getServiceInfo();
+        if (info==null || (info.getCapabilities() &
+                android.accessibilityservice.AccessibilityServiceInfo.CAPABILITY_CAN_TAKE_SCREENSHOT)==0) {
+            beginPixelAlignment(v,key,bounds); return;
+        }
+        pixelBusy=true;
+        final int serial=++pixelSerial;
+        final int wake=navigationWakeSequence;
+        final float[] centers=v.baseCentersOnScreen();
+        final float density=getResources().getDisplayMetrics().density;
+        pixelNavigationReport="外螢幕｜原廠視窗辨識中（彩色三鍵保持顯示）";
+        // On unsupported/ambiguous results fall back to the previous verified
+        // full-screen method on a subsequent guarded attempt.
+        handler.postDelayed(() -> {
+            if (serial!=pixelSerial || !pixelBusy) return;
+            outerWindowUnsupportedWake=wake;
+            finishPixelAlignment(v,serial,"外屏原廠視窗辨識逾時，保留座標");
+        },1100L);
+        try {
+            takeScreenshotOfWindow(windowId,getMainExecutor(),new AccessibilityService.TakeScreenshotCallback() {
+                @Override public void onSuccess(AccessibilityService.ScreenshotResult result) {
+                    android.hardware.HardwareBuffer buffer=result.getHardwareBuffer();
+                    android.graphics.Bitmap hw=null,bitmap=null;
+                    String report="外螢幕｜原廠視窗未確認圖案，保留座標";
+                    boolean accepted=false;
+                    try {
+                        if (serial!=pixelSerial || !pixelBusy || !pixelStillValid(v,key,bounds)) return;
+                        Rect fresh=new Rect();
+                        if (coverNavigationWindow(bounds,fresh)!=windowId || !fresh.equals(window)) return;
+                        hw=android.graphics.Bitmap.wrapHardwareBuffer(buffer,result.getColorSpace());
+                        if (hw==null || hw.getWidth()!=window.width() || hw.getHeight()!=window.height()
+                                || density<.75f || density>6f) return;
+                        bitmap=hw.copy(android.graphics.Bitmap.Config.ARGB_8888,false);
+                        if (bitmap==null) return;
+                        int radius=NativeNavigationMatcher.radius(density),side=radius*2+1;
+                        int[][] crops=new int[3][side*side];
+                        for (int k=0;k<3;k++) {
+                            int left=Math.round(centers[2*k])-window.left-radius;
+                            int top=Math.round(centers[2*k+1])-window.top-radius;
+                            int x=Math.max(0,left),y=Math.max(0,top);
+                            int right=Math.min(bitmap.getWidth(),left+side),bottom=Math.min(bitmap.getHeight(),top+side);
+                            if (right<=x || bottom<=y) return;
+                            bitmap.getPixels(crops[k],(y-top)*side+x-left,side,x,y,right-x,bottom-y);
+                            // Alpha contrast helps when the native bar has a transparent background.
+                            for (int n=0;n<crops[k].length;n++) {
+                                int p=crops[k][n],a=p>>>24;
+                                crops[k][n]=0xff000000|((((p>>>16)&255)*a/255)<<16)
+                                    |((((p>>>8)&255)*a/255)<<8)|((p&255)*a/255);
+                            }
+                        }
+                        int[] match=NativeNavigationMatcher.match(crops,side,density);
+                        if (match==null || !pixelStillValid(v,key,bounds)) return;
+                        String cache=outerPixelCacheKey(lastInnerBaseScene,bounds);
+                        if (cache==null || !key.startsWith(cache+":wake")) return;
+                        v.setPixelCorrection(match[0],match[1]);
+                        rememberPixelCorrection(cache,match);
+                        outerVerifiedWake.put(cache,wake);
+                        pixelVerifiedCacheKey=cache;
+                        pixelRetryNeeded=false; accepted=true;
+                        report="外螢幕｜原廠視窗無閃爍辨識通過｜水平 "+match[0]+" px｜上下 "+match[1]+" px｜信心 "+match[2];
+                    } catch(RuntimeException | OutOfMemoryError e) {
+                        report="外螢幕｜原廠視窗辨識未完成";
+                    } finally {
+                        if (bitmap!=null) bitmap.recycle();
+                        if (hw!=null) hw.recycle();
+                        buffer.close();
+                        if (serial==pixelSerial && pixelBusy && !accepted && pixelStillValid(v,key,bounds))
+                            outerWindowUnsupportedWake=wake;
+                        finishPixelAlignment(v,serial,report);
+                    }
+                }
+                @Override public void onFailure(int errorCode) {
+                    if (serial==pixelSerial && pixelBusy) outerWindowUnsupportedWake=wake;
+                    finishPixelAlignment(v,serial,"外螢幕｜原廠視窗截圖不可用（"+errorCode+"），保留座標");
+                }
+            });
+        } catch(RuntimeException e) {
+            outerWindowUnsupportedWake=wake;
+            finishPixelAlignment(v,serial,"外螢幕｜原廠視窗截圖不可用");
+        }
     }
 
     private void beginPixelAlignment(NavigationColorView v,String key,Rect bounds) {
@@ -1783,6 +1921,8 @@ public class OverlayService extends AccessibilityService {
                                         if (outerStable) pixelRetryNeeded=false;
                                     }
                                     rememberPixelCorrection(cacheKey,match);
+                                    if (key.startsWith("outer:") && cacheKey!=null)
+                                        outerVerifiedWake.put(cacheKey,navigationWakeSequence);
                                     pixelVerifiedCacheKey=cacheKey;
                                     report=(key.startsWith("outer:") ? "外螢幕｜" : "")+"三鍵辨識通過｜水平 "+match[0]+" px｜上下 "+match[1]+" px｜信心 "+match[2]+(outerStable ? "｜座標一致，停止本輪複查" : "");
                                 }
