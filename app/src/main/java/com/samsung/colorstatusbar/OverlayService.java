@@ -59,6 +59,9 @@ public class OverlayService extends AccessibilityService {
     private boolean navigationOverlayInner;
     // TEST115: keep the underlying scene while SystemUI overlays it.
     private String lastInnerBaseScene;
+    // TEST119: debounce conflicting launcher/app classifications during wake.
+    private String pendingInnerWakeScene;
+    private long pendingInnerWakeAt;
     private int lastInnerSceneWidth, lastInnerSceneHeight;
     // TEST105: remember geometry transitions, not a transient visibility bit.
     private boolean navigationSawWide, navigationKnownThreeButton;
@@ -263,6 +266,8 @@ public class OverlayService extends AccessibilityService {
         if (!show("enabled", false)) return;
         wakeChecksPending = true;
         navigationRecoveryCount = 0;
+        pendingInnerWakeScene = null;
+        pendingInnerWakeAt = 0L;
         navigationWakeAt = android.os.SystemClock.elapsedRealtime();
         navigationTraceBucket = -1;
         nativeNavigationBucket = -2;
@@ -295,7 +300,8 @@ public class OverlayService extends AccessibilityService {
                     int[] beforeOff = new int[2];
                     navigationOverlay.getLocationOnScreen(beforeOff);
                     traceNavigation("#" + navigationWakeSequence + " 熄屏前｜"
-                        + navigationOverlay.allCentersDiagnostic(beforeOff[0], beforeOff[1]));
+                        + navigationOverlay.allCentersDiagnostic(beforeOff[0], beforeOff[1])
+                        + "｜熄屏前配置 " + navigationDiagnostic);
                 }
                 navigationWakeAt = -1L;
                 removeNavigationOverlay();
@@ -1110,6 +1116,8 @@ public class OverlayService extends AccessibilityService {
     private String innerNavigationScene(Rect screen) {
         if (lastInnerSceneWidth != screen.width() || lastInnerSceneHeight != screen.height()) {
             lastInnerBaseScene = null;
+            pendingInnerWakeScene = null;
+            pendingInnerWakeAt = 0L;
             lastInnerSceneWidth = screen.width();
             lastInnerSceneHeight = screen.height();
         }
@@ -1197,6 +1205,22 @@ public class OverlayService extends AccessibilityService {
                 return "通知面板／" + (retained != null ? retained : "背景未確認");
             }
             if (base != null) {
+                boolean oldLauncher = lastInnerBaseScene != null &&
+                    (lastInnerBaseScene.endsWith("三星主畫面") || lastInnerBaseScene.endsWith("主畫面浮窗預覽"));
+                boolean newLauncher = base.endsWith("三星主畫面") || base.endsWith("主畫面浮窗預覽");
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (wakeChecksPending && navigationWakeAt >= 0 && now-navigationWakeAt < 2000L
+                        && lastInnerBaseScene != null && oldLauncher != newLauncher) {
+                    if (!base.equals(pendingInnerWakeScene)) {
+                        pendingInnerWakeScene = base;
+                        pendingInnerWakeAt = now;
+                        return "過渡／" + lastInnerBaseScene;
+                    }
+                    if (now-pendingInnerWakeAt < 150L)
+                        return "過渡／" + lastInnerBaseScene;
+                }
+                pendingInnerWakeScene = null;
+                pendingInnerWakeAt = 0L;
                 lastInnerBaseScene = base;
                 return base;
             }
@@ -1285,6 +1309,13 @@ public class OverlayService extends AccessibilityService {
                         int innerShiftX = opt(innerLauncherProfile ? "navigation_inner_launcher_group_x"
                             : "navigation_inner_app_group_x",0,-48,48);
                         for (int i=0; i<3; i++) innerX[i] += innerShiftX;
+                        // TEST119: general-app vertical calibration is independent of Home.
+                        int appShiftY = innerLauncherProfile ? 0 : opt("navigation_inner_app_group_y",0,-48,48);
+                        if (!innerLauncherProfile && appShiftY != 0) {
+                            int extra = Math.min(h-bottom,dp(64));
+                            drawingHeight = bottom+extra;
+                            for (int i=0;i<3;i++) innerY[i] += extra+appShiftY;
+                        }
                         if (innerLauncherProfile) {
                             // Extra transparent drawing area above the bar; all touches pass through.
                             int extra = dp(64);
@@ -1305,6 +1336,7 @@ public class OverlayService extends AccessibilityService {
                             + "｜主畫面額外上下 " + (innerLauncherProfile
                                 ? opt("navigation_inner_launcher_vertical",-20,-40,20) : 0) + " dp"
                             + "｜場景獨立水平補償 " + innerShiftX + " px"
+                            + "｜一般APP上下補償 " + appShiftY + " px"
                             + "｜原廠節點 " + (nativeButtons == null ? "未公開" : java.util.Arrays.toString(nativeButtons))
                             + "｜繪製高度 " + drawingHeight + " px";
                     } else details += "｜內屏原廠節點未公開／手動模式未符合顯示條件";
