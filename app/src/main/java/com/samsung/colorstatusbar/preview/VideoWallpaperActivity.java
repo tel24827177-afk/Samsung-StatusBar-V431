@@ -37,7 +37,7 @@ public final class VideoWallpaperActivity extends com.samsung.colorstatusbar.Set
         ScrollView scroll=new ScrollView(this);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(16),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
         button(root,"‹ 返回",()->finish());
-        info(root,"影片動態桌布｜V4.31 TEST104",24);
+        info(root,"影片動態桌布｜V4.31 TEST108",24);
         info(root,"主畫面與鎖定螢幕各有獨立影片及比例。循環播放、預設靜音；不可見或熄屏時釋放播放器。素材保存在手機，不上傳；三星相簿若不提供長期讀取權限，會儲存本機副本。",16);
         button(root,"Pinterest 素材下載（影片／照片／GIF）",()->startActivity(new Intent(this,PinterestDownloadActivity.class)));
         section(root,0);
