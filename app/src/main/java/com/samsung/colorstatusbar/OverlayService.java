@@ -1406,6 +1406,41 @@ public class OverlayService extends AccessibilityService {
             + ":" + (home ? "home" : "app:"+lastInnerAppIdentity) + ":visit"+pixelVisitGeneration;
     }
 
+    // TEST130: on the cover display Samsung can report navigationBars invisible
+    // after folding even while all three native buttons remain visible.
+    // Use fresh SystemUI button nodes only as visibility evidence, NOT glyph centers.
+    // Never bypass the existing lock, keyboard, scene, screenshot consent or mode guards.
+    private boolean outerNativeVisible(android.view.WindowMetrics metrics) {
+        Rect screen=metrics.getBounds();
+        android.view.WindowInsets insets=metrics.getWindowInsets();
+        int nav=android.view.WindowInsets.Type.navigationBars();
+        int tapType=android.view.WindowInsets.Type.tappableElement();
+        int bottom=insets.getInsetsIgnoringVisibility(nav).bottom;
+        int liveTap=insets.getInsets(tapType).bottom;
+        if (screen.width()>=dp(600) || screen.width()>=screen.height()
+                || bottom<dp(24) || bottom>dp(80)
+                || insets.getInsetsIgnoringVisibility(tapType).bottom<dp(16)
+                || insets.isVisible(android.view.WindowInsets.Type.ime())) return false;
+        android.view.WindowInsets actual=overlay==null?null:overlay.getRootWindowInsets();
+        if (actual!=null && actual.isVisible(android.view.WindowInsets.Type.ime())) return false;
+        int mode=-1;
+        try { mode=Settings.Secure.getInt(getContentResolver(),"navigation_mode",-1); }
+        catch(RuntimeException ignored) {}
+        if (mode!=0 && !(mode==-1 && navigationKnownThreeButton)) return false;
+        if (insets.isVisible(nav)) return true;
+        if (mode!=0 || !show("navigation_fold_compat",true) || liveTap<dp(16)) return false;
+        Rect[] buttons=readInnerNavigationBounds(screen,bottom);
+        if (buttons==null) return false;
+        for (Rect button:buttons) {
+            if (button.height()<dp(16) || button.width()<dp(16)
+                    || Math.abs(button.exactCenterY()-(screen.bottom-bottom/2f))>bottom*.25f)
+                return false;
+        }
+        if (Math.abs(buttons[0].exactCenterX()-buttons[1].exactCenterX())<dp(32)
+                || Math.abs(buttons[2].exactCenterX()-buttons[1].exactCenterX())<dp(32)) return false;
+        return true;
+    }
+
     private boolean pixelStillValid(NavigationColorView v,String key,Rect original) {
         if (Build.VERSION.SDK_INT < 30 || !connected || navigationOverlay!=v
                 || (navigationOverlayInner == key.startsWith("outer:")) || !v.isLaidOut() || !isScreenInteractive()
@@ -1417,7 +1452,7 @@ public class OverlayService extends AccessibilityService {
             Rect current=m.getBounds();
             if (!original.equals(current) || m.getWindowInsets().isVisible(android.view.WindowInsets.Type.ime())) return false;
             if (key.startsWith("outer:")) {
-                if (!m.getWindowInsets().isVisible(android.view.WindowInsets.Type.navigationBars())) return false;
+                if (!outerNativeVisible(m)) return false;
                 return key.equals(outerPixelSceneKey(innerNavigationScene(current),current));
             }
             return key.equals(pixelSceneKey(innerNavigationScene(current),current));
@@ -1878,6 +1913,8 @@ public class OverlayService extends AccessibilityService {
                 removeNavigationOverlay(); return;
             }
             sampleNativeNavigation(bounds, bottom);
+            if (!inner && !navVisible && show("navigation_outer_pixel_align",false) && outerNativeVisible(metrics))
+                details += "｜外屏原廠三節點確認可見（系統Insets回報不一致）";
             // TEST109: isolate native glyphs without disabling the status bar or changing calibration.
             if (show("navigation_native_compare", false)) {
                 navigationDiagnostic = "原廠三鍵比對模式（彩色三鍵暫停）｜" + details
@@ -1938,7 +1975,7 @@ public class OverlayService extends AccessibilityService {
                     + "｜" + navigationOverlay.allCentersDiagnostic(location[0], location[1])
                     + "｜座標僅為彩色圖層，非三星原廠按鍵";
                 if (inner) queuePixelAlignment(navigationOverlay,pixelScene,bounds);
-                else queueOuterPixelAlignment(navigationOverlay,bounds,navVisible && knownButtons);
+                else queueOuterPixelAlignment(navigationOverlay,bounds,show("navigation_outer_pixel_align",false) && outerNativeVisible(metrics));
                 sampleNavigationWake(details, location);
                 return;
             }
@@ -1975,7 +2012,7 @@ public class OverlayService extends AccessibilityService {
                 });
             }
             if (inner) queuePixelAlignment(v,pixelScene,bounds);
-            else queueOuterPixelAlignment(v,bounds,navVisible && knownButtons);
+            else queueOuterPixelAlignment(v,bounds,show("navigation_outer_pixel_align",false) && outerNativeVisible(metrics));
             navigationDiagnostic = "已建立圖層（不代表系統可見）｜" + details;
         } catch (RuntimeException error) {
             navigationDiagnostic = "圖層建立失敗：" + error.getClass().getSimpleName();
