@@ -56,6 +56,7 @@ public class OverlayService extends AccessibilityService {
     private LinearLayout overlay;
     private NavigationColorView navigationOverlay;
     private int navigationWidth, navigationHeight, navigationY, navigationDensityDpi;
+    private boolean navigationOverlayInner;
     // TEST105: remember geometry transitions, not a transient visibility bit.
     private boolean navigationSawWide, navigationKnownThreeButton;
     static volatile String navigationDiagnostic = "尚未啟動彩色狀態列服務";
@@ -123,7 +124,7 @@ public class OverlayService extends AccessibilityService {
         if (info == null) return;
         int flags = android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
             | android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
-        int next = show("navigation_native_probe", false) ? info.flags | flags : info.flags & ~flags;
+        int next = (show("navigation_native_probe", false) || show("navigation_inner_enabled", false)) ? info.flags | flags : info.flags & ~flags;
         if (next != info.flags) { info.flags = next; setServiceInfo(info); }
         nativeNavigationBucket = -2;
         if (!show("navigation_native_probe", false)) nativeNavigationReport = "原廠座標診斷未啟用";
@@ -406,16 +407,17 @@ public class OverlayService extends AccessibilityService {
         if (dims[0] >= dp(600)) navigationSawWide = true;
         // Samsung's display-change callbacks can fire without the physical size
         // changing (e.g. refresh rate changes). Rebuilding then made the bar flash.
-        if (dims[0] != lastDisplayWidth || dims[1] != lastDisplayHeight)
+        if (dims[0] != lastDisplayWidth || dims[1] != lastDisplayHeight) {
+            if (navigationOverlayInner || (show("navigation_inner_enabled",false) && Math.min(dims[0],dims[1])>=dp(600))) removeNavigationOverlay();
             scheduleRebuild();
-        else syncNavigationOverlay();
+        } else syncNavigationOverlay();
     }
 
     private void onSettingsChanged(String key) {
         if (!connected || prefs == null) return;
         colorsDirty = true;
         if (key != null && key.startsWith("navigation_")) {
-            if ("navigation_native_probe".equals(key)) configureNativeNavigationProbe();
+            if ("navigation_native_probe".equals(key) || "navigation_inner_enabled".equals(key)) configureNativeNavigationProbe();
             if (navigationOverlay != null) {
                 configureNavigationView(navigationOverlay);
             }
@@ -1023,29 +1025,31 @@ public class OverlayService extends AccessibilityService {
         }
     }
 
-    private void configureNavigationView(NavigationColorView view) {
-        view.configure(opt("navigation_icon_size", 20, 14, 28),
-            opt("navigation_spread", 29, 20, 36),
-            opt("navigation_vertical", 10, 0, 20)-10,
-            show("navigation_reverse", false));
+    private void configureNavigationView(NavigationColorView view) { configureNavigationView(view,navigationOverlayInner); }
+    private void configureNavigationView(NavigationColorView view, boolean inner) {
+        String prefix = inner ? "navigation_inner_" : "navigation_";
+        view.configure(opt(prefix+"icon_size", 20, 14, 28),
+            opt(prefix+"spread", 29, 20, 36),
+            opt(prefix+"vertical", 10, 0, 20)-10,
+            show(prefix+"reverse", false));
         view.configureOffsets(
-            opt("navigation_recent_x", 12, 0, 24)-12,
-            opt("navigation_recent_y", 12, 0, 24)-12,
-            opt("navigation_home_x", 12, 0, 24)-12,
-            opt("navigation_home_y", 12, 0, 24)-12,
-            opt("navigation_back_x", 12, 0, 24)-12,
-            opt("navigation_back_y", 12, 0, 24)-12);
+            opt(prefix+"recent_x", 12, 0, 24)-12,
+            opt(prefix+"recent_y", 12, 0, 24)-12,
+            opt(prefix+"home_x", 12, 0, 24)-12,
+            opt(prefix+"home_y", 12, 0, 24)-12,
+            opt(prefix+"back_x", 12, 0, 24)-12,
+            opt(prefix+"back_y", 12, 0, 24)-12);
         String[] keys = {"recent","home","back"};
         String[] fields = {"x","y","width","height","stroke"};
         int[][] fine = new int[3][5];
         for (int i=0;i<3;i++) for (int j=0;j<5;j++) {
             int limit = j == 4 ? 8 : 16;
-            fine[i][j] = opt("navigation_fine_"+keys[i]+"_"+fields[j],0,-limit,limit);
+            fine[i][j] = opt(prefix+"fine_"+keys[i]+"_"+fields[j],0,-limit,limit);
         }
-        view.configureFine(fine,opt("navigation_fine_home_corner",0,-12,12));
-        view.configureHomeCoverage(opt("navigation_home_coverage",2,0,6));
-        view.configureRecentFine(opt("navigation_recent_gap_adjust",0,-8,8),
-            opt("navigation_recent_coverage",1,0,6));
+        view.configureFine(fine,opt(prefix+"fine_home_corner",0,-12,12));
+        view.configureHomeCoverage(opt(prefix+"home_coverage",2,0,6));
+        view.configureRecentFine(opt(prefix+"recent_gap_adjust",0,-8,8),
+            opt(prefix+"recent_coverage",1,0,6));
     }
 
     private void applyNavigationColors(NavigationColorView view) {
@@ -1064,8 +1068,28 @@ public class OverlayService extends AccessibilityService {
             navigationOverlay = null;
         }
         navigationWidth = navigationHeight = navigationY = navigationDensityDpi = 0;
+        navigationOverlayInner = false;
     }
 
+    // Only query SystemUI navigation nodes; never read labels, text, screenshots or other apps.
+    private android.graphics.Rect[] readInnerNavigationBounds(Rect screen, int bottom) {
+        Rect area = new Rect(screen.left,screen.bottom-bottom,screen.right,screen.bottom);
+        Rect[] found = new Rect[3];
+        try {
+            for (android.view.accessibility.AccessibilityWindowInfo window : getWindows()) {
+                if (window.getType() != android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM) continue;
+                Rect wr = new Rect(); window.getBoundsInScreen(wr);
+                if (!Rect.intersects(wr,area) || wr.height()>bottom*2) continue;
+                android.view.accessibility.AccessibilityNodeInfo root=window.getRoot();
+                if(root==null) continue;
+                try { findNativeButtons(root,area,found,new int[]{0}); }
+                finally { root.recycle(); }
+            }
+        } catch(RuntimeException ignored) { return null; }
+        for(Rect r:found) if(r==null) return null;
+        for(int i=0;i<3;i++) for(int j=i+1;j<3;j++) if(Rect.intersects(found[i],found[j])) return null;
+        return found;
+    }
     private void syncNavigationOverlay() {
         if (Build.VERSION.SDK_INT < 30 || overlay == null || !hasServiceWindow
                 || !canRender() || !show("navigation_color_enabled", false)) {
@@ -1085,8 +1109,7 @@ public class OverlayService extends AccessibilityService {
             Rect bounds = metrics.getBounds();
             android.view.WindowInsets insets = metrics.getWindowInsets();
             android.view.WindowInsets actual = overlay.getRootWindowInsets();
-            // Only the initial phone-sized portrait three-button layout is tested.
-            // Do not draw on tablet/fold taskbars, gesture mode, or visible IME.
+            // Preserve the narrow display path. Wide mode has its own opt-in profile.
             int w = bounds.width(), h = bounds.height();
             int nav = android.view.WindowInsets.Type.navigationBars();
             int ime = android.view.WindowInsets.Type.ime();
@@ -1098,6 +1121,7 @@ public class OverlayService extends AccessibilityService {
             try { navMode = Settings.Secure.getInt(getContentResolver(), "navigation_mode", -1); }
             catch (RuntimeException ignored) { }
             if (w >= dp(600)) navigationSawWide = true;
+            boolean inner = Math.min(w,h) >= dp(600) && show("navigation_inner_enabled", false);
             boolean topNavVisible = actual != null && actual.isVisible(nav);
             boolean keyboard = insets.isVisible(ime) || (actual != null && actual.isVisible(ime));
             boolean phoneButtons = w < dp(600) && w < h && bottom >= dp(24)
@@ -1117,7 +1141,32 @@ public class OverlayService extends AccessibilityService {
                 + "｜頂部視窗回報 " + topNavVisible + "｜鍵盤 " + keyboard
                 + "｜模式 " + navMode + "｜即時可點區 " + liveTap
                 + "｜曾有寬螢幕 " + navigationSawWide + "｜相容恢復 " + foldFallback;
-            if (!phoneButtons || (!navVisible && !foldFallback) || keyboard) {
+            float[] innerX = null, innerY = null;
+            boolean innerAllowed = false;
+            if (inner) {
+                details += "｜內螢幕";
+                if (!keyboard && (navMode==0 || navMode==-1) && bottom>=dp(24) && bottom<=dp(120) && tap>=dp(16)) {
+                    Rect[] nativeButtons = readInnerNavigationBounds(bounds,bottom);
+                    if (nativeButtons != null && !show("navigation_inner_manual",false)) {
+                        innerX=new float[3]; innerY=new float[3];
+                        for(int i=0;i<3;i++) {
+                            innerX[i]=nativeButtons[i].exactCenterX()-bounds.left;
+                            innerY[i]=nativeButtons[i].exactCenterY()-(bounds.bottom-bottom);
+                        }
+                        innerAllowed=true;
+                        details += "｜內屏原廠節點定位 " + java.util.Arrays.toString(nativeButtons);
+                    } else if(show("navigation_inner_manual",false) && navMode==0 && (navVisible || topNavVisible)) {
+                        innerX=new float[]{w*opt("navigation_inner_recent_percent",22,1,99)/100f,
+                            w*opt("navigation_inner_home_percent",50,1,99)/100f,
+                            w*opt("navigation_inner_back_percent",78,1,99)/100f};
+                        innerY=new float[]{bottom/2f,bottom/2f,bottom/2f};
+                        innerAllowed=Math.abs(innerX[0]-innerX[1])>=dp(32) &&
+                            Math.abs(innerX[1]-innerX[2])>=dp(32) && Math.abs(innerX[0]-innerX[2])>=dp(32);
+                        details += "｜內屏手動定位 " + innerAllowed;
+                    } else details += "｜內屏原廠節點未公開／手動模式未符合顯示條件";
+                }
+            }
+            if (keyboard || (inner ? !innerAllowed : (!phoneButtons || (!navVisible && !foldFallback)))) {
                 navigationDiagnostic = "暫停顯示｜" + details;
                 removeNavigationOverlay(); return;
             }
@@ -1142,7 +1191,8 @@ public class OverlayService extends AccessibilityService {
             int y = h-bottom;
             int densityDpi = getResources().getDisplayMetrics().densityDpi;
             if (navigationOverlay != null && navigationWidth==w &&
-                    navigationHeight==bottom && navigationY==y) {
+                    navigationHeight==bottom && navigationY==y && navigationOverlayInner==inner) {
+                if(inner) navigationOverlay.setInnerAnchors(innerX,innerY);
                 if (navigationDensityDpi != densityDpi) {
                     navigationDensityDpi = densityDpi;
                     configureNavigationView(navigationOverlay);
@@ -1177,7 +1227,8 @@ public class OverlayService extends AccessibilityService {
             }
             removeNavigationOverlay();
             NavigationColorView v = new NavigationColorView(this);
-            configureNavigationView(v);
+            configureNavigationView(v,inner);
+            if(inner) v.setInnerAnchors(innerX,innerY);
             applyNavigationColors(v);
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w,bottom,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -1193,6 +1244,7 @@ public class OverlayService extends AccessibilityService {
             lp.x=0; lp.y=0;
             wm.addView(v,lp);
             navigationOverlay=v;
+            navigationOverlayInner=inner;
             navigationWidth=w; navigationHeight=bottom; navigationY=y;
             navigationDensityDpi=densityDpi;
             navigationDiagnostic = "已建立圖層（不代表系統可見）｜" + details;
