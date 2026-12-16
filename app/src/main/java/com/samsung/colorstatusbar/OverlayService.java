@@ -111,9 +111,12 @@ public class OverlayService extends AccessibilityService {
     private final BroadcastReceiver powerReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (!connected) return;
-            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction()) && prefs.getBoolean("smart_power", true)) {
-                handler.removeCallbacks(rebuildTask);
-                removeOverlay();
+            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                removeNavigationOverlay();
+                if (prefs.getBoolean("smart_power", true)) {
+                    handler.removeCallbacks(rebuildTask);
+                    removeOverlay();
+                }
             } else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
                 scheduleRebuild();
             }
@@ -822,7 +825,7 @@ public class OverlayService extends AccessibilityService {
     private void colorNavigationOverlay() {
         if (navigationOverlay != null) {
             // Same palette, period and phase as the status bar clock.
-            int color = resolve(1, 0);
+            int color = hourMinute != null ? hourMinute.getCurrentTextColor() : resolve(1, 0);
             navigationOverlay.setColors(color, color, color);
         }
     }
