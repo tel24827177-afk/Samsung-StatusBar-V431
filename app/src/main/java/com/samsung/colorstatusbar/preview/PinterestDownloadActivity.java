@@ -76,7 +76,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   ScrollView scroll=new ScrollView(this);LinearLayout root=new LinearLayout(this);
   root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
   button(root,"‹ 返回",()->finish());
-  label(root,"網頁素材下載｜V4.31 TEST101",23);
+  label(root,"網頁素材下載｜V4.31 TEST102",23);
   label(root,"多平台素材下載中心：可自行管理網站及設定預設來源，或使用原本內建的公開素材下載器。支援 MP4、GIF、JPG、PNG、WebP 匯入。僅下載平台及權利人允許的素材。",15);
   link=new EditText(this);link.setSingleLine(false);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setHint("貼上 YouTube、Pinterest、Google 分享或公開 HTTPS 素材連結");root.addView(link);
   Intent incoming=getIntent();if(Intent.ACTION_SEND.equals(incoming.getAction())){String v=incoming.getStringExtra(Intent.EXTRA_TEXT);if(v!=null)link.setText(v);}
@@ -440,7 +440,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
  }
  private void downloadWebFile(URL file){
   if(closing||!authorized.isChecked()||(task!=null&&!task.isDone()))return;
-  diagnostic="TEST101｜內嵌網頁提供的直接 MP4\n來源："+file.getHost();
+  diagnostic="TEST102｜內嵌網頁提供的直接 MP4\n來源："+file.getHost();
   download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);state.setText("正在驗證網頁提供的 MP4…");
   task=worker.submit(()->{
    try{
@@ -544,7 +544,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
  private void importSharedCopy(Uri source){
   if(closing||source==null||!"content".equals(source.getScheme())){toast("無法讀取此來源");return;}
   if(task!=null&&!task.isDone()){toast("請先完成目前下載");return;}
-  diagnostic="TEST101｜本機媒體匯入";download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);
+  diagnostic="TEST102｜本機媒體匯入";download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);
   state.setText("正在匯入媒體副本…");
   task=worker.submit(()->{
    File temp=null;
@@ -1236,7 +1236,7 @@ public final class PinterestDownloadActivity extends SettingsThemeActivity {
   if(youtube&&!"video".equals(kind)&&!"auto".equals(kind)){toast("YouTube 影片請選 MP4 或自動辨識");return;}
   final int requestedHeight=new int[]{0,360,480,720,1080}[Math.max(0,youtubeQuality.getSelectedItemPosition())];
   final boolean allowSilent=youtubeSilent.isChecked();
-  diagnostic="TEST101｜素材類型："+kind+"\n開始解析："+u.getHost();
+  diagnostic="TEST102｜素材類型："+kind+"\n開始解析："+u.getHost();
   download.setEnabled(false);progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);state.setText("正在解析公開素材…");
   task=worker.submit(()->{
    try{
