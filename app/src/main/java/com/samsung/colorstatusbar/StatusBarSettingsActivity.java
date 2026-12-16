@@ -375,6 +375,13 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addSlider("navigation_spread", "左右導覽鍵離中心距離", 29, 20, 36, " %");
         addSlider("navigation_vertical", "導覽鍵上下微調（10＝置中）", 10, 0, 20, " dp");
         addCheckBox("navigation_reverse", "交換最近使用與返回圖案位置", false);
+        Button navDiagnostic = new Button(this);
+        navDiagnostic.setText("查看底部導覽列診斷");
+        root.addView(navDiagnostic);
+        navDiagnostic.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+            .setTitle("TEST97 導覽列診斷")
+            .setMessage(OverlayService.navigationDiagnostic)
+            .setPositiveButton("關閉", null).show());
         note("以下七個色碼是七彩循環的顏色；修改後按右邊的儲存即可套用。");
         for (int i = 0; i < 7; i++) addRainbowEditor(i);
 
