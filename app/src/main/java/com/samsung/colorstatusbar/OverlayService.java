@@ -921,6 +921,7 @@ public class OverlayService extends AccessibilityService {
             fine[i][j] = opt("navigation_fine_"+keys[i]+"_"+fields[j],0,-limit,limit);
         }
         view.configureFine(fine,opt("navigation_fine_home_corner",0,-12,12));
+        view.configureHomeCoverage(opt("navigation_home_coverage",2,0,6));
     }
 
     private void applyNavigationColors(NavigationColorView view) {

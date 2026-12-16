@@ -19,6 +19,15 @@ final class NavigationColorView extends View {
     // Fine offsets are physical view pixels, not density-independent units.
     private final int[][] fine = new int[3][5];
     private int homeCorner;
+    // TEST106: small, independent coverage margin for the native Home outline.
+    private int homeCoverage;
+    void configureHomeCoverage(int pixels) {
+        homeCoverage = Math.max(0, Math.min(6, pixels));
+        invalidate();
+    }
+    private float homeStroke() {
+        return Math.max(1f,size*.105f - 3f * referenceScale + fine[1][4] + 1f) + homeCoverage;
+    }
     void configureFine(int[][] values, int corner) {
         for (int i=0;i<3;i++) System.arraycopy(values[i],0,fine[i],0,5);
         homeCorner = corner;
@@ -69,7 +78,11 @@ final class NavigationColorView extends View {
         return clampY(getHeight()/2f + vertical - 3f*referenceScale + dy[1] + fine[1][1] - 2f);
     }
     String homeCenterDiagnostic(int x, int y) {
-        return (x + homeCenterX()) + "," + (y + homeCenterY());
+        float r = Math.max(2f, size*.43f - 2f * referenceScale);
+        float hw = Math.max(2f,r + fine[1][2]/2f), hh = Math.max(2f,r + fine[1][3]/2f);
+        return (x + homeCenterX()) + "," + (y + homeCenterY())
+            + "｜主鍵外徑 " + (2f*hw+homeStroke()) + "x" + (2f*hh+homeStroke())
+            + "｜主鍵筆畫 " + homeStroke() + " px｜補償 " + homeCoverage + " px";
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -90,7 +103,7 @@ final class NavigationColorView extends View {
             canvas.drawLine(x, y-recentHalfHeight, x, y+recentHalfHeight, paint);
         }
         paint.setColor(colors[1]);
-        paint.setStrokeWidth(Math.max(1f,size*.105f - 3f * referenceScale + fine[1][4] + 1f));
+        paint.setStrokeWidth(homeStroke());
         float r = Math.max(2f, size*.43f - 2f * referenceScale);
         float hw = Math.max(2f,r + fine[1][2]/2f), hh = Math.max(2f,r + fine[1][3]/2f);
         float corner = Math.max(0f,Math.min(Math.min(hw,hh),r*.65f+homeCorner));
