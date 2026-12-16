@@ -1271,7 +1271,10 @@ public class OverlayService extends AccessibilityService {
         boolean home = "三星主畫面".equals(scene);
         boolean app = "一般APP".equals(scene) || "分割／多視窗APP".equals(scene);
         if (!home && (!app || !show("navigation_inner_pixel_apps",false)
-                || lastInnerAppIdentity.isEmpty() || getPackageName().equals(lastInnerAppIdentity))) return null;
+                || lastInnerAppIdentity.isEmpty())) return null;
+        // TEST122: the full-screen settings activity uses the same opt-in app
+        // alignment as other apps. Floating settings, keyboard, locked screen
+        // and notification shade remain excluded by the existing checks.
         return navigationWakeSequence + ":" + bounds.width() + "x" + bounds.height()
             + ":" + (home ? "home" : "app:"+lastInnerAppIdentity) + ":visit"+pixelVisitGeneration;
     }
