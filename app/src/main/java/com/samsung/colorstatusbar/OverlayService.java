@@ -54,6 +54,8 @@ public class OverlayService extends AccessibilityService {
 
     private WindowManager wm;
     private LinearLayout overlay;
+    private NavigationColorView navigationOverlay;
+    private int navigationWidth, navigationHeight, navigationY;
     private GradientDrawable overlayBackground;
     private SharedPreferences prefs;
     private SignalBars wifiBars, cellBars;
@@ -145,6 +147,7 @@ public class OverlayService extends AccessibilityService {
         @Override public void run() {
             if (overlay == null || !canRender()) return;
             updateStatus();
+            syncNavigationOverlay();
             handler.postDelayed(this, STATUS_REFRESH_MS);
         }
     };
@@ -223,6 +226,7 @@ public class OverlayService extends AccessibilityService {
         // changing (e.g. refresh rate changes). Rebuilding then made the bar flash.
         if (dims[0] != lastDisplayWidth || dims[1] != lastDisplayHeight)
             scheduleRebuild();
+        else syncNavigationOverlay();
     }
 
     private void onSettingsChanged(String key) {
@@ -478,6 +482,7 @@ public class OverlayService extends AccessibilityService {
             hasServiceWindow = true;
             dateAndTime.post(this::fitDateToSpace);
             registerMobileTypeCallback();
+            syncNavigationOverlay();
             applyColors();
             updateStatus();
             handler.postDelayed(statusTask, STATUS_REFRESH_MS);
@@ -811,9 +816,84 @@ public class OverlayService extends AccessibilityService {
         if (shouldColor(nfcIcon, animationOnly)) nfcIcon.setColor(resolve(17, 10));
         if (shouldColor(vpnIcon, animationOnly)) vpnIcon.setColor(resolve(18, 6));
         if (shouldColor(dndIcon, animationOnly)) dndIcon.setColor(resolve(19, 7));
+        colorNavigationOverlay();
+    }
+
+    private void colorNavigationOverlay() {
+        if (navigationOverlay != null) {
+            // Same palette, period and phase as the status bar clock.
+            int color = resolve(1, 0);
+            navigationOverlay.setColors(color, color, color);
+        }
+    }
+
+    private void removeNavigationOverlay() {
+        if (navigationOverlay != null) {
+            try { wm.removeView(navigationOverlay); } catch (RuntimeException ignored) {}
+            navigationOverlay = null;
+        }
+        navigationWidth = navigationHeight = navigationY = 0;
+    }
+
+    private void syncNavigationOverlay() {
+        if (Build.VERSION.SDK_INT < 30 || overlay == null || !hasServiceWindow
+                || !canRender() || !show("navigation_color_enabled", false)) {
+            removeNavigationOverlay(); return;
+        }
+        try {
+            android.app.KeyguardManager keyguard =
+                (android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);
+            android.os.PowerManager power = (android.os.PowerManager)getSystemService(POWER_SERVICE);
+            if ((keyguard != null && keyguard.isKeyguardLocked()) ||
+                    (power != null && !power.isInteractive())) {
+                removeNavigationOverlay(); return;
+            }
+            android.view.WindowMetrics metrics = wm.getCurrentWindowMetrics();
+            Rect bounds = metrics.getBounds();
+            android.view.WindowInsets insets = metrics.getWindowInsets();
+            android.view.WindowInsets actual = overlay.getRootWindowInsets();
+            // Only the initial phone-sized portrait three-button layout is tested.
+            // Do not draw on tablet/fold taskbars, gesture mode, or visible IME.
+            int w = bounds.width(), h = bounds.height();
+            int bottom = insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom;
+            int tap = insets.getInsets(android.view.WindowInsets.Type.tappableElement()).bottom;
+            if (w >= dp(600) || w >= h || bottom < dp(24) || bottom > dp(80) || tap < dp(16)
+                    || !insets.isVisible(android.view.WindowInsets.Type.navigationBars())
+                    || insets.isVisible(android.view.WindowInsets.Type.ime())
+                    || (actual != null && (actual.isVisible(android.view.WindowInsets.Type.ime())
+                        || !actual.isVisible(android.view.WindowInsets.Type.navigationBars())))) {
+                removeNavigationOverlay(); return;
+            }
+            int y = h-bottom;
+            if (navigationOverlay != null && navigationWidth==w &&
+                    navigationHeight==bottom && navigationY==y) return;
+            removeNavigationOverlay();
+            NavigationColorView v = new NavigationColorView(this);
+            v.configure(opt("navigation_icon_size", 20, 14, 28),
+                opt("navigation_spread", 29, 20, 36),
+                opt("navigation_vertical", 10, 0, 20)-10,
+                show("navigation_reverse", false));
+            int color = resolve(1,0);
+            v.setColors(color,color,color);
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w,bottom,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                    | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                    | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                    | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT);
+            lp.setFitInsetsTypes(0);
+            lp.gravity=Gravity.TOP|Gravity.LEFT;
+            lp.x=0; lp.y=y;
+            wm.addView(v,lp);
+            navigationOverlay=v;
+            navigationWidth=w; navigationHeight=bottom; navigationY=y;
+        } catch (RuntimeException ignored) { removeNavigationOverlay(); }
     }
 
     private void removeOverlay() {
+        removeNavigationOverlay();
         handler.removeCallbacks(deferredGeometryCheck);
         geometryCheckPending = false;
         handler.removeCallbacks(statusTask);
