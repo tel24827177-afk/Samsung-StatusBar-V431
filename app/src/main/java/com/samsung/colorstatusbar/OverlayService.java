@@ -849,6 +849,14 @@ public class OverlayService extends AccessibilityService {
             opt("navigation_home_y", 12, 0, 24)-12,
             opt("navigation_back_x", 12, 0, 24)-12,
             opt("navigation_back_y", 12, 0, 24)-12);
+        String[] keys = {"recent","home","back"};
+        String[] fields = {"x","y","width","height","stroke"};
+        int[][] fine = new int[3][5];
+        for (int i=0;i<3;i++) for (int j=0;j<5;j++) {
+            int limit = j == 4 ? 8 : 16;
+            fine[i][j] = opt("navigation_fine_"+keys[i]+"_"+fields[j],0,-limit,limit);
+        }
+        view.configureFine(fine,opt("navigation_fine_home_corner",0,-12,12));
     }
 
     private void applyNavigationColors(NavigationColorView view) {
