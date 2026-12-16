@@ -55,7 +55,9 @@ public class OverlayService extends AccessibilityService {
     private WindowManager wm;
     private LinearLayout overlay;
     private NavigationColorView navigationOverlay;
-    private int navigationWidth, navigationHeight, navigationY;
+    private int navigationWidth, navigationHeight, navigationY, navigationDensityDpi;
+    // TEST105: remember geometry transitions, not a transient visibility bit.
+    private boolean navigationSawWide, navigationKnownThreeButton;
     static volatile String navigationDiagnostic = "尚未啟動彩色狀態列服務";
     private GradientDrawable overlayBackground;
     private SharedPreferences prefs;
@@ -255,6 +257,7 @@ public class OverlayService extends AccessibilityService {
 
     @Override public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
+        if (config.screenWidthDp >= 600) navigationSawWide = true;
         scheduleRebuild();
     }
 
@@ -279,6 +282,7 @@ public class OverlayService extends AccessibilityService {
     private void checkDisplayGeometry() {
         if (!connected || overlay == null || !canRender()) return;
         int[] dims = getScreenSize();
+        if (dims[0] >= dp(600)) navigationSawWide = true;
         // Samsung's display-change callbacks can fire without the physical size
         // changing (e.g. refresh rate changes). Rebuilding then made the bar flash.
         if (dims[0] != lastDisplayWidth || dims[1] != lastDisplayHeight)
@@ -934,7 +938,7 @@ public class OverlayService extends AccessibilityService {
             try { wm.removeView(navigationOverlay); } catch (RuntimeException ignored) {}
             navigationOverlay = null;
         }
-        navigationWidth = navigationHeight = navigationY = 0;
+        navigationWidth = navigationHeight = navigationY = navigationDensityDpi = 0;
     }
 
     private void syncNavigationOverlay() {
@@ -964,22 +968,44 @@ public class OverlayService extends AccessibilityService {
             int bottom = insets.getInsetsIgnoringVisibility(nav).bottom;
             int tap = insets.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.tappableElement()).bottom;
             boolean navVisible = insets.isVisible(nav);
+            int liveTap = insets.getInsets(android.view.WindowInsets.Type.tappableElement()).bottom;
+            int navMode = -1;
+            try { navMode = Settings.Secure.getInt(getContentResolver(), "navigation_mode", -1); }
+            catch (RuntimeException ignored) { }
+            if (w >= dp(600)) navigationSawWide = true;
             boolean topNavVisible = actual != null && actual.isVisible(nav);
             boolean keyboard = insets.isVisible(ime) || (actual != null && actual.isVisible(ime));
+            boolean phoneButtons = w < dp(600) && w < h && bottom >= dp(24)
+                && bottom <= dp(80) && tap >= dp(16);
+            if (phoneButtons && navVisible && !keyboard && (navMode == 0 || navMode == -1))
+                navigationKnownThreeButton = true;
+            if (navMode > 0) navigationKnownThreeButton = false;
+            // Samsung may keep reporting invisible after a wide-to-narrow transition.
+            // Only allow the opt-out compatibility path for a narrow three-button layout,
+            // with a known button mode (or previously confirmed mode if the setting is absent).
+            boolean knownButtons = navMode == 0 || (navMode == -1 && navigationKnownThreeButton);
+            boolean foldFallback = !navVisible && phoneButtons && !keyboard && knownButtons
+                && show("navigation_fold_compat", true)
+                && (liveTap >= dp(16) || navigationSawWide);
             String details = "螢幕 " + w + "x" + h + "｜底部 " + bottom
                 + " px｜可點區 " + tap + " px｜系統導覽列 " + navVisible
-                + "｜頂部視窗回報 " + topNavVisible + "｜鍵盤 " + keyboard;
-            // The small TOP overlay may report different inset visibility after
-            // attachment. Do not let that second report veto a visible bottom bar.
-            if (w >= dp(600) || w >= h || bottom < dp(24) || bottom > dp(80) || tap < dp(16)
-                    || !navVisible || keyboard) {
+                + "｜頂部視窗回報 " + topNavVisible + "｜鍵盤 " + keyboard
+                + "｜模式 " + navMode + "｜即時可點區 " + liveTap
+                + "｜曾有寬螢幕 " + navigationSawWide + "｜相容恢復 " + foldFallback;
+            if (!phoneButtons || (!navVisible && !foldFallback) || keyboard) {
                 navigationDiagnostic = "暫停顯示｜" + details;
                 removeNavigationOverlay(); return;
             }
             navigationDiagnostic = "符合顯示條件｜" + details;
             int y = h-bottom;
+            int densityDpi = getResources().getDisplayMetrics().densityDpi;
             if (navigationOverlay != null && navigationWidth==w &&
                     navigationHeight==bottom && navigationY==y) {
+                if (navigationDensityDpi != densityDpi) {
+                    navigationDensityDpi = densityDpi;
+                    configureNavigationView(navigationOverlay);
+                    navigationOverlay.requestLayout();
+                }
                 int[] location = new int[2];
                 navigationOverlay.getLocationOnScreen(location);
                 // A matching cached size does not guarantee a correct actual window.
@@ -1000,7 +1026,9 @@ public class OverlayService extends AccessibilityService {
                     + "｜預期 Y " + (bounds.bottom-bottom)
                     + "｜圖層尺寸 " + navigationOverlay.getWidth() + "x" + navigationOverlay.getHeight()
                     + "｜亮屏校正中 " + wakeChecksPending
-                    + "｜亮屏重建 " + navigationRecoveryAttempted;
+                    + "｜亮屏重建 " + navigationRecoveryAttempted
+                    + "｜密度 " + densityDpi
+                    + "｜主鍵中心 " + navigationOverlay.homeCenterDiagnostic(location[0], location[1]);
                 return;
             }
             removeNavigationOverlay();
@@ -1022,6 +1050,7 @@ public class OverlayService extends AccessibilityService {
             wm.addView(v,lp);
             navigationOverlay=v;
             navigationWidth=w; navigationHeight=bottom; navigationY=y;
+            navigationDensityDpi=densityDpi;
             navigationDiagnostic = "已建立圖層（不代表系統可見）｜" + details;
         } catch (RuntimeException error) {
             navigationDiagnostic = "圖層建立失敗：" + error.getClass().getSimpleName();
