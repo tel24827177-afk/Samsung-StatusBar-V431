@@ -56,6 +56,7 @@ public class OverlayService extends AccessibilityService {
     private LinearLayout overlay;
     private NavigationColorView navigationOverlay;
     private int navigationWidth, navigationHeight, navigationY;
+    static volatile String navigationDiagnostic = "尚未啟動彩色狀態列服務";
     private GradientDrawable overlayBackground;
     private SharedPreferences prefs;
     private SignalBars wifiBars, cellBars;
@@ -235,6 +236,17 @@ public class OverlayService extends AccessibilityService {
     private void onSettingsChanged(String key) {
         if (!connected || prefs == null) return;
         colorsDirty = true;
+        if (key != null && key.startsWith("navigation_")) {
+            if (navigationOverlay != null) {
+                navigationOverlay.configure(opt("navigation_icon_size", 20, 14, 28),
+                    opt("navigation_spread", 29, 20, 36),
+                    opt("navigation_vertical", 10, 0, 20)-10,
+                    show("navigation_reverse", false));
+            }
+            syncNavigationOverlay();
+            colorNavigationOverlay();
+            return;
+        }
         if ("smart_power_stage2".equals(key)) {
             stage2Enabled = prefs.getBoolean("smart_power_stage2", true);
             scheduleRebuild();
@@ -841,6 +853,7 @@ public class OverlayService extends AccessibilityService {
     private void syncNavigationOverlay() {
         if (Build.VERSION.SDK_INT < 30 || overlay == null || !hasServiceWindow
                 || !canRender() || !show("navigation_color_enabled", false)) {
+            navigationDiagnostic = "未啟用／狀態列未顯示／熄屏";
             removeNavigationOverlay(); return;
         }
         try {
@@ -849,6 +862,7 @@ public class OverlayService extends AccessibilityService {
             android.os.PowerManager power = (android.os.PowerManager)getSystemService(POWER_SERVICE);
             if ((keyguard != null && keyguard.isKeyguardLocked()) ||
                     (power != null && !power.isInteractive())) {
+                navigationDiagnostic = "鎖屏或熄屏";
                 removeNavigationOverlay(); return;
             }
             android.view.WindowMetrics metrics = wm.getCurrentWindowMetrics();
@@ -858,18 +872,30 @@ public class OverlayService extends AccessibilityService {
             // Only the initial phone-sized portrait three-button layout is tested.
             // Do not draw on tablet/fold taskbars, gesture mode, or visible IME.
             int w = bounds.width(), h = bounds.height();
-            int bottom = insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom;
-            int tap = insets.getInsets(android.view.WindowInsets.Type.tappableElement()).bottom;
+            int nav = android.view.WindowInsets.Type.navigationBars();
+            int ime = android.view.WindowInsets.Type.ime();
+            int bottom = insets.getInsetsIgnoringVisibility(nav).bottom;
+            int tap = insets.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.tappableElement()).bottom;
+            boolean navVisible = insets.isVisible(nav);
+            boolean topNavVisible = actual != null && actual.isVisible(nav);
+            boolean keyboard = insets.isVisible(ime) || (actual != null && actual.isVisible(ime));
+            String details = "螢幕 " + w + "x" + h + "｜底部 " + bottom
+                + " px｜可點區 " + tap + " px｜系統導覽列 " + navVisible
+                + "｜頂部視窗回報 " + topNavVisible + "｜鍵盤 " + keyboard;
+            // The small TOP overlay may report different inset visibility after
+            // attachment. Do not let that second report veto a visible bottom bar.
             if (w >= dp(600) || w >= h || bottom < dp(24) || bottom > dp(80) || tap < dp(16)
-                    || !insets.isVisible(android.view.WindowInsets.Type.navigationBars())
-                    || insets.isVisible(android.view.WindowInsets.Type.ime())
-                    || (actual != null && (actual.isVisible(android.view.WindowInsets.Type.ime())
-                        || !actual.isVisible(android.view.WindowInsets.Type.navigationBars())))) {
+                    || !navVisible || keyboard) {
+                navigationDiagnostic = "暫停顯示｜" + details;
                 removeNavigationOverlay(); return;
             }
+            navigationDiagnostic = "符合顯示條件｜" + details;
             int y = h-bottom;
             if (navigationOverlay != null && navigationWidth==w &&
-                    navigationHeight==bottom && navigationY==y) return;
+                    navigationHeight==bottom && navigationY==y) {
+                navigationDiagnostic = "圖層已存在（不代表系統可見）｜" + details;
+                return;
+            }
             removeNavigationOverlay();
             NavigationColorView v = new NavigationColorView(this);
             v.configure(opt("navigation_icon_size", 20, 14, 28),
@@ -892,7 +918,11 @@ public class OverlayService extends AccessibilityService {
             wm.addView(v,lp);
             navigationOverlay=v;
             navigationWidth=w; navigationHeight=bottom; navigationY=y;
-        } catch (RuntimeException ignored) { removeNavigationOverlay(); }
+            navigationDiagnostic = "已建立圖層（不代表系統可見）｜" + details;
+        } catch (RuntimeException error) {
+            navigationDiagnostic = "圖層建立失敗：" + error.getClass().getSimpleName();
+            removeNavigationOverlay();
+        }
     }
 
     private void removeOverlay() {
