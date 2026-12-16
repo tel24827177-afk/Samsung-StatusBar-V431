@@ -19,6 +19,14 @@ final class NavigationColorView extends View {
     // Fine offsets are physical view pixels, not density-independent units.
     private final int[][] fine = new int[3][5];
     private int homeCorner;
+    // Inner display: independent absolute local anchors from native node bounds or manual percentages.
+    private float[] innerX, innerY;
+    void setInnerAnchors(float[] x, float[] y) {
+        if (java.util.Arrays.equals(innerX,x) && java.util.Arrays.equals(innerY,y)) return;
+        innerX=x==null?null:x.clone(); innerY=y==null?null:y.clone(); invalidate();
+    }
+    private float innerCenterX(int i) { return Math.max(size/2f,Math.min(getWidth()-size/2f,innerX[i]+dx[i]+fine[i][0])); }
+    private float innerCenterY(int i) { return clampY(innerY[i]+vertical+dy[i]+fine[i][1]); }
     // TEST106: small, independent coverage margin for the native Home outline.
     private int homeCoverage;
     private int recentGapAdjust, recentCoverage;
@@ -34,17 +42,21 @@ final class NavigationColorView extends View {
         return Math.max(2f, size*.30f + fine[0][2]/2f + recentGapAdjust);
     }
     private float recentCenterX() {
+        if (innerX != null && innerY != null) return innerCenterX(0);
         float side = getWidth()*spread;
         return getWidth()/2f + 3f*referenceScale + (reverse ? side : -side) + dx[0] + fine[0][0];
     }
     private float recentCenterY() {
+        if (innerX != null && innerY != null) return innerCenterY(0);
         return clampY(getHeight()/2f + vertical - 3f*referenceScale + dy[0] + fine[0][1]);
     }
     private float backCenterX() {
+        if (innerX != null && innerY != null) return innerCenterX(2);
         float side = getWidth()*spread;
         return getWidth()/2f + 3f*referenceScale + (reverse ? -side : side) + dx[2] + fine[2][0] - 2f;
     }
     private float backCenterY() {
+        if (innerX != null && innerY != null) return innerCenterY(2);
         return clampY(getHeight()/2f + vertical - 3f*referenceScale + dy[2] + fine[2][1] - 2f);
     }
     String allCentersDiagnostic(int x, int y) {
@@ -104,9 +116,11 @@ final class NavigationColorView extends View {
 
     // Use one formula for diagnostics and actual drawing; no new alignment offsets.
     private float homeCenterX() {
+        if (innerX != null && innerY != null) return innerCenterX(1);
         return getWidth()/2f + 3f*referenceScale + dx[1] + fine[1][0] - 2f;
     }
     private float homeCenterY() {
+        if (innerX != null && innerY != null) return innerCenterY(1);
         return clampY(getHeight()/2f + vertical - 3f*referenceScale + dy[1] + fine[1][1] - 2f);
     }
     String homeCenterDiagnostic(int x, int y) {
