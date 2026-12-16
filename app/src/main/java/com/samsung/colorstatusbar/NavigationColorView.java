@@ -14,6 +14,14 @@ final class NavigationColorView extends View {
     private float size, spread, vertical;
     private boolean reverse;
     private final float[] dx = new float[3], dy = new float[3];
+    // Fine offsets are physical view pixels, not density-independent units.
+    private final int[][] fine = new int[3][5];
+    private int homeCorner;
+    void configureFine(int[][] values, int corner) {
+        for (int i=0;i<3;i++) System.arraycopy(values[i],0,fine[i],0,5);
+        homeCorner = corner;
+        invalidate();
+    }
 
     NavigationColorView(Context context) {
         super(context);
@@ -54,27 +62,35 @@ final class NavigationColorView extends View {
         super.onDraw(canvas);
         float half = getWidth() / 2f;
         float centerY = getHeight()/2f + vertical;
-        float y = clampY(centerY + dy[0]);
+        float y = clampY(centerY + dy[0] + fine[0][1]);
         float side = getWidth() * spread;
-        float recentX = half + (reverse ? side : -side) + dx[0];
-        float backX = half + (reverse ? -side : side) + dx[2];
-        float homeX = half + dx[1];
-        paint.setStrokeWidth(Math.max(1f, size * .105f));
+        float recentX = half + (reverse ? side : -side) + dx[0] + fine[0][0];
+        float backX = half + (reverse ? -side : side) + dx[2] + fine[2][0];
+        float homeX = half + dx[1] + fine[1][0];
+        paint.setStrokeWidth(Math.max(1f, size * .105f + fine[0][4]));
         paint.setColor(colors[0]);
+        float gap = Math.max(2f,size*.30f + fine[0][2]/2f);
+        float recentHalfHeight = Math.max(2f,size*.44f + fine[0][3]/2f);
         for (int i=-1; i<=1; i++) {
-            float x = recentX + i * size * .30f;
-            canvas.drawLine(x, y-size*.44f, x, y+size*.44f, paint);
+            float x = recentX + i * gap;
+            canvas.drawLine(x, y-recentHalfHeight, x, y+recentHalfHeight, paint);
         }
         paint.setColor(colors[1]);
+        paint.setStrokeWidth(Math.max(1f,size*.105f + fine[1][4]));
         float r = size*.43f;
-        y = clampY(centerY + dy[1]);
-        canvas.drawRoundRect(homeX-r,y-r,homeX+r,y+r,r*.65f,r*.65f,paint);
+        float hw = Math.max(2f,r + fine[1][2]/2f), hh = Math.max(2f,r + fine[1][3]/2f);
+        float corner = Math.max(0f,Math.min(Math.min(hw,hh),r*.65f+homeCorner));
+        y = clampY(centerY + dy[1] + fine[1][1]);
+        canvas.drawRoundRect(homeX-hw,y-hh,homeX+hw,y+hh,corner,corner,paint);
         paint.setColor(colors[2]);
-        y = clampY(centerY + dy[2]);
+        paint.setStrokeWidth(Math.max(1f,size*.105f + fine[2][4]));
+        y = clampY(centerY + dy[2] + fine[2][1]);
+        float bw = Math.max(2f,size*.22f + fine[2][2]/2f);
+        float bh = Math.max(2f,size*.44f + fine[2][3]/2f);
         back.reset();
-        back.moveTo(backX+size*.22f,y-size*.44f);
-        back.lineTo(backX-size*.22f,y);
-        back.lineTo(backX+size*.22f,y+size*.44f);
+        back.moveTo(backX+bw,y-bh);
+        back.lineTo(backX-bw,y);
+        back.lineTo(backX+bw,y+bh);
         canvas.drawPath(back,paint);
     }
 }
