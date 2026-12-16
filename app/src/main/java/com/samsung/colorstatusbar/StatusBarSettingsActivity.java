@@ -421,9 +421,9 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addCheckBox("navigation_inner_manual","內螢幕手動定位（不使用原廠節點）",false);
         heading("原廠三鍵像素自動對位（實驗）",18);
         note("預設關閉。開啟後，Android 無障礙服務會在內屏穩定主桌面、解鎖或場景切換時短暫擷取完整螢幕至記憶體，僅分析底部三鍵附近的像素，不儲存、不上傳畫面，不變更手動設定。辨識不確定時保留手動位置，辨識時彩色鍵可能短暫消失，原廠按鍵仍可使用。");
-        addCheckBox("navigation_inner_pixel_align","原廠圖案自動對位（主桌面）",false);
-        note("需開啟內螢幕手動定位。若系統未授予截圖能力，請自行重新啟用彩色狀態列無障礙服務。");
-        addCheckBox("navigation_inner_pixel_apps","一般APP也使用像素自動對位（另行同意）",false);
+        addCheckBox("navigation_inner_pixel_align","原廠圖案自動對位（主桌面／解鎖後複查）",false);
+        note("需開啟內螢幕手動定位。解鎖後會安排最多兩次辨識；第二次保留前次成功的位置，直到取得可信的新結果。若系統未授予截圖能力，請自行重新啟用彩色狀態列無障礙服務。");
+        addCheckBox("navigation_inner_pixel_apps","一般APP也使用像素自動對位（另行啟用）",false);
         note("此項會在一般APP切換時暫時擷取完整螢幕。若不希望擷取個人或敏感APP的畫面，請保持關閉。鎖屏、通知面板與可辨識浮窗不主動截圖。");
         Button pixelRetry=new Button(this);
         pixelRetry.setText("下次離開設定視窗時重新辨識");
@@ -468,14 +468,14 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         navDiagnostic.setOnClickListener(v -> {
             final String record = OverlayService.navigationDiagnostic + "\n\n" + OverlayService.nativeNavigationReport + "\n\n" + OverlayService.pixelNavigationReport;
             new android.app.AlertDialog.Builder(this)
-                .setTitle("TEST120 導覽列診斷")
+                .setTitle("TEST121 導覽列診斷")
                 .setMessage(record)
                 .setNegativeButton("關閉", null)
                 .setPositiveButton("複製", (d, which) -> {
                     android.content.ClipboardManager clipboard =
                         (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
                     if (clipboard != null) clipboard.setPrimaryClip(
-                        android.content.ClipData.newPlainText("TEST120 導覽列", record));
+                        android.content.ClipData.newPlainText("TEST121 導覽列", record));
                 }).show();
         });
         Button wakeTrace = new Button(this);
@@ -484,14 +484,14 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         wakeTrace.setOnClickListener(v -> {
             final String record = OverlayService.navigationWakeTrace;
             new android.app.AlertDialog.Builder(this)
-                .setTitle("TEST120 亮屏座標紀錄")
+                .setTitle("TEST121 亮屏座標紀錄")
                 .setMessage("記錄本 APP 圖層、系統導覽列區域與選用像素對位的偏移結果，不含截圖或其他APP文字。\n\n" + record)
                 .setNegativeButton("關閉", null)
                 .setPositiveButton("複製", (d, which) -> {
                     android.content.ClipboardManager clipboard =
                         (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
                     if (clipboard != null) clipboard.setPrimaryClip(
-                        android.content.ClipData.newPlainText("TEST120", record));
+                        android.content.ClipData.newPlainText("TEST121", record));
                 }).show();
         });
         note("以下七個色碼是七彩循環的顏色；修改後按右邊的儲存即可套用。");
