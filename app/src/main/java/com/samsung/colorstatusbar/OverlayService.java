@@ -109,17 +109,65 @@ public class OverlayService extends AccessibilityService {
         PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
         return power == null || power.isInteractive();
     }
+    // Bounded wake/unlock reconciliation; no new perpetual polling or wakelock.
+    private boolean wakeChecksPending;
+    private final Runnable wakeGeometryCheck = () -> {
+        if (!connected || !canRender() || !isScreenInteractive()) return;
+        if (overlay == null) {
+            if (show("enabled", false)) rebuildTask.run();
+        } else {
+            checkDisplayGeometry();
+            applyColors();
+        }
+    };
+    private final Runnable finishWakeCheck = () -> {
+        wakeChecksPending = false;
+        if (!connected || !canRender() || !isScreenInteractive()) return;
+        if (overlay != null) {
+            checkDisplayGeometry();
+            // Reconcile once after the system has settled, even if metrics
+            // are identical to the first frame of the unlock transition.
+            if (navigationOverlay != null) {
+                configureNavigationView(navigationOverlay);
+                applyNavigationColors(navigationOverlay);
+                navigationOverlay.requestLayout();
+            }
+        }
+    };
+    private boolean isScreenInteractive() {
+        PowerManager power = (PowerManager)getSystemService(POWER_SERVICE);
+        return power == null || power.isInteractive();
+    }
+    private void cancelWakeChecks() {
+        handler.removeCallbacks(wakeGeometryCheck);
+        handler.removeCallbacks(finishWakeCheck);
+        wakeChecksPending = false;
+    }
+    private void resumeAfterWake() {
+        cancelWakeChecks();
+        if (!connected || !canRender() || !isScreenInteractive()) return;
+        handler.removeCallbacks(rebuildTask);
+        if (!show("enabled", false)) return;
+        wakeChecksPending = true;
+        wakeGeometryCheck.run();
+        handler.postDelayed(wakeGeometryCheck, 80L);
+        handler.postDelayed(wakeGeometryCheck, 250L);
+        handler.postDelayed(wakeGeometryCheck, 650L);
+        handler.postDelayed(finishWakeCheck, 1200L);
+    }
     private final BroadcastReceiver powerReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (!connected) return;
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                cancelWakeChecks();
                 removeNavigationOverlay();
                 if (prefs.getBoolean("smart_power", true)) {
                     handler.removeCallbacks(rebuildTask);
                     removeOverlay();
                 }
-            } else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
-                scheduleRebuild();
+            } else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction()) ||
+                    Intent.ACTION_USER_PRESENT.equals(intent.getAction())) {
+                resumeAfterWake();
             }
         }
     };
@@ -179,6 +227,7 @@ public class OverlayService extends AccessibilityService {
         if (!powerReceiverRegistered) {
             IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_ON);
             filter.addAction(Intent.ACTION_SCREEN_OFF);
+            filter.addAction(Intent.ACTION_USER_PRESENT);
             if (Build.VERSION.SDK_INT >= 33) registerReceiver(powerReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
             else registerReceiver(powerReceiver, filter);
             powerReceiverRegistered = true;
@@ -193,7 +242,7 @@ public class OverlayService extends AccessibilityService {
         if (!stage2Enabled) { checkDisplayGeometry(); return; }
         // Coalesce noisy content-change events; real DisplayManager and
         // configuration events still take their original immediate path.
-        if (!connected || overlay == null || geometryCheckPending) return;
+        if (!connected || overlay == null || geometryCheckPending || !canRender() || !isScreenInteractive()) return;
         geometryCheckPending = true;
         handler.postDelayed(deferredGeometryCheck, 200L);
     }
@@ -490,6 +539,13 @@ public class OverlayService extends AccessibilityService {
         // Android still decides which overlay is actually on top.
         params.y = dp(topEdgeGap);
         try {
+            overlay.setOnApplyWindowInsetsListener((view, insets) -> {
+                if (connected && overlay == view && !geometryCheckPending && isScreenInteractive()) {
+                    geometryCheckPending = true;
+                    handler.post(deferredGeometryCheck);
+                }
+                return insets;
+            });
             wm.addView(overlay, params);
             hasServiceWindow = true;
             dateAndTime.post(this::fitDateToSpace);
@@ -920,7 +976,13 @@ public class OverlayService extends AccessibilityService {
             int y = h-bottom;
             if (navigationOverlay != null && navigationWidth==w &&
                     navigationHeight==bottom && navigationY==y) {
-                navigationDiagnostic = "圖層已存在（不代表系統可見）｜" + details;
+                int[] location = new int[2];
+                navigationOverlay.getLocationOnScreen(location);
+                navigationDiagnostic = "圖層已存在（不代表系統可見）｜" + details
+                    + "｜實際座標 " + location[0] + "," + location[1]
+                    + "｜預期 Y " + (bounds.bottom-bottom)
+                    + "｜圖層尺寸 " + navigationOverlay.getWidth() + "x" + navigationOverlay.getHeight()
+                    + "｜亮屏校正中 " + wakeChecksPending;
                 return;
             }
             removeNavigationOverlay();
@@ -936,8 +998,9 @@ public class OverlayService extends AccessibilityService {
                     | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
             lp.setFitInsetsTypes(0);
-            lp.gravity=Gravity.TOP|Gravity.LEFT;
-            lp.x=0; lp.y=y;
+            // Anchor to the bottom of the display instead of a stale absolute Y.
+            lp.gravity=Gravity.BOTTOM|Gravity.LEFT;
+            lp.x=0; lp.y=0;
             wm.addView(v,lp);
             navigationOverlay=v;
             navigationWidth=w; navigationHeight=bottom; navigationY=y;
@@ -988,6 +1051,7 @@ public class OverlayService extends AccessibilityService {
             if (displayManager != null) displayManager.unregisterDisplayListener(displayListener);
         }
         handler.removeCallbacks(rebuildTask);
+        cancelWakeChecks();
         removeOverlay();
     }
 
