@@ -21,6 +21,38 @@ final class NavigationColorView extends View {
     private int homeCorner;
     // TEST106: small, independent coverage margin for the native Home outline.
     private int homeCoverage;
+    private int recentGapAdjust, recentCoverage;
+    void configureRecentFine(int gap, int coverage) {
+        recentGapAdjust = Math.max(-8, Math.min(8, gap));
+        recentCoverage = Math.max(0, Math.min(6, coverage));
+        invalidate();
+    }
+    private float recentStroke() {
+        return Math.max(1f, size*.105f - 3f*referenceScale + fine[0][4] + 1f) + recentCoverage;
+    }
+    private float recentGap() {
+        return Math.max(2f, size*.30f + fine[0][2]/2f + recentGapAdjust);
+    }
+    private float recentCenterX() {
+        float side = getWidth()*spread;
+        return getWidth()/2f + 3f*referenceScale + (reverse ? side : -side) + dx[0] + fine[0][0];
+    }
+    private float recentCenterY() {
+        return clampY(getHeight()/2f + vertical - 3f*referenceScale + dy[0] + fine[0][1]);
+    }
+    private float backCenterX() {
+        float side = getWidth()*spread;
+        return getWidth()/2f + 3f*referenceScale + (reverse ? -side : side) + dx[2] + fine[2][0] - 2f;
+    }
+    private float backCenterY() {
+        return clampY(getHeight()/2f + vertical - 3f*referenceScale + dy[2] + fine[2][1] - 2f);
+    }
+    String allCentersDiagnostic(int x, int y) {
+        return "左鍵中心 " + (x+recentCenterX()) + "," + (y+recentCenterY())
+            + "｜左鍵線距 " + recentGap() + " px｜左鍵筆畫 " + recentStroke() + " px"
+            + "｜主鍵中心 " + homeCenterDiagnostic(x,y)
+            + "｜返回鍵中心 " + (x+backCenterX()) + "," + (y+backCenterY());
+    }
     void configureHomeCoverage(int pixels) {
         homeCoverage = Math.max(0, Math.min(6, pixels));
         invalidate();
@@ -87,16 +119,13 @@ final class NavigationColorView extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        float half = getWidth() / 2f + 3f * referenceScale;
-        float centerY = getHeight()/2f + vertical - 3f * referenceScale;
-        float y = clampY(centerY + dy[0] + fine[0][1]);
-        float side = getWidth() * spread;
-        float recentX = half + (reverse ? side : -side) + dx[0] + fine[0][0];
-        float backX = half + (reverse ? -side : side) + dx[2] + fine[2][0] - 2f;
+        float y = recentCenterY();
+        float recentX = recentCenterX();
+        float backX = backCenterX();
         float homeX = homeCenterX();
-        paint.setStrokeWidth(Math.max(1f, size * .105f - 3f * referenceScale + fine[0][4] + 1f));
+        paint.setStrokeWidth(recentStroke());
         paint.setColor(colors[0]);
-        float gap = Math.max(2f,size*.30f + fine[0][2]/2f);
+        float gap = recentGap();
         float recentHalfHeight = Math.max(2f,size*.44f - 2f * referenceScale + fine[0][3]/2f);
         for (int i=-1; i<=1; i++) {
             float x = recentX + i * gap;
@@ -111,7 +140,7 @@ final class NavigationColorView extends View {
         canvas.drawRoundRect(homeX-hw,y-hh,homeX+hw,y+hh,corner,corner,paint);
         paint.setColor(colors[2]);
         paint.setStrokeWidth(Math.max(1f,size*.105f - 3f * referenceScale + fine[2][4] + 1f));
-        y = clampY(centerY + dy[2] + fine[2][1] - 2f);
+        y = backCenterY();
         float bw = Math.max(2f,size*.22f - 2f * referenceScale + fine[2][2]/2f);
         float bh = Math.max(2f,size*.44f - 2f * referenceScale + fine[2][3]/2f);
         back.reset();
