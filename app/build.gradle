@@ -11,8 +11,8 @@ android {
         applicationId 'com.samsung.colorstatusbar.v431test'
         minSdk 26
         targetSdk 32
-        versionCode 535
-        versionName '4.31-TEST135'
+        versionCode 536
+        versionName '4.31-TEST136'
     }
 
     compileOptions {
@@ -20,3 +20,18 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+
+ // Generate the exact supplied resized icon from its checked-in encoded resource.
+ def launcherIconSource = file('launcher-icon.webp.b64')
+ def launcherIconRes = layout.buildDirectory.dir('generated/launcherIcon/res')
+ android.sourceSets.main.res.srcDir(launcherIconRes)
+ def generateLauncherIcon = tasks.register('generateLauncherIcon') {
+     inputs.file(launcherIconSource)
+     outputs.dir(launcherIconRes)
+     doLast {
+         def target = launcherIconRes.get().file('drawable-nodpi/rainbow_android_launcher.webp').asFile
+         target.parentFile.mkdirs()
+         target.bytes = java.util.Base64.getMimeDecoder().decode(launcherIconSource.getText('UTF-8'))
+     }
+ }
+ tasks.named('preBuild').configure { dependsOn(generateLauncherIcon) }
