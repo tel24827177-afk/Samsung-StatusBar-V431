@@ -238,10 +238,7 @@ public class OverlayService extends AccessibilityService {
         colorsDirty = true;
         if (key != null && key.startsWith("navigation_")) {
             if (navigationOverlay != null) {
-                navigationOverlay.configure(opt("navigation_icon_size", 20, 14, 28),
-                    opt("navigation_spread", 29, 20, 36),
-                    opt("navigation_vertical", 10, 0, 20)-10,
-                    show("navigation_reverse", false));
+                configureNavigationView(navigationOverlay);
             }
             syncNavigationOverlay();
             colorNavigationOverlay();
@@ -836,9 +833,31 @@ public class OverlayService extends AccessibilityService {
 
     private void colorNavigationOverlay() {
         if (navigationOverlay != null) {
-            // Same palette, period and phase as the status bar clock.
-            int color = hourMinute != null ? hourMinute.getCurrentTextColor() : resolve(1, 0);
-            navigationOverlay.setColors(color, color, color);
+            applyNavigationColors(navigationOverlay);
+        }
+    }
+
+    private void configureNavigationView(NavigationColorView view) {
+        view.configure(opt("navigation_icon_size", 20, 14, 28),
+            opt("navigation_spread", 29, 20, 36),
+            opt("navigation_vertical", 10, 0, 20)-10,
+            show("navigation_reverse", false));
+        view.configureOffsets(
+            opt("navigation_recent_x", 12, 0, 24)-12,
+            opt("navigation_recent_y", 12, 0, 24)-12,
+            opt("navigation_home_x", 12, 0, 24)-12,
+            opt("navigation_home_y", 12, 0, 24)-12,
+            opt("navigation_back_x", 12, 0, 24)-12,
+            opt("navigation_back_y", 12, 0, 24)-12);
+    }
+
+    private void applyNavigationColors(NavigationColorView view) {
+        int recent = resolve(1, 0);
+        if (show("navigation_individual_colors", true)) {
+            // Same palette and cycle; separate phases approximately a third apart.
+            view.setColors(recent, resolve(1, 3), resolve(1, 6));
+        } else {
+            view.setColors(recent, recent, recent);
         }
     }
 
@@ -898,12 +917,8 @@ public class OverlayService extends AccessibilityService {
             }
             removeNavigationOverlay();
             NavigationColorView v = new NavigationColorView(this);
-            v.configure(opt("navigation_icon_size", 20, 14, 28),
-                opt("navigation_spread", 29, 20, 36),
-                opt("navigation_vertical", 10, 0, 20)-10,
-                show("navigation_reverse", false));
-            int color = resolve(1,0);
-            v.setColors(color,color,color);
+            configureNavigationView(v);
+            applyNavigationColors(v);
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w,bottom,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
