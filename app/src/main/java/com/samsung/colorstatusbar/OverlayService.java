@@ -114,7 +114,7 @@ public class OverlayService extends AccessibilityService {
     private final Runnable wakeGeometryCheck = () -> {
         if (!connected || !canRender() || !isScreenInteractive()) return;
         if (overlay == null) {
-            if (show("enabled", false)) rebuildTask.run();
+            if (show("enabled", false)) this.rebuildTask.run();
         } else {
             checkDisplayGeometry();
             applyColors();
