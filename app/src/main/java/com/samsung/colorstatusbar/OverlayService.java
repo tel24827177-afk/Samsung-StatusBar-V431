@@ -115,6 +115,81 @@ public class OverlayService extends AccessibilityService {
     private boolean wakeChecksPending;
     private boolean navigationRecoveryAttempted;
     // TEST109: sample only our own overlay and public insets; never read other apps.
+    // TEST110: opt-in SystemUI accessibility bounds probe; never capture pixels or text.
+    static volatile String nativeNavigationReport = "原廠座標診斷未啟用";
+    private int nativeNavigationBucket = -2;
+    private void configureNativeNavigationProbe() {
+        android.accessibilityservice.AccessibilityServiceInfo info = getServiceInfo();
+        if (info == null) return;
+        int flags = android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            | android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
+        int next = show("navigation_native_probe", false) ? info.flags | flags : info.flags & ~flags;
+        if (next != info.flags) { info.flags = next; setServiceInfo(info); }
+        nativeNavigationBucket = -2;
+        if (!show("navigation_native_probe", false)) nativeNavigationReport = "原廠座標診斷未啟用";
+    }
+    private void findNativeButtons(android.view.accessibility.AccessibilityNodeInfo node,
+            android.graphics.Rect area, android.graphics.Rect[] found, int[] count) {
+        if (node == null || count[0]++ >= 120) return;
+        if (!"com.android.systemui".contentEquals(node.getPackageName() == null ? "" : node.getPackageName())) return;
+        String id = node.getViewIdResourceName();
+        if (id != null && node.isVisibleToUser() && id.startsWith("com.android.systemui:id/")) {
+            String key = id.substring(id.lastIndexOf('/') + 1);
+            int index = ("recent_apps".equals(key) || "recents".equals(key) || "recent".equals(key)) ? 0 :
+                "home".equals(key) ? 1 : "back".equals(key) ? 2 : -1;
+            if (index >= 0) {
+                android.graphics.Rect r = new android.graphics.Rect();
+                node.getBoundsInScreen(r);
+                if (!r.isEmpty() && area.contains(r) && r.width() < area.width()/2) found[index] = r;
+            }
+        }
+        for (int i=0; i<node.getChildCount() && count[0]<120; i++) {
+            android.view.accessibility.AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                try { findNativeButtons(child, area, found, count); }
+                finally { child.recycle(); }
+            }
+        }
+    }
+    private void sampleNativeNavigation(android.graphics.Rect screen, int bottom) {
+        if (!show("navigation_native_probe", false)) return;
+        long elapsed = navigationWakeAt < 0 ? -1 : android.os.SystemClock.elapsedRealtime() - navigationWakeAt;
+        int bucket = -1;
+        for (int i=0;i<NAV_TRACE_MS.length;i++) if (elapsed >= NAV_TRACE_MS[i]) bucket=i;
+        if (bucket <= nativeNavigationBucket) return;
+        nativeNavigationBucket = bucket;
+        android.graphics.Rect area = new android.graphics.Rect(screen.left, screen.bottom-bottom, screen.right, screen.bottom);
+        android.graphics.Rect[] found = new android.graphics.Rect[3];
+        String report;
+        try {
+            int candidates = 0;
+            for (android.view.accessibility.AccessibilityWindowInfo window : getWindows()) {
+                if (window.getType() != android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM) continue;
+                android.graphics.Rect wr = new android.graphics.Rect();
+                window.getBoundsInScreen(wr);
+                if (!android.graphics.Rect.intersects(wr, area) || wr.height() > bottom*2) continue;
+                android.view.accessibility.AccessibilityNodeInfo root = window.getRoot();
+                if (root == null) continue;
+                try {
+                    if ("com.android.systemui".contentEquals(root.getPackageName() == null ? "" : root.getPackageName())) {
+                        candidates++;
+                        findNativeButtons(root, area, found, new int[]{0});
+                    }
+                } finally { root.recycle(); }
+            }
+            String[] labels = {"最近使用", "主畫面", "返回"};
+            StringBuilder b = new StringBuilder("SystemUI 底部視窗 ").append(candidates);
+            for (int i=0;i<3;i++) {
+                b.append("｜").append(labels[i]).append(" ");
+                if (found[i] == null) b.append("未公開");
+                else b.append(found[i].toShortString()).append(" 中心 ")
+                    .append(found[i].exactCenterX()).append(",").append(found[i].exactCenterY());
+            }
+            report = b.append("｜僅節點範圍，非實際圖案像素").toString();
+        } catch (RuntimeException e) { report = "原廠節點無法取得：" + e.getClass().getSimpleName(); }
+        nativeNavigationReport = report;
+        traceNavigation("#" + navigationWakeSequence + " +" + elapsed + "ms 原廠節點｜" + report);
+    }
     private long navigationWakeAt = -1L;
     private int navigationWakeSequence, navigationTraceBucket = -1;
     private static final int[] NAV_TRACE_MS = {0, 250, 1000, 1500, 3000, 8000, 15000, 30000};
@@ -186,6 +261,7 @@ public class OverlayService extends AccessibilityService {
         navigationRecoveryAttempted = false;
         navigationWakeAt = android.os.SystemClock.elapsedRealtime();
         navigationTraceBucket = -1;
+        nativeNavigationBucket = -2;
         navigationWakeSequence++;
         if (show("navigation_color_enabled", false)) traceNavigation("#" + navigationWakeSequence + " 亮屏／解鎖事件");
         int settleMs = opt("navigation_wake_settle_seconds", 0, 0, 30)*1000;
@@ -274,6 +350,7 @@ public class OverlayService extends AccessibilityService {
         stage2Enabled = prefs.getBoolean("smart_power_stage2", true);
         colorsDirty = true;
         prefs.registerOnSharedPreferenceChangeListener(settingsListener);
+        configureNativeNavigationProbe();
         if (!powerReceiverRegistered) {
             IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_ON);
             filter.addAction(Intent.ACTION_SCREEN_OFF);
@@ -338,6 +415,7 @@ public class OverlayService extends AccessibilityService {
         if (!connected || prefs == null) return;
         colorsDirty = true;
         if (key != null && key.startsWith("navigation_")) {
+            if ("navigation_native_probe".equals(key)) configureNativeNavigationProbe();
             if (navigationOverlay != null) {
                 configureNavigationView(navigationOverlay);
             }
@@ -1043,6 +1121,7 @@ public class OverlayService extends AccessibilityService {
                 navigationDiagnostic = "暫停顯示｜" + details;
                 removeNavigationOverlay(); return;
             }
+            sampleNativeNavigation(bounds, bottom);
             // TEST109: isolate native glyphs without disabling the status bar or changing calibration.
             if (show("navigation_native_compare", false)) {
                 navigationDiagnostic = "原廠三鍵比對模式（彩色三鍵暫停）｜" + details
