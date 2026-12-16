@@ -1090,32 +1090,61 @@ public class OverlayService extends AccessibilityService {
         for(int i=0;i<3;i++) for(int j=i+1;j<3;j++) if(Rect.intersects(found[i],found[j])) return null;
         return found;
     }
-    // Detect One UI Home from the active application window only; no text or screenshots.
-    private boolean isInnerSamsungLauncher() {
+    // Window geometry and root package only. Never inspect app text or pixels.
+    // A floating settings window does not change the underlying launcher layout.
+    private String innerNavigationScene(Rect screen) {
         try {
+            int fullLayer = Integer.MIN_VALUE;
+            int shadeLayer = Integer.MIN_VALUE;
+            String fullPackage = "";
+            String activePackage = "";
+            boolean settingsSmall = false;
+            boolean launcherVisible = false;
             for (android.view.accessibility.AccessibilityWindowInfo window : getWindows()) {
-                if (window.getType() != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION
-                        || !window.isActive()) continue;
+                int type = window.getType();
+                if (type != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION
+                        && type != android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM) continue;
+                Rect r = new Rect(); window.getBoundsInScreen(r);
+                if (!Rect.intersects(r, screen)) continue;
                 android.view.accessibility.AccessibilityNodeInfo root = window.getRoot();
                 if (root == null) continue;
+                String pkg;
                 try {
-                    return "com.sec.android.app.launcher".contentEquals(
-                        root.getPackageName() == null ? "" : root.getPackageName());
+                    CharSequence name = root.getPackageName();
+                    pkg = name == null ? "" : name.toString();
                 } finally { root.recycle(); }
+                boolean large = r.width() >= screen.width() * .85f
+                        && r.height() >= screen.height() * .80f;
+                if (type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM) {
+                    // The notification panel is a large SystemUI window at the top;
+                    // exclude the narrow status/navigation bars and transient bottom windows.
+                    if ("com.android.systemui".equals(pkg)
+                            && r.top <= screen.top + dp(64)
+                            && r.width() >= screen.width() * .40f
+                            && r.height() >= screen.height() * .20f
+                            && (window.isActive() || window.isFocused()
+                                || r.width() >= screen.width() * .85f)) {
+                        shadeLayer = Math.max(shadeLayer, window.getLayer());
+                    }
+                    continue;
+                }
+                if ("com.sec.android.app.launcher".equals(pkg)) launcherVisible = true;
+                if (window.isActive() || (activePackage.isEmpty() && window.isFocused())) {
+                    activePackage = pkg;
+                }
+                if (getPackageName().equals(pkg) && !large) settingsSmall = true;
+                if (large && window.getLayer() > fullLayer) {
+                    fullLayer = window.getLayer();
+                    fullPackage = pkg;
+                }
             }
-            // Some transitions report a focused app before an active app.
-            for (android.view.accessibility.AccessibilityWindowInfo window : getWindows()) {
-                if (window.getType() != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION
-                        || !window.isFocused()) continue;
-                android.view.accessibility.AccessibilityNodeInfo root = window.getRoot();
-                if (root == null) continue;
-                try {
-                    return "com.sec.android.app.launcher".contentEquals(
-                        root.getPackageName() == null ? "" : root.getPackageName());
-                } finally { root.recycle(); }
-            }
-        } catch (RuntimeException ignored) { }
-        return false;
+            if (shadeLayer != Integer.MIN_VALUE && shadeLayer >= fullLayer) return "通知面板";
+            if (settingsSmall && show("navigation_inner_popup_preview", true)) return "浮窗／分割預覽";
+            if ("com.sec.android.app.launcher".equals(fullPackage)
+                    || (fullPackage.isEmpty() && ("com.sec.android.app.launcher".equals(activePackage)
+                        || (launcherVisible && activePackage.isEmpty())))) return "三星主畫面";
+            return "一般APP";
+        } catch (RuntimeException ignored) { return "一般APP（視窗未取得）"; }
     }
 
     private void syncNavigationOverlay() {
@@ -1190,8 +1219,9 @@ public class OverlayService extends AccessibilityService {
                             w*opt("navigation_inner_home_percent",50,1,99)/100f,
                             w*opt("navigation_inner_back_percent",78,1,99)/100f};
                         innerY=new float[]{bottom/2f,bottom/2f,bottom/2f};
+                        String scene = innerNavigationScene(bounds);
                         innerLauncherProfile = show("navigation_inner_launcher_profile",true)
-                            && isInnerSamsungLauncher();
+                            && ("三星主畫面".equals(scene) || "浮窗／分割預覽".equals(scene));
                         if (innerLauncherProfile) {
                             // Extra transparent drawing area above the bar; all touches pass through.
                             int extra = dp(64);
@@ -1208,7 +1238,7 @@ public class OverlayService extends AccessibilityService {
                         innerAllowed=Math.abs(innerX[0]-innerX[1])>=dp(32) &&
                             Math.abs(innerX[1]-innerX[2])>=dp(32) && Math.abs(innerX[0]-innerX[2])>=dp(32);
                         details += "｜內屏手動定位 " + innerAllowed
-                            + "｜內屏配置 " + (innerLauncherProfile ? "三星主畫面" : "一般APP")
+                            + "｜內屏場景 " + scene + "｜內屏配置 " + (innerLauncherProfile ? "主畫面校正" : "一般APP校正")
                             + "｜主畫面額外上下 " + (innerLauncherProfile
                                 ? opt("navigation_inner_launcher_vertical",-20,-40,20) : 0) + " dp"
                             + "｜繪製高度 " + drawingHeight + " px";
