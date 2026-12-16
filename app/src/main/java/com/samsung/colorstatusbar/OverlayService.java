@@ -1830,6 +1830,7 @@ public class OverlayService extends AccessibilityService {
                         outerVerifiedWake.put(cache,wake);
                         pixelVerifiedCacheKey=cache;
                         pixelRetryNeeded=false; accepted=true;
+                        pixelPendingView=null; pixelPendingKey=null;
                         report="外螢幕｜原廠視窗無閃爍辨識通過｜水平 "+match[0]+" px｜上下 "+match[1]+" px｜信心 "+match[2];
                     } catch(RuntimeException | OutOfMemoryError e) {
                         report="外螢幕｜原廠視窗辨識未完成";
@@ -1909,22 +1910,19 @@ public class OverlayService extends AccessibilityService {
                                 if (match!=null && pixelStillValid(v,key,bounds)) {
                                     v.setPixelCorrection(match[0],match[1]);
                                     String cacheKey=key.startsWith("outer:") ? outerPixelCacheKey(lastInnerBaseScene,bounds) : pixelCacheKey(lastInnerBaseScene,bounds);
-                                    // TEST131: a fresh cover match agreeing with the previous
-                                    // verified result does not need another visible capture.
-                                    // New or changed results retain the original bounded retries.
-                                    boolean outerStable=false;
-                                    if (key.startsWith("outer:") && cacheKey!=null) {
-                                        int[] previous=pixelCorrectionCache.get(cacheKey);
-                                        outerStable=previous!=null
-                                            && Math.abs(previous[0]-match[0])<=1
-                                            && Math.abs(previous[1]-match[1])<=1;
-                                        if (outerStable) pixelRetryNeeded=false;
+                                    // TEST133: both cover capture paths stop on the first
+                                    // successful three-glyph match, including new/changed offsets.
+                                    // Only failed attempts retain the bounded retry schedule.
+                                    boolean outerAccepted=key.startsWith("outer:") && cacheKey!=null;
+                                    if (outerAccepted) {
+                                        pixelRetryNeeded=false;
+                                        pixelPendingView=null; pixelPendingKey=null;
                                     }
                                     rememberPixelCorrection(cacheKey,match);
-                                    if (key.startsWith("outer:") && cacheKey!=null)
+                                    if (outerAccepted)
                                         outerVerifiedWake.put(cacheKey,navigationWakeSequence);
                                     pixelVerifiedCacheKey=cacheKey;
-                                    report=(key.startsWith("outer:") ? "外螢幕｜" : "")+"三鍵辨識通過｜水平 "+match[0]+" px｜上下 "+match[1]+" px｜信心 "+match[2]+(outerStable ? "｜座標一致，停止本輪複查" : "");
+                                    report=(key.startsWith("outer:") ? "外螢幕｜" : "")+"三鍵辨識通過｜水平 "+match[0]+" px｜上下 "+match[1]+" px｜信心 "+match[2]+(outerAccepted ? "｜本輪成功，停止複查" : "");
                                 }
                             } catch (RuntimeException | OutOfMemoryError e) {
                                 report="像素辨識未完成，保留手動位置";
