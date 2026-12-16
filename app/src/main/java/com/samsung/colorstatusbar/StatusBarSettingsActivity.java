@@ -424,7 +424,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addCheckBox("navigation_inner_pixel_align","原廠圖案自動對位（主桌面／解鎖後複查）",false);
         note("需開啟內螢幕手動定位。解鎖後會安排最多兩次辨識；第二次保留前次成功的位置，直到取得可信的新結果。若系統未授予截圖能力，請自行重新啟用彩色狀態列無障礙服務。");
         addCheckBox("navigation_inner_pixel_apps","一般APP也使用像素自動對位（另行啟用）",false);
-        note("此項會在一般APP切換時暫時擷取完整螢幕。若不希望擷取個人或敏感APP的畫面，請保持關閉。鎖屏、通知面板與可辨識浮窗不主動截圖。");
+        note("此項會在一般APP切換時暫時擷取完整螢幕。若不希望擷取個人或敏感APP的畫面，請保持關閉。鎖屏、通知面板與可辨識浮窗不主動截圖。 浮窗解鎖時會恢復同一背景已成功辨識的座標，僅暫存數值，不另行截圖。");
         Button pixelRetry=new Button(this);
         pixelRetry.setText("下次離開設定視窗時重新辨識");
         root.addView(pixelRetry);
@@ -468,14 +468,14 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         navDiagnostic.setOnClickListener(v -> {
             final String record = OverlayService.navigationDiagnostic + "\n\n" + OverlayService.nativeNavigationReport + "\n\n" + OverlayService.pixelNavigationReport;
             new android.app.AlertDialog.Builder(this)
-                .setTitle("TEST122 導覽列診斷")
+                .setTitle("TEST123 導覽列診斷")
                 .setMessage(record)
                 .setNegativeButton("關閉", null)
                 .setPositiveButton("複製", (d, which) -> {
                     android.content.ClipboardManager clipboard =
                         (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
                     if (clipboard != null) clipboard.setPrimaryClip(
-                        android.content.ClipData.newPlainText("TEST122 導覽列", record));
+                        android.content.ClipData.newPlainText("TEST123 導覽列", record));
                 }).show();
         });
         Button wakeTrace = new Button(this);
@@ -484,14 +484,14 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         wakeTrace.setOnClickListener(v -> {
             final String record = OverlayService.navigationWakeTrace;
             new android.app.AlertDialog.Builder(this)
-                .setTitle("TEST122 亮屏座標紀錄")
+                .setTitle("TEST123 亮屏座標紀錄")
                 .setMessage("記錄本 APP 圖層、系統導覽列區域與選用像素對位的偏移結果，不含截圖或其他APP文字。\n\n" + record)
                 .setNegativeButton("關閉", null)
                 .setPositiveButton("複製", (d, which) -> {
                     android.content.ClipboardManager clipboard =
                         (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
                     if (clipboard != null) clipboard.setPrimaryClip(
-                        android.content.ClipData.newPlainText("TEST122", record));
+                        android.content.ClipData.newPlainText("TEST123", record));
                 }).show();
         });
         note("以下七個色碼是七彩循環的顏色；修改後按右邊的儲存即可套用。");
