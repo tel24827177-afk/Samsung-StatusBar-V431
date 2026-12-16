@@ -64,6 +64,11 @@ public class OverlayService extends AccessibilityService {
     private String pixelCurrentKey, pixelPendingKey, pixelAttemptKey;
     private NavigationColorView pixelPendingView, pixelAttemptView;
     private long pixelLastAttemptAt;
+    // TEST121: bounded second sample after unlock, plus genuine scene re-entry.
+    private String pixelVisitIdentity;
+    private int pixelVisitGeneration, pixelAttemptCount;
+    private boolean pixelRetryNeeded;
+    private long pixelRetryAt;
     private boolean pixelBusy;
     private int pixelSerial;
     static volatile String pixelNavigationReport = "原廠圖案像素對位未啟用";
@@ -295,6 +300,10 @@ public class OverlayService extends AccessibilityService {
             handler.postDelayed(wakeGeometryCheck, 3000L);
             handler.postDelayed(wakeGeometryCheck, 3800L);
             handler.postDelayed(finishWakeCheck, Math.max(4500L, settleMs + 600L));
+            if (show("navigation_inner_pixel_align",false)) {
+                handler.postDelayed(wakeGeometryCheck, 5200L);
+                handler.postDelayed(wakeGeometryCheck, 6500L);
+            }
         } else {
             handler.postDelayed(finishWakeCheck, Math.max(3000L, settleMs + 600L));
         }
@@ -448,6 +457,10 @@ public class OverlayService extends AccessibilityService {
         if (key != null && key.startsWith("navigation_")) {
             if ("navigation_native_probe".equals(key) || "navigation_inner_enabled".equals(key)) configureNativeNavigationProbe();
             pixelAttemptKey = null; pixelAttemptView = null;
+            pixelAttemptCount = 0; pixelRetryNeeded = false;
+            pixelPendingView = null; pixelPendingKey = null;
+            pixelVisitGeneration++;
+            if (pixelBusy) { pixelSerial++; pixelBusy=false; if (navigationOverlay!=null) navigationOverlay.setAlpha(1f); }
             if (navigationOverlay != null) navigationOverlay.setPixelCorrection(0,0);
             if (navigationOverlay != null) {
                 configureNavigationView(navigationOverlay);
@@ -1095,6 +1108,8 @@ public class OverlayService extends AccessibilityService {
 
     private void removeNavigationOverlay() {
         pixelCurrentKey = null;
+        pixelPendingKey=null; pixelPendingView=null;
+        if (pixelBusy) { pixelSerial++; pixelBusy=false; }
         if (navigationOverlay != null) {
             try { wm.removeView(navigationOverlay); } catch (RuntimeException ignored) {}
             navigationOverlay = null;
@@ -1258,7 +1273,7 @@ public class OverlayService extends AccessibilityService {
         if (!home && (!app || !show("navigation_inner_pixel_apps",false)
                 || lastInnerAppIdentity.isEmpty() || getPackageName().equals(lastInnerAppIdentity))) return null;
         return navigationWakeSequence + ":" + bounds.width() + "x" + bounds.height()
-            + ":" + (home ? "home" : "app:"+lastInnerAppIdentity);
+            + ":" + (home ? "home" : "app:"+lastInnerAppIdentity) + ":visit"+pixelVisitGeneration;
     }
 
     private boolean pixelStillValid(NavigationColorView v,String key,Rect original) {
@@ -1282,30 +1297,60 @@ public class OverlayService extends AccessibilityService {
             pixelNavigationReport="原廠圖案像素對位未啟用";
             return;
         }
+        // Track real base-scene switches even when app screenshots are disabled.
+        // Do not invalidate the base visit simply because the shade is open.
+        String visit=null;
+        if ("三星主畫面".equals(scene) || "主畫面浮窗預覽".equals(scene))
+            visit="home";
+        else if ("一般APP".equals(scene) || "分割／多視窗APP".equals(scene)
+                || "一般APP（預覽關閉）".equals(scene))
+            visit="app:"+lastInnerAppIdentity;
+        if (visit!=null && !visit.equals(pixelVisitIdentity)) {
+            pixelVisitIdentity=visit;
+            pixelVisitGeneration++;
+            pixelAttemptKey=null; pixelAttemptView=null;
+            pixelAttemptCount=0; pixelRetryNeeded=false;
+            pixelPendingKey=null; pixelPendingView=null;
+            v.setPixelCorrection(0,0);
+        }
         String key=pixelSceneKey(scene,bounds);
         pixelCurrentKey=key;
         if (key==null) {
             // Retain a successful underlying correction while the shade/popup is open.
             // Never initiate a screenshot in these transient scenes.
-            if (scene==null || ("一般APP".equals(scene) && !show("navigation_inner_pixel_apps",false)))
+            if (scene==null || (visit!=null && visit.startsWith("app:")
+                    && !show("navigation_inner_pixel_apps",false))) {
                 v.setPixelCorrection(0,0);
+                if (visit!=null) pixelNavigationReport="一般APP像素對位未啟用，使用原有手動設定";
+            }
             return;
         }
-        if (v==pixelAttemptView && key.equals(pixelAttemptKey)) return;
+        boolean sameAttempt=v==pixelAttemptView && key.equals(pixelAttemptKey);
+        if (sameAttempt && (!pixelRetryNeeded || pixelAttemptCount>=2)) return;
         if (v==pixelPendingView && key.equals(pixelPendingKey)) return;
         if (pixelBusy) return;
-        v.setPixelCorrection(0,0);
+        if (!sameAttempt) v.setPixelCorrection(0,0);
         pixelPendingView=v; pixelPendingKey=key;
         final Rect expected=new Rect(bounds);
         long now=android.os.SystemClock.elapsedRealtime();
         long wakeDelay=navigationWakeAt<0 ? 0 : 1800-(now-navigationWakeAt);
         long delay=Math.max(250L,Math.max(wakeDelay,1600L-(now-pixelLastAttemptAt)));
+        if (sameAttempt) delay=Math.max(delay,pixelRetryAt-now);
         handler.postDelayed(() -> {
             if (v!=pixelPendingView || !key.equals(pixelPendingKey)) return;
             pixelPendingView=null; pixelPendingKey=null;
             if (!pixelStillValid(v,key,expected) || pixelBusy) return;
+            if (v!=pixelAttemptView || !key.equals(pixelAttemptKey)) {
+                pixelAttemptCount=0; pixelRetryNeeded=false;
+            }
             pixelAttemptView=v; pixelAttemptKey=key;
             pixelLastAttemptAt=android.os.SystemClock.elapsedRealtime();
+            pixelAttemptCount++;
+            // One late Home sample, even if the early match passed. Samsung
+            // may finish laying out its taskbar several seconds after unlock.
+            pixelRetryNeeded=pixelAttemptCount==1 && "home".equals(pixelVisitIdentity)
+                && navigationWakeAt>=0 && pixelLastAttemptAt-navigationWakeAt<5000L;
+            pixelRetryAt=Math.max(pixelLastAttemptAt+2000L,navigationWakeAt+4800L);
             beginPixelAlignment(v,key,expected);
         },delay);
     }
@@ -1315,7 +1360,16 @@ public class OverlayService extends AccessibilityService {
         pixelBusy=false;
         v.setAlpha(1f);
         pixelNavigationReport=report;
-        traceNavigation("#"+navigationWakeSequence+" 像素對位｜"+report);
+        traceNavigation("#"+navigationWakeSequence+" 像素對位第"+pixelAttemptCount+"次｜"+report);
+        if (pixelRetryNeeded && pixelAttemptView==v && pixelAttemptKey!=null
+                && pixelAttemptKey.equals(pixelCurrentKey)) {
+            final String key=pixelAttemptKey;
+            final long delay=Math.max(100L,pixelRetryAt-android.os.SystemClock.elapsedRealtime());
+            handler.postDelayed(() -> {
+                if (navigationOverlay==v && key.equals(pixelCurrentKey)
+                        && pixelRetryNeeded && isScreenInteractive()) syncNavigationOverlay();
+            },delay);
+        }
     }
 
     private void beginPixelAlignment(NavigationColorView v,String key,Rect bounds) {
@@ -1324,6 +1378,7 @@ public class OverlayService extends AccessibilityService {
         android.accessibilityservice.AccessibilityServiceInfo info=getServiceInfo();
         if (info==null || (info.getCapabilities() &
             android.accessibilityservice.AccessibilityServiceInfo.CAPABILITY_CAN_TAKE_SCREENSHOT)==0) {
+            pixelRetryNeeded=false;
             pixelNavigationReport="未取得截圖能力，保留手動位置；請重新啟用無障礙服務";
             return;
         }
