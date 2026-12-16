@@ -202,16 +202,16 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         root.setBackgroundColor(settingsBackground());
         scroll.addView(root);
 
-        heading("三星彩色狀態列 V3｜畫面穩定修正版", 22);
+        heading("三星彩色狀態列 V3｜V4.31", 22);
         note("無障礙浮動列可顯示在頂部，但是否能完整覆蓋原生列、與第三方邊緣燈的前後層次，仍取決於三星系統。這項服務不讀取其他 App 的畫面文字。");
         note("第一次使用：按『啟動／更新』後，到系統『已安裝的應用程式／無障礙』啟用『三星彩色狀態列 V3』。啟用後會自動出現；再回此頁調整樣式。");
 
         heading("智慧省電", 18);
         addCheckBox("smart_power", "熄屏暫停狀態列更新，亮屏自動恢復", true);
         note("獨立於三星省電模式；熄屏移除狀態列浮動視窗，亮屏後重新建立。若鎖屏或摺疊切換異常，可關閉此選項。亮屏動畫速度及原本邊框設定不變。");
-        addCheckBox("smart_power_stage2", "第二階段：亮屏減少重複運算", true);
+        addCheckBox("smart_power_stage2", "亮屏減少重複運算", true);
         note("快取七彩配色、跳過隱藏圖標動畫、合併重複的尺寸檢查。原有動畫頻率、秒數、充電動畫及邊框維持原樣；可獨立關閉以比較。");
-        addCheckBox("smart_power_stage3", "第三階段：七彩邊框高效率繪圖", true);
+        addCheckBox("smart_power_stage3", "七彩邊框高效率繪圖", true);
         note("以快取漸層取代逐段繪圖，維持原本40毫秒更新及流動速度。固定色不持續重繪；若色彩或方向不符合原本效果，可關閉此選項切回舊引擎。");
         heading("位置、大小與間距", 18);
         addSlider("left", "左側邊距", 12, 0, 80, " dp");
@@ -250,8 +250,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addCheckBox("show_nfc", "顯示 NFC（預設隱藏 N）", false);
         addCheckBox("show_vpn", "顯示 VPN", true);
         addCheckBox("show_dnd", "顯示勿擾模式", true);
-        heading("V4.31 TEST55（第三階段智慧省電）｜3Minit 風格電池圖庫", 18);
-        note("18、19 號已依參考圖片改為直立金屬電池的向量繪製版；非照片原圖。充電時有動態效果。");
+        heading("3Minit 風格電池圖庫｜50 款", 18);
         final String[] batteryStyles = {
             "01 極光波浪", "02 V4.30 原版電池", "03 RGB 五色", "04 數字電量光環",
             "05 金色立體", "06 透明低電量", "07 藍色閃電", "08 藍色電漿閃電",
@@ -282,7 +281,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addSlider("battery_height_inner", "內螢幕電池高度（拉高／壓扁）", 20, 16, 60, " dp");
         addSlider("battery_x_inner", "內螢幕左右（100=原位）", 100, 0, 200, " dp");
         addSlider("battery_text_size", "電池內百分比字體", 11, 7, 22, " sp");
-        heading("V4.31 TEST1｜電池獨立設定", 18);
+        heading("電池獨立設定", 18);
         addCheckBox("battery_follow_rainbow", "電池跟隨狀態列七彩（關閉時保持自訂原色）", false);
         addSlider("battery_opacity", "電池透明度", 100, 20, 100, "%");
         note("寬度和高度可獨立調整電池形狀；左右位置則只移動圖標。數字字體獨立設定，超出圖案時會限制大小以避免裁切。");
@@ -368,22 +367,17 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addCheckBox("rainbow_enabled", "全部時間、日期、星期與圖標七彩循環變色（覆蓋個別靜態色）", false);
         addCheckBox("rainbow_bg", "背景也七彩循環變色", false);
         addSlider("rainbow_period", "七彩循環週期", 7, 2, 30, " 秒");
-        heading("底部導覽列同步變色（實驗）", 18);
+        heading("底部七彩導覽列", 18);
         addCheckBox("navigation_color_enabled", "底部三鍵跟隨狀態列七彩變色", false);
         addCheckBox("navigation_individual_colors", "三鍵不同顏色（關閉＝三鍵同色）", true);
         addCheckBox("navigation_fold_compat", "摺疊回外螢幕自動恢復（相容模式）", true);
         note("若三星摺疊後誤報導覽列隱藏，嘗試恢復外螢幕七彩三鍵；全螢幕影片若出現多餘圖案，可關閉此相容模式。");
         note("免 Root 透明圖層，不修改原廠按鍵、不攔截觸控。外螢幕直向三鍵保持原設定；內螢幕可另行啟用。手勢、鍵盤及鎖屏不顯示。三星系統可能遮住圖層或仍顯示白色原鍵，若重疊請關閉。");
-        addCheckBox("navigation_native_compare", "原廠三鍵比對模式（只暫停底部彩色鍵）", false);
-        note("開啟後保留上方七彩狀態列及邊框，只顯示原廠底部三鍵。關閉即可恢復原本彩色三鍵與校正數值。未讀取畫面或取得原廠圖案座標。");
-        addCheckBox("navigation_native_probe", "原廠三鍵節點座標診斷（實驗，預設關閉）", false);
-        note("只在開啟時嘗試讀取三星 SystemUI 底部導覽鍵節點範圍，不擷取畫面、不讀取文字、不上傳資料。節點中心不一定等於實際圖案中心；此版只診斷，不自動修改校正數值。");
-        addSlider("navigation_wake_settle_seconds", "亮屏後等待原廠導覽列穩定（0＝立即）", 0, 0, 30, " 秒");
-        note("預設 0 秒，不延遲顯示。若亮屏原廠鍵暫時偏移，可試 2～30 秒；等待期間仍可使用原廠鍵。此選項不會改動已儲存的座標，也不保證消除原廠位移。");
         heading("外螢幕原廠三鍵自動對位（獨立設定）",18);
         addCheckBox("navigation_outer_pixel_align","外螢幕原廠圖案自動對位（主桌面／解鎖）",false);
         addCheckBox("navigation_outer_pixel_apps","外螢幕一般APP也使用像素自動對位",false);
         note("兩項預設關閉，不影響內螢幕原設定。開啟後僅在外屏直向三鍵模式、解鎖及穩定場景短暫擷取完整螢幕至記憶體，只分析底部三鍵，不儲存、不上傳。一般APP需另行開啟；鎖屏、通知面板、鍵盤、浮窗不主動截圖。每次進入新場景最多兩次辨識；辨識失敗保留手動定位或同場景已驗證位置。");
+        LinearLayout outerParent = beginSettingsSection("外螢幕進階手動校正");
         addSlider("navigation_icon_size", "導覽鍵圖案大小", 20, 14, 28, " dp");
         addSlider("navigation_spread", "左右導覽鍵離中心距離", 29, 20, 36, " %");
         addSlider("navigation_vertical", "導覽鍵上下微調（10＝置中）", 10, 0, 20, " dp");
@@ -411,29 +405,27 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
             if(i==0) {
                 addNavigationFineStepper("navigation_recent_gap_adjust","三條線獨立間距",8);
                 addSlider("navigation_recent_coverage","最近使用鍵防露白補償",1,0,6," px");
-                note("三條線間距可單獨微調，補償只加寬筆畫，不移動中心。補償 0 恢復 TEST106 左鍵筆畫。");
+                note("三條線間距可單獨微調，補償只加寬筆畫，不移動中心。補償 0 不額外加寬。");
             }
             if(i==1) {
                 addNavigationFineStepper("navigation_fine_home_corner","圓角",12);
                 addSlider("navigation_home_coverage", "主畫面鍵防露白輪廓補償", 2, 0, 6, " px");
-                note("僅加寬主鍵彩色筆畫，不移動中心、不更改原廠觸控。預設 2 px（內外各約 1 px）；若太粗可調 0，恢復 TEST105 外觀。");
+                note("僅加寬主鍵彩色筆畫，不移動中心、不更改原廠觸控。預設 2 px（內外各約 1 px）；若太粗可調 0。");
             }
         }
+        root = outerParent;
         heading("內螢幕七彩三鍵（獨立設定）",18);
         addCheckBox("navigation_inner_enabled","展開大螢幕時顯示七彩三鍵",false);
         note("需開啟上方七彩三鍵總開關。預設依三星 SystemUI 三鍵節點定位；未取得完整節點則不繪製。預設只讀節點範圍，不讀文字、不截圖、不上傳；下方像素對位另行開啟；不修改外螢幕校正。先保留原廠圖案，確認內屏顯示與觸控正常後再設定 NavStar 透明圖案。");
         addCheckBox("navigation_inner_manual","內螢幕手動定位（不使用原廠節點）",false);
-        heading("原廠三鍵像素自動對位（實驗）",18);
+        heading("內螢幕原廠三鍵自動對位",18);
         note("預設關閉。開啟後，Android 無障礙服務會在內屏穩定主桌面、解鎖或場景切換時短暫擷取完整螢幕至記憶體，僅分析底部三鍵附近的像素，不儲存、不上傳畫面，不變更手動設定。辨識不確定時保留手動位置，辨識時彩色鍵可能短暫消失，原廠按鍵仍可使用。");
         addCheckBox("navigation_inner_pixel_align","原廠圖案自動對位（主桌面／解鎖後複查）",false);
         note("需開啟內螢幕手動定位。解鎖後會安排最多兩次辨識；第二次保留前次成功的位置，直到取得可信的新結果。若系統未授予截圖能力，請自行重新啟用彩色狀態列無障礙服務。");
         addCheckBox("navigation_inner_pixel_apps","一般APP也使用像素自動對位（另行啟用）",false);
         note("此項會在一般APP切換時暫時擷取完整螢幕。若不希望擷取個人或敏感APP的畫面，請保持關閉。鎖屏、通知面板與可辨識浮窗不主動截圖。 浮窗解鎖或切換背景APP時優先恢復該APP已驗證座標；沒有紀錄時，參考同內屏版面且一致的已辨識座標。參考值不是該APP實測，僅暫存數值，不另行截圖。");
-        Button pixelRetry=new Button(this);
-        pixelRetry.setText("下次離開設定視窗時重新辨識");
-        root.addView(pixelRetry);
-        pixelRetry.setOnClickListener(v -> settings.edit().putLong("navigation_pixel_retry",android.os.SystemClock.elapsedRealtime()).apply());
         note("僅在原廠導覽列可見且三鍵模式時繪製。若原廠節點無法取得，可試手動定位；三星工作列靠右時，可將三鍵分別向右調整。");
+        LinearLayout innerParent = beginSettingsSection("內螢幕進階手動校正");
         addSlider("navigation_inner_recent_percent","內屏最近使用鍵｜水平位置",22,1,99," %");
         addSlider("navigation_inner_home_percent","內屏主畫面鍵｜水平位置",50,1,99," %");
         addSlider("navigation_inner_back_percent","內屏返回鍵｜水平位置",78,1,99," %");
@@ -454,9 +446,9 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         }
         heading("內螢幕三星主畫面｜獨立位置校正",18);
         addCheckBox("navigation_inner_launcher_profile","三星主畫面自動套用獨立位置（手動定位時）",true);
-        note("一般APP沿用原本內屏數值。僅在三星 One UI 主畫面使用下方額外偏移，返回一般APP自動復原；不修改已儲存的三鍵校正。預設上移20 dp只是初步估算，請實機校正。");
+        note("一般APP沿用原本內屏數值。僅在三星 One UI 主畫面使用下方額外偏移，返回一般APP自動復原；不修改已儲存的三鍵校正。保留已儲存的個別校正。");
         addCheckBox("navigation_inner_popup_preview","浮動設定視窗依背景自動預覽校正",true);
-        note("開啟後，設定浮窗在三星主畫面上才預覽主畫面校正；浮窗在LINE、電話等APP上或分割畫面時使用一般APP校正。下拉通知面板時保留背景配置，浮動視窗依背後的主畫面或一般APP定位。可查看底部導覽列診斷確認目前場景。");
+        note("開啟後，設定浮窗在三星主畫面上才預覽主畫面校正；浮窗在LINE、電話等APP上或分割畫面時使用一般APP校正。下拉通知面板時保留背景配置，浮動視窗依背後的主畫面或一般APP定位。可在進階相容性與故障排查查看目前場景。");
         addNavigationFineStepper("navigation_inner_app_group_x","一般APP三鍵整體左右",48);
         addNavigationFineStepper("navigation_inner_app_group_y","一般APP三鍵整體上下（負值向上）",48);
         addNavigationFineStepper("navigation_inner_launcher_group_x","主畫面三鍵整體左右",48);
@@ -466,38 +458,34 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
             addNavigationFineStepper("navigation_inner_launcher_"+fineKeys[i]+"_x","額外左右",32);
             addNavigationFineStepper("navigation_inner_launcher_"+fineKeys[i]+"_y","額外上下",32);
         }
+        root = innerParent;
+        LinearLayout supportParent = beginSettingsSection("進階相容性與故障排查");
+        addCheckBox("navigation_native_compare", "原廠三鍵比對模式（只暫停底部彩色鍵）", false);
+        note("開啟後保留上方七彩狀態列及邊框，只顯示原廠底部三鍵。關閉即可恢復原本彩色三鍵與校正數值。未讀取畫面或取得原廠圖案座標。");
+        addCheckBox("navigation_native_probe", "原廠三鍵節點診斷（預設關閉）", false);
+        note("只在開啟時嘗試讀取三星 SystemUI 底部導覽鍵節點範圍，不擷取畫面、不讀取文字、不上傳資料。節點中心不一定等於實際圖案中心；此開關只用於診斷，不修改校正數值。");
+        addSlider("navigation_wake_settle_seconds", "亮屏後等待原廠導覽列穩定（0＝立即）", 0, 0, 30, " 秒");
+        note("預設 0 秒，不延遲顯示。若亮屏原廠鍵暫時偏移，可試 2～30 秒；等待期間仍可使用原廠鍵。此選項不會改動已儲存的座標，也不保證消除原廠位移。");
         Button navDiagnostic = new Button(this);
-        navDiagnostic.setText("查看底部導覽列診斷");
+        navDiagnostic.setText("查看／複製定位診斷");
         root.addView(navDiagnostic);
         navDiagnostic.setOnClickListener(v -> {
-            final String record = OverlayService.navigationDiagnostic + "\n\n" + OverlayService.nativeNavigationReport + "\n\n" + OverlayService.pixelNavigationReport;
+            final String record = OverlayService.navigationDiagnostic + "\n\n"
+                + OverlayService.nativeNavigationReport + "\n\n"
+                + OverlayService.pixelNavigationReport + "\n\n"
+                + OverlayService.navigationWakeTrace;
             new android.app.AlertDialog.Builder(this)
-                .setTitle("TEST127 導覽列診斷")
-                .setMessage(record)
+                .setTitle("導覽列定位診斷")
+                .setMessage("僅記錄導覽列區域、彩色圖層座標及辨識結果，不含截圖或其他APP文字。\n\n" + record)
                 .setNegativeButton("關閉", null)
                 .setPositiveButton("複製", (d, which) -> {
                     android.content.ClipboardManager clipboard =
                         (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
                     if (clipboard != null) clipboard.setPrimaryClip(
-                        android.content.ClipData.newPlainText("TEST127 導覽列", record));
+                        android.content.ClipData.newPlainText("導覽列定位診斷", record));
                 }).show();
         });
-        Button wakeTrace = new Button(this);
-        wakeTrace.setText("查看／複製亮屏座標紀錄");
-        root.addView(wakeTrace);
-        wakeTrace.setOnClickListener(v -> {
-            final String record = OverlayService.navigationWakeTrace;
-            new android.app.AlertDialog.Builder(this)
-                .setTitle("TEST127 亮屏座標紀錄")
-                .setMessage("記錄本 APP 圖層、系統導覽列區域與選用像素對位的偏移結果，不含截圖或其他APP文字。\n\n" + record)
-                .setNegativeButton("關閉", null)
-                .setPositiveButton("複製", (d, which) -> {
-                    android.content.ClipboardManager clipboard =
-                        (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
-                    if (clipboard != null) clipboard.setPrimaryClip(
-                        android.content.ClipData.newPlainText("TEST127", record));
-                }).show();
-        });
+        root = supportParent;
         note("以下七個色碼是七彩循環的顏色；修改後按右邊的儲存即可套用。");
         for (int i = 0; i < 7; i++) addRainbowEditor(i);
 
@@ -577,6 +565,26 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         t.setPadding(0, dp(8), 0, dp(5));
         return t;
     }
+    // TEST128: UI-only grouping. No preference defaults, keys or rendering paths change.
+    private LinearLayout beginSettingsSection(String name) {
+        LinearLayout parent = root;
+        Button toggle = new Button(this);
+        toggle.setAllCaps(false);
+        toggle.setText("展開｜" + name);
+        parent.addView(toggle);
+        LinearLayout section = new LinearLayout(this);
+        section.setOrientation(LinearLayout.VERTICAL);
+        section.setVisibility(View.GONE);
+        parent.addView(section);
+        toggle.setOnClickListener(v -> {
+            boolean open = section.getVisibility() != View.VISIBLE;
+            section.setVisibility(open ? View.VISIBLE : View.GONE);
+            toggle.setText((open ? "收合｜" : "展開｜") + name);
+        });
+        root = section;
+        return parent;
+    }
+
     private void heading(String value, int sp) { root.addView(label(value, sp)); }
     private void note(String value) { root.addView(label(value, 13)); }
 
