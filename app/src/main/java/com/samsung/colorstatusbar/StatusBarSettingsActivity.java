@@ -373,7 +373,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addCheckBox("navigation_individual_colors", "三鍵不同顏色（關閉＝三鍵同色）", true);
         addCheckBox("navigation_fold_compat", "摺疊回外螢幕自動恢復（相容模式）", true);
         note("若三星摺疊後誤報導覽列隱藏，嘗試恢復外螢幕七彩三鍵；全螢幕影片若出現多餘圖案，可關閉此相容模式。");
-        note("免 Root 透明圖層，不修改原廠按鍵、不攔截觸控。先測試手機窄版直向三鍵；手勢、寬螢幕、鍵盤及鎖屏不顯示。三星系統可能遮住圖層或仍顯示白色原鍵，若重疊請關閉。");
+        note("免 Root 透明圖層，不修改原廠按鍵、不攔截觸控。外螢幕直向三鍵保持原設定；內螢幕可另行啟用。手勢、鍵盤及鎖屏不顯示。三星系統可能遮住圖層或仍顯示白色原鍵，若重疊請關閉。");
         addCheckBox("navigation_native_compare", "原廠三鍵比對模式（只暫停底部彩色鍵）", false);
         note("開啟後保留上方七彩狀態列及邊框，只顯示原廠底部三鍵。關閉即可恢復原本彩色三鍵與校正數值。未讀取畫面或取得原廠圖案座標。");
         addCheckBox("navigation_native_probe", "原廠三鍵節點座標診斷（實驗，預設關閉）", false);
@@ -415,11 +415,34 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
                 note("僅加寬主鍵彩色筆畫，不移動中心、不更改原廠觸控。預設 2 px（內外各約 1 px）；若太粗可調 0，恢復 TEST105 外觀。");
             }
         }
+        heading("內螢幕七彩三鍵（獨立設定）",18);
+        addCheckBox("navigation_inner_enabled","展開大螢幕時顯示七彩三鍵",false);
+        note("需開啟上方七彩三鍵總開關。預設依三星 SystemUI 三鍵節點定位；未取得完整節點則不繪製。只讀節點範圍，不讀文字、不截圖、不上傳；不修改外螢幕校正。先保留原廠圖案，確認內屏顯示與觸控正常後再設定 NavStar 透明圖案。");
+        addCheckBox("navigation_inner_manual","內螢幕手動定位（不使用原廠節點）",false);
+        note("僅在原廠導覽列可見且三鍵模式時繪製。若原廠節點無法取得，可試手動定位；三星工作列靠右時，可將三鍵分別向右調整。");
+        addSlider("navigation_inner_recent_percent","內屏最近使用鍵｜水平位置",22,1,99," %");
+        addSlider("navigation_inner_home_percent","內屏主畫面鍵｜水平位置",50,1,99," %");
+        addSlider("navigation_inner_back_percent","內屏返回鍵｜水平位置",78,1,99," %");
+        addSlider("navigation_inner_icon_size","內屏導覽鍵大小",18,14,28," dp");
+        addSlider("navigation_inner_vertical","內屏三鍵上下（10＝置中）",10,0,20," dp");
+        heading("內螢幕三鍵獨立像素校正（每次 1 px）",16);
+        for(int i=0;i<3;i++) {
+            heading("內屏"+fineNames[i],16);
+            for(int j=0;j<5;j++) addNavigationFineStepper("navigation_inner_fine_"+fineKeys[i]+"_"+fineFields[j],fineLabels[j],j==4?8:16);
+            if(i==0) {
+                addNavigationFineStepper("navigation_inner_recent_gap_adjust","三條線獨立間距",8);
+                addSlider("navigation_inner_recent_coverage","最近使用鍵筆畫補償",1,0,6," px");
+            }
+            if(i==1) {
+                addNavigationFineStepper("navigation_inner_fine_home_corner","圓角",12);
+                addSlider("navigation_inner_home_coverage","主畫面鍵筆畫補償",2,0,6," px");
+            }
+        }
         Button navDiagnostic = new Button(this);
         navDiagnostic.setText("查看底部導覽列診斷");
         root.addView(navDiagnostic);
         navDiagnostic.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-            .setTitle("TEST110 導覽列診斷")
+            .setTitle("TEST111 導覽列診斷")
             .setMessage(OverlayService.navigationDiagnostic + "\n\n" + OverlayService.nativeNavigationReport)
             .setPositiveButton("關閉", null).show());
         Button wakeTrace = new Button(this);
@@ -428,14 +451,14 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         wakeTrace.setOnClickListener(v -> {
             final String record = OverlayService.navigationWakeTrace;
             new android.app.AlertDialog.Builder(this)
-                .setTitle("TEST110 亮屏座標紀錄")
+                .setTitle("TEST111 亮屏座標紀錄")
                 .setMessage("只記錄本 APP 圖層及系統導覽列區域，不是原廠按鍵座標。\n\n" + record)
                 .setNegativeButton("關閉", null)
                 .setPositiveButton("複製", (d, which) -> {
                     android.content.ClipboardManager clipboard =
                         (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
                     if (clipboard != null) clipboard.setPrimaryClip(
-                        android.content.ClipData.newPlainText("TEST110", record));
+                        android.content.ClipData.newPlainText("TEST111", record));
                 }).show();
         });
         note("以下七個色碼是七彩循環的顏色；修改後按右邊的儲存即可套用。");
