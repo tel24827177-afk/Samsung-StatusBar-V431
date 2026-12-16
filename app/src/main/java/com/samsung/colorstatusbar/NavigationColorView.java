@@ -12,7 +12,7 @@ final class NavigationColorView extends View {
     private final Path back = new Path();
     private final int[] colors = new int[3];
     private float size, spread, vertical;
-    // TEST101: reference correction derived from 1080x2520 cover-screen screenshots.
+    // TEST102: retain TEST101 geometry; add 2 reference pixels to all three strokes.
     private float referenceScale = 1f;
     private boolean reverse;
     private final float[] dx = new float[3], dy = new float[3];
@@ -70,7 +70,7 @@ final class NavigationColorView extends View {
         float recentX = half + (reverse ? side : -side) + dx[0] + fine[0][0];
         float backX = half + (reverse ? -side : side) + dx[2] + fine[2][0];
         float homeX = half + dx[1] + fine[1][0];
-        paint.setStrokeWidth(Math.max(1f, size * .105f - 5f * referenceScale + fine[0][4]));
+        paint.setStrokeWidth(Math.max(1f, size * .105f - 3f * referenceScale + fine[0][4]));
         paint.setColor(colors[0]);
         float gap = Math.max(2f,size*.30f + fine[0][2]/2f);
         float recentHalfHeight = Math.max(2f,size*.44f - 2f * referenceScale + fine[0][3]/2f);
@@ -79,14 +79,14 @@ final class NavigationColorView extends View {
             canvas.drawLine(x, y-recentHalfHeight, x, y+recentHalfHeight, paint);
         }
         paint.setColor(colors[1]);
-        paint.setStrokeWidth(Math.max(1f,size*.105f - 5f * referenceScale + fine[1][4]));
+        paint.setStrokeWidth(Math.max(1f,size*.105f - 3f * referenceScale + fine[1][4]));
         float r = Math.max(2f, size*.43f - 2f * referenceScale);
         float hw = Math.max(2f,r + fine[1][2]/2f), hh = Math.max(2f,r + fine[1][3]/2f);
         float corner = Math.max(0f,Math.min(Math.min(hw,hh),r*.65f+homeCorner));
         y = clampY(centerY + dy[1] + fine[1][1]);
         canvas.drawRoundRect(homeX-hw,y-hh,homeX+hw,y+hh,corner,corner,paint);
         paint.setColor(colors[2]);
-        paint.setStrokeWidth(Math.max(1f,size*.105f - 5f * referenceScale + fine[2][4]));
+        paint.setStrokeWidth(Math.max(1f,size*.105f - 3f * referenceScale + fine[2][4]));
         y = clampY(centerY + dy[2] + fine[2][1]);
         float bw = Math.max(2f,size*.22f - 2f * referenceScale + fine[2][2]/2f);
         float bh = Math.max(2f,size*.44f - 2f * referenceScale + fine[2][3]/2f);
