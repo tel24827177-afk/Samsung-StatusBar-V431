@@ -472,14 +472,14 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         navDiagnostic.setOnClickListener(v -> {
             final String record = OverlayService.navigationDiagnostic + "\n\n" + OverlayService.nativeNavigationReport + "\n\n" + OverlayService.pixelNavigationReport;
             new android.app.AlertDialog.Builder(this)
-                .setTitle("TEST126 導覽列診斷")
+                .setTitle("TEST127 導覽列診斷")
                 .setMessage(record)
                 .setNegativeButton("關閉", null)
                 .setPositiveButton("複製", (d, which) -> {
                     android.content.ClipboardManager clipboard =
                         (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
                     if (clipboard != null) clipboard.setPrimaryClip(
-                        android.content.ClipData.newPlainText("TEST126 導覽列", record));
+                        android.content.ClipData.newPlainText("TEST127 導覽列", record));
                 }).show();
         });
         Button wakeTrace = new Button(this);
@@ -488,14 +488,14 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         wakeTrace.setOnClickListener(v -> {
             final String record = OverlayService.navigationWakeTrace;
             new android.app.AlertDialog.Builder(this)
-                .setTitle("TEST126 亮屏座標紀錄")
+                .setTitle("TEST127 亮屏座標紀錄")
                 .setMessage("記錄本 APP 圖層、系統導覽列區域與選用像素對位的偏移結果，不含截圖或其他APP文字。\n\n" + record)
                 .setNegativeButton("關閉", null)
                 .setPositiveButton("複製", (d, which) -> {
                     android.content.ClipboardManager clipboard =
                         (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
                     if (clipboard != null) clipboard.setPrimaryClip(
-                        android.content.ClipData.newPlainText("TEST126", record));
+                        android.content.ClipData.newPlainText("TEST127", record));
                 }).show();
         });
         note("以下七個色碼是七彩循環的顏色；修改後按右邊的儲存即可套用。");
