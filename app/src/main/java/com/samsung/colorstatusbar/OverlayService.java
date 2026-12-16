@@ -1271,9 +1271,12 @@ public class OverlayService extends AccessibilityService {
                             drawingHeight = Math.min(h,bottom+extra);
                             extra = drawingHeight-bottom;
                             int shift = dp(opt("navigation_inner_launcher_vertical", -20, -40, 20));
+                            // TEST116: paired native/colored screenshot calibration: +15 px at 1384 px width.
+                            // Scale with display width; retain all individual user offsets and shade profile.
+                            float launcherShiftX = w * (15f / 1384f);
                             String[] keyNames = {"recent","home","back"};
                             for(int i=0;i<3;i++) {
-                                innerX[i] += opt("navigation_inner_launcher_"+keyNames[i]+"_x",0,-32,32);
+                                innerX[i] += launcherShiftX + opt("navigation_inner_launcher_"+keyNames[i]+"_x",0,-32,32);
                                 innerY[i] += extra+shift
                                     + opt("navigation_inner_launcher_"+keyNames[i]+"_y",0,-32,32);
                             }
@@ -1284,6 +1287,7 @@ public class OverlayService extends AccessibilityService {
                             + "｜內屏場景 " + scene + "｜內屏配置 " + (innerLauncherProfile ? "主畫面校正" : "一般APP校正")
                             + "｜主畫面額外上下 " + (innerLauncherProfile
                                 ? opt("navigation_inner_launcher_vertical",-20,-40,20) : 0) + " dp"
+                            + "｜主畫面水平補償 " + (innerLauncherProfile ? w * (15f / 1384f) : 0f) + " px"
                             + "｜繪製高度 " + drawingHeight + " px";
                     } else details += "｜內屏原廠節點未公開／手動模式未符合顯示條件";
                 }
