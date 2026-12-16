@@ -402,7 +402,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         navDiagnostic.setText("查看底部導覽列診斷");
         root.addView(navDiagnostic);
         navDiagnostic.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-            .setTitle("TEST102 導覽列診斷")
+            .setTitle("TEST103 導覽列診斷")
             .setMessage(OverlayService.navigationDiagnostic)
             .setPositiveButton("關閉", null).show());
         note("以下七個色碼是七彩循環的顏色；修改後按右邊的儲存即可套用。");
