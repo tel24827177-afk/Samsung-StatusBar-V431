@@ -63,6 +63,10 @@ public class OverlayService extends AccessibilityService {
     private boolean innerPopupPresent;
     private String outerPreflightKey, outerLastStatus;
     private int outerPreflightRetries;
+    private int outerWakePollSequence=-1, outerWakePollCount;
+    private boolean outerWakePollPending;
+    private NavigationColorView outerRestoredView;
+    private String outerRestoredKey;
     // TEST123: retain only verified numeric corrections across overlay recreation.
     // Bounded, in-memory, scoped to base scene, geometry and current settings.
     private final java.util.LinkedHashMap<String,int[]> pixelCorrectionCache = new java.util.LinkedHashMap<>();
@@ -471,6 +475,7 @@ public class OverlayService extends AccessibilityService {
             if (key.startsWith("navigation_outer_pixel_")) pixelCorrectionCache.keySet().removeIf(k -> k.startsWith("outer:"));
             else pixelCorrectionCache.clear();
             pixelLastRestoreTrace=null; pixelVerifiedCacheKey=null;
+            outerRestoredView=null; outerRestoredKey=null;
             pixelAttemptKey = null; pixelAttemptView = null;
             pixelAttemptCount = 0; pixelRetryNeeded = false;
             pixelPendingView = null; pixelPendingKey = null;
@@ -1125,6 +1130,7 @@ public class OverlayService extends AccessibilityService {
         pixelCurrentKey = null;
         pixelVerifiedCacheKey=null;
         pixelLastRestoreTrace=null;
+        outerRestoredView=null; outerRestoredKey=null;
         pixelPendingKey=null; pixelPendingView=null;
         if (pixelBusy) { pixelSerial++; pixelBusy=false; }
         if (navigationOverlay != null) {
@@ -1519,6 +1525,56 @@ public class OverlayService extends AccessibilityService {
             traceNavigation("#"+navigationWakeSequence+" "+report);
         }
     }
+    // TEST127: restore the exact previously verified numeric correction before
+    // waiting for fresh pixels. A popup never grants additional capture access.
+    private boolean restoreOuterWakeCorrection(NavigationColorView v,String cache,String scene,Rect bounds) {
+        if (cache==null) return false;
+        int[] value=pixelCorrectionCache.get(cache);
+        boolean exact=value!=null;
+        if (!exact && innerPopupPresent && "一般APP".equals(scene)) {
+            String prefix="outer:"+bounds.toShortString()+":"+getResources().getDisplayMetrics().densityDpi
+                +":"+navigationHeight+":app:";
+            int n=0,minX=Integer.MAX_VALUE,minY=Integer.MAX_VALUE,maxX=Integer.MIN_VALUE,maxY=Integer.MIN_VALUE;
+            long sx=0,sy=0;
+            for (java.util.Map.Entry<String,int[]> e:pixelCorrectionCache.entrySet()) {
+                if (!e.getKey().startsWith(prefix)) continue;
+                int[] p=e.getValue(); n++; sx+=p[0]; sy+=p[1];
+                minX=Math.min(minX,p[0]); maxX=Math.max(maxX,p[0]);
+                minY=Math.min(minY,p[1]); maxY=Math.max(maxY,p[1]);
+            }
+            if (n>0 && maxX-minX<=4 && maxY-minY<=4)
+                value=new int[]{Math.round((float)sx/n),Math.round((float)sy/n)};
+        }
+        if (value==null) return false;
+        v.setPixelCorrection(value[0],value[1]);
+        pixelVerifiedCacheKey=exact?cache:null;
+        if (outerRestoredView!=v || !cache.equals(outerRestoredKey)) {
+            outerRestoredView=v; outerRestoredKey=cache;
+            outerAlignmentStatus((exact ? "亮屏／場景恢復已驗證座標" : "浮窗同版面參考定位（非本APP實測）")
+                +"｜水平 "+value[0]+" px｜上下 "+value[1]+" px");
+        }
+        return true;
+    }
+    // Bounded geometry/scene checks only. The existing screenshot guards and
+    // attempt limits still govern any actual capture.
+    private void scheduleOuterWakePoll(NavigationColorView v) {
+        long now=android.os.SystemClock.elapsedRealtime();
+        if (navigationWakeAt<0 || now-navigationWakeAt>8000L) return;
+        final int sequence=navigationWakeSequence;
+        if (outerWakePollSequence!=sequence) {
+            outerWakePollSequence=sequence; outerWakePollCount=0; outerWakePollPending=false;
+        }
+        if (outerWakePollPending || outerWakePollCount>=8) return;
+        outerWakePollPending=true; outerWakePollCount++;
+        handler.postDelayed(() -> {
+            if (outerWakePollSequence!=sequence) return;
+            outerWakePollPending=false;
+            if (sequence!=navigationWakeSequence || navigationWakeAt<0 || !isScreenInteractive()
+                    || navigationOverlay!=v || navigationOverlayInner
+                    || !show("navigation_outer_pixel_align",false)) return;
+            syncNavigationOverlay();
+        },400L);
+    }
     private void queueOuterPixelAlignment(NavigationColorView v,Rect bounds,boolean nativeVisible) {
         if (!show("navigation_outer_pixel_align",false)) {
             pixelCurrentKey=null;
@@ -1538,37 +1594,38 @@ public class OverlayService extends AccessibilityService {
             pixelPendingKey=null; pixelPendingView=null;
             pixelLastRestoreTrace=null; pixelVerifiedCacheKey=null;
             outerPreflightKey=null; outerPreflightRetries=0; outerLastStatus=null;
-            v.setPixelCorrection(0,0);
+            outerRestoredView=null; outerRestoredKey=null;
+            if (!restoreOuterWakeCorrection(v,cache,scene,bounds)) v.setPixelCorrection(0,0);
         }
         String key=nativeVisible ? outerPixelSceneKey(scene,bounds) : null;
         pixelCurrentKey=key;
         if (cache==null) {
             if (!transientScene) v.setPixelCorrection(0,0);
+            if (transientScene) scheduleOuterWakePoll(v);
             outerAlignmentStatus(transientScene ? "場景過渡，等待確認" : "此場景未啟用像素定位");
             return;
         }
-        int[] cached=pixelCorrectionCache.get(cache);
         if (key==null) {
-            // No capture on shade, floating windows, hidden native bar or uncertain state.
-            if (cached!=null && (innerPopupPresent || transientScene || !nativeVisible))
-                v.setPixelCorrection(cached[0],cached[1]);
-            outerAlignmentStatus((!nativeVisible ? "原廠導覽列未回報可見" : "浮窗／場景過渡")
-                +(cached!=null ? "，保留同場景已驗證座標" : "，保留手動位置"));
+            // Restore before waiting on transient SystemUI reports. Do not
+            // capture the shade, a popup, or an invisible native bar.
+            boolean restored=restoreOuterWakeCorrection(v,cache,scene,bounds);
+            if (!nativeVisible || transientScene) scheduleOuterWakePoll(v);
+            if (!restored) outerAlignmentStatus((!nativeVisible ? "原廠導覽列未回報可見" : "浮窗／場景過渡")
+                +"，尚無可用座標");
             return;
         }
         boolean same=v==pixelAttemptView && key.equals(pixelAttemptKey);
         if (same && (!pixelRetryNeeded || pixelAttemptCount>=2)) return;
         if (v==pixelPendingView && key.equals(pixelPendingKey)) return;
-        if (pixelBusy) return;
-        if (!key.equals(outerPreflightKey)) { outerPreflightKey=key; outerPreflightRetries=0; }
-        if (!same) {
-            if (cached!=null) v.setPixelCorrection(cached[0],cached[1]);
-            else v.setPixelCorrection(0,0);
+        if (!same && (outerRestoredView!=v || !cache.equals(outerRestoredKey))) {
+            if (!restoreOuterWakeCorrection(v,cache,scene,bounds)) v.setPixelCorrection(0,0);
         }
+        if (pixelBusy) { scheduleOuterWakePoll(v); return; }
+        if (!key.equals(outerPreflightKey)) { outerPreflightKey=key; outerPreflightRetries=0; }
         pixelPendingView=v; pixelPendingKey=key;
         final Rect expected=new Rect(bounds);
         long now=android.os.SystemClock.elapsedRealtime();
-        long wakeDelay=navigationWakeAt<0 ? 0 : 1800-(now-navigationWakeAt);
+        long wakeDelay=navigationWakeAt<0 ? 0 : 850-(now-navigationWakeAt);
         long delay=Math.max(250L,Math.max(wakeDelay,1600L-(now-pixelLastAttemptAt)));
         if (same) delay=Math.max(delay,pixelRetryAt-now);
         handler.postDelayed(() -> {
@@ -1595,7 +1652,7 @@ public class OverlayService extends AccessibilityService {
             pixelRetryNeeded=pixelAttemptCount==1;
             pixelRetryAt=pixelLastAttemptAt+2000L;
             if (navigationWakeAt>=0 && pixelLastAttemptAt-navigationWakeAt<5000L)
-                pixelRetryAt=Math.max(pixelRetryAt,navigationWakeAt+4800L);
+                pixelRetryAt=Math.max(pixelRetryAt,navigationWakeAt+3200L);
             outerLastStatus=null;
             beginPixelAlignment(v,key,expected);
         },delay);
