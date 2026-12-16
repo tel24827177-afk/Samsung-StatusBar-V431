@@ -12,7 +12,7 @@ final class NavigationColorView extends View {
     private final Path back = new Path();
     private final int[] colors = new int[3];
     private float size, spread, vertical;
-    // TEST103: retain TEST102 geometry; add 1 physical pixel to each stroke.
+    // TEST104: retain TEST103 stroke widths; move home and back 2 physical pixels left/up.
     private float referenceScale = 1f;
     private boolean reverse;
     private final float[] dx = new float[3], dy = new float[3];
@@ -68,8 +68,8 @@ final class NavigationColorView extends View {
         float y = clampY(centerY + dy[0] + fine[0][1]);
         float side = getWidth() * spread;
         float recentX = half + (reverse ? side : -side) + dx[0] + fine[0][0];
-        float backX = half + (reverse ? -side : side) + dx[2] + fine[2][0];
-        float homeX = half + dx[1] + fine[1][0];
+        float backX = half + (reverse ? -side : side) + dx[2] + fine[2][0] - 2f;
+        float homeX = half + dx[1] + fine[1][0] - 2f;
         paint.setStrokeWidth(Math.max(1f, size * .105f - 3f * referenceScale + fine[0][4] + 1f));
         paint.setColor(colors[0]);
         float gap = Math.max(2f,size*.30f + fine[0][2]/2f);
@@ -83,11 +83,11 @@ final class NavigationColorView extends View {
         float r = Math.max(2f, size*.43f - 2f * referenceScale);
         float hw = Math.max(2f,r + fine[1][2]/2f), hh = Math.max(2f,r + fine[1][3]/2f);
         float corner = Math.max(0f,Math.min(Math.min(hw,hh),r*.65f+homeCorner));
-        y = clampY(centerY + dy[1] + fine[1][1]);
+        y = clampY(centerY + dy[1] + fine[1][1] - 2f);
         canvas.drawRoundRect(homeX-hw,y-hh,homeX+hw,y+hh,corner,corner,paint);
         paint.setColor(colors[2]);
         paint.setStrokeWidth(Math.max(1f,size*.105f - 3f * referenceScale + fine[2][4] + 1f));
-        y = clampY(centerY + dy[2] + fine[2][1]);
+        y = clampY(centerY + dy[2] + fine[2][1] - 2f);
         float bw = Math.max(2f,size*.22f - 2f * referenceScale + fine[2][2]/2f);
         float bh = Math.max(2f,size*.44f - 2f * referenceScale + fine[2][3]/2f);
         back.reset();
