@@ -68,6 +68,7 @@ public class OverlayService extends AccessibilityService {
     private final java.util.LinkedHashMap<String,int[]> pixelCorrectionCache = new java.util.LinkedHashMap<>();
     private String pixelLastRestoreTrace;
     private String pixelVerifiedCacheKey;
+    private String innerPopupFallbackTrace;
     private String pixelCurrentKey, pixelPendingKey, pixelAttemptKey;
     private NavigationColorView pixelPendingView, pixelAttemptView;
     private long pixelLastAttemptAt;
@@ -1319,6 +1320,53 @@ public class OverlayService extends AccessibilityService {
         return true;
     }
 
+    // TEST126: when a popup stays open while the underlying app changes,
+    // exact app cache may be absent. Use only agreeing measured corrections
+    // from the identical inner-display geometry and app layout class.
+    // Never mix Home, split, outer display or different manual settings.
+    private boolean restoreInnerPopupProfile(NavigationColorView v,String scene,Rect bounds) {
+        String key=pixelCacheKey(scene,bounds);
+        if (key==null) return false;
+        if (restorePixelCorrection(v,scene,bounds)) return true;
+        boolean split="分割／多視窗APP".equals(scene);
+        if (!split && !"一般APP".equals(scene)) return false;
+        String prefix=bounds.toShortString()+":"+getResources().getDisplayMetrics().densityDpi
+            +":"+navigationHeight+":"+(split ? "split:" : "app:");
+        int minX=Integer.MAX_VALUE,minY=Integer.MAX_VALUE,maxX=Integer.MIN_VALUE,maxY=Integer.MIN_VALUE;
+        long sumX=0,sumY=0;
+        int count=0;
+        for (java.util.Map.Entry<String,int[]> item : pixelCorrectionCache.entrySet()) {
+            if (!item.getKey().startsWith(prefix)) continue;
+            int[] p=item.getValue();
+            minX=Math.min(minX,p[0]); maxX=Math.max(maxX,p[0]);
+            minY=Math.min(minY,p[1]); maxY=Math.max(maxY,p[1]);
+            sumX+=p[0]; sumY+=p[1]; count++;
+        }
+        if (count==0 || maxX-minX>4 || maxY-minY>4) {
+            v.setPixelCorrection(0,0);
+            String trace=navigationWakeSequence+":"+key+":missing:"+count;
+            if (!trace.equals(innerPopupFallbackTrace)) {
+                innerPopupFallbackTrace=trace;
+                pixelNavigationReport="內屏浮窗｜同版面紀錄不足或不一致，保留手動位置";
+                traceNavigation("#"+navigationWakeSequence+" "+pixelNavigationReport);
+            }
+            return false;
+        }
+        int x=Math.round((float)sumX/count),y=Math.round((float)sumY/count);
+        v.setPixelCorrection(x,y);
+        // This is a reference estimate, not a verified measurement for this app.
+        // Do not store it as an exact app result or alter manual settings.
+        pixelVerifiedCacheKey=null;
+        String trace=navigationWakeSequence+":"+key+":reference:"+x+":"+y+":"+count;
+        if (!trace.equals(innerPopupFallbackTrace)) {
+            innerPopupFallbackTrace=trace;
+            pixelNavigationReport="內屏浮窗｜同版面參考定位（非本APP實測）｜水平 "+x
+                +" px｜上下 "+y+" px｜參考 "+count+" 組";
+            traceNavigation("#"+navigationWakeSequence+" "+pixelNavigationReport);
+        }
+        return true;
+    }
+
     private String pixelSceneKey(String scene, Rect bounds) {
         if (Build.VERSION.SDK_INT < 30 || !show("navigation_inner_pixel_align",false)
                 || !show("navigation_inner_manual",false) || scene==null || innerPopupPresent) return null;
@@ -1365,10 +1413,10 @@ public class OverlayService extends AccessibilityService {
             visit="home";
         else if ("一般APP".equals(scene) || "分割／多視窗APP".equals(scene)
                 || "一般APP（預覽關閉）".equals(scene))
-            visit="app:"+lastInnerAppIdentity;
+            visit=("分割／多視窗APP".equals(scene) ? "split:" : "app:")+lastInnerAppIdentity;
         if (visit!=null && !visit.equals(pixelVisitIdentity)) {
             pixelVisitIdentity=visit;
-            pixelVerifiedCacheKey=null; pixelLastRestoreTrace=null;
+            pixelVerifiedCacheKey=null; pixelLastRestoreTrace=null; innerPopupFallbackTrace=null;
             pixelVisitGeneration++;
             pixelAttemptKey=null; pixelAttemptView=null;
             pixelAttemptCount=0; pixelRetryNeeded=false;
@@ -1383,10 +1431,10 @@ public class OverlayService extends AccessibilityService {
             // the last verified correction for the same base layout instead.
             // No screenshot is taken in a floating window or shade.
             if (innerPopupPresent && scene!=null && !scene.startsWith("通知面板")
-                    && !scene.startsWith("過渡") && restorePixelCorrection(v,scene,bounds)) return;
+                    && !scene.startsWith("過渡") && restoreInnerPopupProfile(v,scene,bounds)) return;
             // Retain a successful underlying correction while the shade/popup is open.
             // Never initiate a screenshot in these transient scenes.
-            if (scene==null || (visit!=null && visit.startsWith("app:")
+            if (scene==null || (visit!=null && (visit.startsWith("app:") || visit.startsWith("split:"))
                     && !show("navigation_inner_pixel_apps",false))) {
                 v.setPixelCorrection(0,0);
                 if (visit!=null) pixelNavigationReport="一般APP像素對位未啟用，使用原有手動設定";
