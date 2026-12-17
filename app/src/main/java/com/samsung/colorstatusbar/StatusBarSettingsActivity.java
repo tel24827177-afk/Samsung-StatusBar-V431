@@ -381,7 +381,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addCheckBox("navigation_individual_colors", "三鍵不同顏色（關閉＝三鍵同色）", true);
         addCheckBox("navigation_fold_compat", "摺疊回外螢幕自動恢復（相容模式）", true);
         note("若三星摺疊後誤報導覽列隱藏，嘗試恢復外螢幕七彩三鍵；全螢幕影片若出現多餘圖案，可關閉此相容模式。");
-        note("免 Root 透明圖層，不修改原廠按鍵、不攔截觸控。外螢幕直向三鍵保持原設定；內螢幕可另行啟用。手勢、鍵盤及鎖屏不顯示。三星系統可能遮住圖層或仍顯示白色原鍵，若重疊請關閉。");
+        note("免 Root 透明圖層，不修改原廠按鍵、不攔截觸控。外螢幕直向三鍵保持原設定；橫向依左右側原廠節點定位，未取得節點時以側邊比例預估；內螢幕可另行啟用。手勢、鍵盤及鎖屏不顯示。三星系統可能遮住圖層或仍顯示白色原鍵，若重疊請關閉。");
         heading("外螢幕原廠三鍵自動對位（獨立設定）",18);
         addCheckBox("navigation_outer_pixel_align","外螢幕原廠圖案自動對位（主桌面／解鎖）",false);
         addCheckBox("navigation_outer_pixel_apps","外螢幕一般APP也使用像素自動對位",false);
