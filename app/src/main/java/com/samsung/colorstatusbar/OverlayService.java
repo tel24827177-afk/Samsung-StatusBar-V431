@@ -57,6 +57,8 @@ public class OverlayService extends AccessibilityService {
     private NavigationColorView navigationOverlay;
     private int navigationWidth, navigationHeight, navigationY, navigationDensityDpi;
     private boolean navigationOverlayInner;
+    // TEST138: isolated side-navigation geometry for the cover display.
+    private int navigationSide, navigationSideOriginX, navigationSideOriginY;
     // TEST115: keep the underlying scene while SystemUI overlays it.
     private String lastInnerBaseScene;
     private String lastInnerAppIdentity = "";
@@ -177,7 +179,8 @@ public class OverlayService extends AccessibilityService {
             if (index >= 0) {
                 android.graphics.Rect r = new android.graphics.Rect();
                 node.getBoundsInScreen(r);
-                if (!r.isEmpty() && area.contains(r) && r.width() < area.width()/2) found[index] = r;
+                if (!r.isEmpty() && area.contains(r) && (area.width() >= area.height()
+                        ? r.width() < area.width()/2 : r.height() < area.height()/2)) found[index] = r;
             }
         }
         for (int i=0; i<node.getChildCount() && count[0]<120; i++) {
@@ -1115,7 +1118,10 @@ public class OverlayService extends AccessibilityService {
         }
     }
 
-    private void configureNavigationView(NavigationColorView view) { configureNavigationView(view,navigationOverlayInner); }
+    private void configureNavigationView(NavigationColorView view) {
+        if (navigationSide != 0) configureSideNavigationView(view);
+        else configureNavigationView(view,navigationOverlayInner);
+    }
     private void configureNavigationView(NavigationColorView view, boolean inner) {
         String prefix = inner ? "navigation_inner_" : "navigation_";
         view.configure(opt(prefix+"icon_size", 20, 14, 28),
@@ -1165,6 +1171,7 @@ public class OverlayService extends AccessibilityService {
         }
         navigationWidth = navigationHeight = navigationY = navigationDensityDpi = 0;
         navigationOverlayInner = false;
+        navigationSide = navigationSideOriginX = navigationSideOriginY = 0;
     }
 
     // Only query SystemUI navigation nodes; never read labels, text, screenshots or other apps.
@@ -1974,6 +1981,121 @@ public class OverlayService extends AccessibilityService {
         },130L);
     }
 
+    // The side strip uses its own anchors and never enters portrait pixel alignment.
+    private void configureSideNavigationView(NavigationColorView view) {
+        configureNavigationView(view,false);
+        view.configure(opt("navigation_icon_size",20,14,28),29,0,false);
+        view.configureOffsets(0,0,0,0,0,0);
+        String[] keys={"recent","home","back"};
+        String[] fields={"x","y","width","height","stroke"};
+        int[][] fine=new int[3][5];
+        for(int i=0;i<3;i++) for(int j=2;j<5;j++) {
+            int limit=j==4?8:16;
+            fine[i][j]=opt("navigation_fine_"+keys[i]+"_"+fields[j],0,-limit,limit);
+        }
+        view.configureFine(fine,opt("navigation_fine_home_corner",0,-12,12));
+    }
+
+    private Rect[] readSideNavigationBounds(Rect area) {
+        Rect[] found=new Rect[3];
+        try {
+            for(android.view.accessibility.AccessibilityWindowInfo window:getWindows()) {
+                if(window.getType()!=android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM) continue;
+                Rect wr=new Rect(); window.getBoundsInScreen(wr);
+                if(!Rect.intersects(wr,area) || wr.width()>area.width()*2) continue;
+                android.view.accessibility.AccessibilityNodeInfo root=window.getRoot();
+                if(root==null) continue;
+                try { findNativeButtons(root,area,found,new int[]{0}); }
+                finally { root.recycle(); }
+            }
+        } catch(RuntimeException ignored) { return null; }
+        for(Rect r:found) if(r==null) return null;
+        for(int i=0;i<3;i++) for(int j=i+1;j<3;j++)
+            if(Rect.intersects(found[i],found[j]) ||
+               Math.abs(found[i].exactCenterY()-found[j].exactCenterY())<dp(32)) return null;
+        return found;
+    }
+
+    private void syncCoverSideNavigation(Rect screen, android.view.WindowInsets insets,
+            android.view.WindowInsets actual, int navMode, boolean keyboard) {
+        int nav=android.view.WindowInsets.Type.navigationBars();
+        int tap=android.view.WindowInsets.Type.tappableElement();
+        android.graphics.Insets bars=insets.getInsetsIgnoringVisibility(nav);
+        android.graphics.Insets touch=insets.getInsetsIgnoringVisibility(tap);
+        android.graphics.Insets live=insets.getInsets(tap);
+        int side=bars.left>bars.right?-1:bars.right>bars.left?1:0;
+        int width=side<0?bars.left:bars.right;
+        int touchWidth=side<0?touch.left:touch.right;
+        int liveWidth=side<0?live.left:live.right;
+        if(keyboard || side==0 || width<dp(24) || width>dp(100) ||
+                touchWidth<dp(16) || (navMode!=0 && !(navMode==-1 && navigationKnownThreeButton)) ||
+                show("navigation_native_compare",false)) {
+            navigationDiagnostic="外螢幕橫向｜未符合三鍵顯示條件";
+            removeNavigationOverlay(); return;
+        }
+        Rect area=side<0?new Rect(screen.left,screen.top,screen.left+width,screen.bottom):
+            new Rect(screen.right-width,screen.top,screen.right,screen.bottom);
+        Rect[] nativeButtons=readSideNavigationBounds(area);
+        boolean visible=insets.isVisible(nav) || (actual!=null && actual.isVisible(nav));
+        if(nativeButtons==null && (!visible || liveWidth<dp(16))) {
+            navigationDiagnostic="外螢幕橫向｜原廠導覽列未確認可見";
+            removeNavigationOverlay(); return;
+        }
+        long sinceWake=navigationWakeAt<0?Long.MAX_VALUE:
+            android.os.SystemClock.elapsedRealtime()-navigationWakeAt;
+        if(sinceWake<opt("navigation_wake_settle_seconds",0,0,30)*1000L) {
+            removeNavigationOverlay(); return;
+        }
+        float[] x=new float[3],y=new float[3];
+        if(nativeButtons!=null) {
+            for(int i=0;i<3;i++) {
+                x[i]=nativeButtons[i].exactCenterX()-area.left;
+                y[i]=nativeButtons[i].exactCenterY()-area.top;
+            }
+        } else {
+            // Samsung cover landscape: evenly spaced side buttons, mirrored by edge.
+            // This is a geometry estimate, not a verified native pixel measurement.
+            boolean recentAtTop=(side<0)!=show("navigation_reverse",false);
+            for(int i=0;i<3;i++) x[i]=width/2f;
+            y[0]=area.height()*(recentAtTop?.22f:.78f);
+            y[1]=area.height()*.5f;
+            y[2]=area.height()*(recentAtTop?.78f:.22f);
+        }
+        int density=getResources().getDisplayMetrics().densityDpi;
+        if(navigationOverlay==null || navigationSide!=side || navigationWidth!=width ||
+                navigationHeight!=area.height() || navigationSideOriginX!=area.left ||
+                navigationSideOriginY!=area.top || navigationDensityDpi!=density) {
+            removeNavigationOverlay();
+            NavigationColorView v=new NavigationColorView(this);
+            configureSideNavigationView(v);
+            v.setInnerAnchors(x,y);
+            v.setInnerExpectedOrigin(area.left,area.top);
+            applyNavigationColors(v);
+            WindowManager.LayoutParams lp=new WindowManager.LayoutParams(width,area.height(),
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,PixelFormat.TRANSLUCENT);
+            lp.setFitInsetsTypes(0);
+            lp.gravity=Gravity.TOP|(side<0?Gravity.LEFT:Gravity.RIGHT);
+            lp.x=0; lp.y=0;
+            wm.addView(v,lp);
+            navigationOverlay=v; navigationSide=side;
+            navigationSideOriginX=area.left; navigationSideOriginY=area.top;
+            navigationWidth=width; navigationHeight=area.height();
+            navigationDensityDpi=density; navigationY=area.top-screen.top;
+            v.addOnLayoutChangeListener((view,l,t,r,b,ol,ot,or,ob)->{
+                if(navigationOverlay==v) v.invalidate();
+            });
+        } else {
+            navigationOverlay.setInnerAnchors(x,y);
+            navigationOverlay.setInnerExpectedOrigin(area.left,area.top);
+        }
+        navigationDiagnostic="外螢幕橫向｜"+(side<0?"左側":"右側")+"｜"+
+            (nativeButtons!=null?"原廠節點定位":"側邊比例預估（非像素辨識）")+
+            "｜圖層 "+area.toShortString()+"｜側邊不使用直向像素快取";
+    }
+
     private void syncNavigationOverlay() {
         if (Build.VERSION.SDK_INT < 30 || overlay == null || !hasServiceWindow
                 || !canRender() || !show("navigation_color_enabled", false)) {
@@ -2008,6 +2130,11 @@ public class OverlayService extends AccessibilityService {
             boolean inner = Math.min(w,h) >= dp(600) && show("navigation_inner_enabled", false);
             boolean topNavVisible = actual != null && actual.isVisible(nav);
             boolean keyboard = insets.isVisible(ime) || (actual != null && actual.isVisible(ime));
+            if (w > h && Math.min(w,h) < dp(600)) {
+                syncCoverSideNavigation(bounds,insets,actual,navMode,keyboard);
+                return;
+            }
+            if (navigationSide != 0) removeNavigationOverlay();
             boolean phoneButtons = w < dp(600) && w < h && bottom >= dp(24)
                 && bottom <= dp(80) && tap >= dp(16);
             if (phoneButtons && navVisible && !keyboard && (navMode == 0 || navMode == -1))
