@@ -368,6 +368,9 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addCheckBox("rainbow_enabled", "全部時間、日期、星期與圖標七彩循環變色（覆蓋個別靜態色）", false);
         addCheckBox("rainbow_bg", "背景也七彩循環變色", false);
         addSlider("rainbow_period", "七彩循環週期", 7, 2, 30, " 秒");
+
+        note("以下七個色碼是七彩循環的顏色；修改後按右邊的儲存即可套用。");
+        for (int i = 0; i < 7; i++) addRainbowEditor(i);
         heading("底部七彩導覽列", 18);
         navigationSummary = label("", 15);
         root.addView(navigationSummary);
@@ -493,8 +496,6 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
                 }).show();
         });
         root = supportParent;
-        note("以下七個色碼是七彩循環的顏色；修改後按右邊的儲存即可套用。");
-        for (int i = 0; i < 7; i++) addRainbowEditor(i);
 
         Button start = new Button(this);
         start.setText("啟動／更新彩色狀態列");
