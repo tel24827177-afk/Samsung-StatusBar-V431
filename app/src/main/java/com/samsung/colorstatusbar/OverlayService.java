@@ -59,6 +59,9 @@ public class OverlayService extends AccessibilityService {
     private boolean navigationOverlayInner;
     // TEST138: isolated side-navigation geometry for the cover display.
     private int navigationSide, navigationSideOriginX, navigationSideOriginY;
+    // TEST139: a return to cover portrait starts a new outer calibration pass,
+    // independent of the lock/unlock sequence and inner-display alignment.
+    private int navigationDisplayProfile=-1, coverRotationGeneration;
     // TEST115: keep the underlying scene while SystemUI overlays it.
     private String lastInnerBaseScene;
     private String lastInnerAppIdentity = "";
@@ -2096,6 +2099,53 @@ public class OverlayService extends AccessibilityService {
             "｜圖層 "+area.toShortString()+"｜側邊不使用直向像素快取";
     }
 
+    private void updateNavigationDisplayProfile(Rect bounds) {
+        int w=bounds.width(),h=bounds.height();
+        int profile=Math.min(w,h)>=dp(600)?0:(w>h?2:1);
+        int previous=navigationDisplayProfile;
+        if(previous==profile) return;
+        navigationDisplayProfile=profile;
+        final int generation=++coverRotationGeneration;
+        if(previous!=2 || profile!=1 || !show("navigation_outer_pixel_align",false)) return;
+
+        // Keep measured corrections, but do not treat pre-rotation measurements
+        // or failed visible attempts as already verified in this portrait visit.
+        // Invalidate callbacks tied to the old side overlay, if it still exists.
+        removeNavigationOverlay();
+        outerVerifiedWake.clear();
+        outerVisibleAttemptWake.clear();
+        outerWindowUnsupportedWake=-1;
+        pixelAttemptKey=null; pixelAttemptView=null;
+        pixelAttemptCount=0; pixelRetryNeeded=false;
+        pixelPendingKey=null; pixelPendingView=null;
+        pixelCurrentKey=null;
+        pixelVisitGeneration++;
+        if(pixelVisitIdentity!=null && pixelVisitIdentity.startsWith("outer:"))
+            pixelVisitIdentity=null;
+        outerPreflightKey=null; outerPreflightRetries=0;
+        outerLastStatus=null;
+        outerAlignmentStatus("橫向轉回直向｜保留已驗證座標，啟動重新對位");
+        final Rect expected=new Rect(bounds);
+        final int wake=navigationWakeSequence;
+        // SystemUI may publish stale side insets immediately after rotation.
+        // Bounded geometry checks only; existing opt-in and screenshot guards
+        // still control sampling, and a successful match stops repeat captures.
+        for(long delay:new long[]{350L,850L,1600L,3000L,4800L,6500L}) {
+            handler.postDelayed(()->{
+                if(generation!=coverRotationGeneration || wake!=navigationWakeSequence
+                        || !connected || overlay==null || !canRender() || !isScreenInteractive()
+                        || !show("navigation_color_enabled",false)
+                        || !show("navigation_outer_pixel_align",false)) return;
+                try {
+                    android.app.KeyguardManager kg=(android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);
+                    if(kg!=null && kg.isKeyguardLocked()) return;
+                    if(!expected.equals(wm.getCurrentWindowMetrics().getBounds())) return;
+                    syncNavigationOverlay();
+                } catch(RuntimeException ignored) {}
+            },delay);
+        }
+    }
+
     private void syncNavigationOverlay() {
         if (Build.VERSION.SDK_INT < 30 || overlay == null || !hasServiceWindow
                 || !canRender() || !show("navigation_color_enabled", false)) {
@@ -2117,6 +2167,7 @@ public class OverlayService extends AccessibilityService {
             android.view.WindowInsets actual = overlay.getRootWindowInsets();
             // Preserve the narrow display path. Wide mode has its own opt-in profile.
             int w = bounds.width(), h = bounds.height();
+            updateNavigationDisplayProfile(bounds);
             int nav = android.view.WindowInsets.Type.navigationBars();
             int ime = android.view.WindowInsets.Type.ime();
             int bottom = insets.getInsetsIgnoringVisibility(nav).bottom;
