@@ -11,8 +11,8 @@ android {
         applicationId 'com.samsung.colorstatusbar.v431test'
         minSdk 26
         targetSdk 32
-        versionCode 536
-        versionName '4.31-TEST136'
+        versionCode 537
+        versionName '4.31-TEST137'
     }
 
     compileOptions {
