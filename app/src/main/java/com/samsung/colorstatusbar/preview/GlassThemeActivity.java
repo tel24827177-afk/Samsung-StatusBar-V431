@@ -18,6 +18,8 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
     private final String[] names={"電話","相機","相簿","訊息","聯絡人","設定","時鐘","日曆","我的檔案","瀏覽器","手電筒","應用程式"};
     private final String[] extraIcons={"line","chatgpt","chrome","gmail","maps","youtube","calculator","playstore","bank","translate","wifi","notes"};
     private final String[] extraNames={"LINE","ChatGPT","Chrome","Gmail","地圖","YouTube","計算機","Play 商店","網路銀行","翻譯","Wi-Fi","備忘錄"};
+    private final ArrayList<String> expansionKeys=new ArrayList<>(), expansionNames=new ArrayList<>();
+    private static final String PARK="com.samsung.android.themedesigner", THEMES="com.samsung.android.themestore", GOOD="com.samsung.android.goodlock";
     private LinearLayout root, iconGrid;
     private RadioGroup iconStyle;
     private RadioGroup ratio, format;
@@ -28,10 +30,11 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
     private RadioGroup options(String a,String b,int id1,int id2){RadioGroup g=new RadioGroup(this);g.setOrientation(RadioGroup.HORIZONTAL);for(int i=0;i<2;i++){RadioButton r=new RadioButton(this);r.setId(i==0?id1:id2);r.setText(i==0?a:b);g.addView(r);}g.check(id1);root.addView(g);return g;}
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        loadExpansion();
         ScrollView scroll=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
         button("‹ 返回",()->finish());
-        info("七彩玻璃煙火主題｜TEST142",24);
-        info("第二階段：保留原版 12 款玻璃圖示，新增 24 款七彩水晶圖示。原有煙火桌布不變。主題素材與原有狀態列、三鍵導覽及七彩邊框分離；不會自動套用或改寫任何原有設定。",15);
+        info("七彩玻璃煙火主題｜TEST143",24);
+        info("第三階段：保留原版 12 款玻璃圖示及 24 款七彩水晶圖示，新增 57 款常用 APP 水晶圖示。原有煙火桌布不變。主題素材與原有狀態列、三鍵導覽及七彩邊框分離；不會自動套用或改寫任何原有設定。",15);
         info("桌布素材比例",18);
         ratio=options("外螢幕長版","內螢幕寬版",101,102);
         if(getResources().getConfiguration().screenWidthDp>=600)ratio.check(102);
@@ -42,25 +45,63 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         button("加入鎖定螢幕桌布素材",()->importMedia(true));
         info("加入素材不會更換目前桌布。請進入影片動態桌布，選取新增素材，使用原有即時預覽及三星套用流程。內外螢幕比例為兩種素材選擇，不是新增獨立桌布服務。",14);
         button("開啟原有影片動態桌布設定",()->startActivity(new Intent(this,VideoWallpaperActivity.class)));
+        info("七彩水晶圖示包・三星主題",20);
+        button("套用整組水晶圖示（開啟主題公園）",()->new AlertDialog.Builder(this).setTitle("套用整組圖示").setMessage("主題公園 → 圖示 → 建立新項目 → 圖示包 → 選擇本三星狀態列 APK／七彩水晶圖示 → 儲存 → 套用。已配對的 APP 可整組套用；其他 APP 可手動選圖。").setPositiveButton("開啟主題公園",(d,w)->openPark()).setNegativeButton("取消",null).show());
+        button("恢復原廠圖示",()->new AlertDialog.Builder(this).setTitle("只恢復原廠圖示").setMessage("在主題公園選預設圖示，或 Galaxy Themes → 我的項目 → 圖示 → 預設 → 套用。此入口不清除桌布或七彩三鍵設定。").setPositiveButton("主題公園",(d,w)->openPark()).setNeutralButton("Galaxy Themes",(d,w)->openThemes()).setNegativeButton("取消",null).show());
+        button("恢復三星原廠完整主題",()->new AlertDialog.Builder(this).setTitle("恢復完整原廠主題？").setMessage("Galaxy Themes → 我的項目 → 主題 → 預設 → 套用。可能更換桌布、鎖屏、時鐘和系統顏色；不由本程式清除七彩三鍵資料。").setPositiveButton("開啟 Galaxy Themes",(d,w)->openThemes()).setNegativeButton("取消",null).show());
+        button("複製尚未配對的 APP 清單（選用）",()->new AlertDialog.Builder(this).setTitle("取得圖示配對資料").setMessage("只在本機讀取可啟動 APP 的名稱及元件名稱，將未配對清單複製到剪貼簿。不會自動上傳，也不讀取 APP 內容。你可選擇貼上清單，以便補齊自動配對。").setPositiveButton("複製",(d,w)->copyUnmatched()).setNegativeButton("取消",null).show());
         info("七彩玻璃圖示｜兩種風格",20);
-        iconStyle=options("原版玻璃 12款","立體水晶 24款",301,302);
+        iconStyle=options("原版玻璃 12款","立體水晶 "+(24+expansionKeys.size())+"款",301,302);
         iconStyle.check(302);
         iconGrid=new LinearLayout(this);iconGrid.setOrientation(LinearLayout.VERTICAL);root.addView(iconGrid);
         iconStyle.setOnCheckedChangeListener((g,id)->renderIcons());
         renderIcons();
         info("點選任一圖示可單獨匯出，或匯出目前整組。水晶版獨立相簿，不覆蓋原版。",14);
         button("匯出目前整組透明 PNG 至三星相簿",()->exportIcons(currentKeys(),crystalStyle()));
-        info("圖示匯出後可在 Theme Park 的圖示編輯功能個別選用（若該版本支援）。尚未製作 Galaxy Themes 官方整套主題包；鎖屏時鐘、AOD、系統撥號及設定背景目前不會被修改。",14);
+        info("圖示包已整合至本 APK；整組套用需 Theme Park 辨識，尚未配對的 APP 可用匯出的 PNG 個別設定。尚未製作 Galaxy Themes 官方整套主題包；鎖屏時鐘、AOD、系統撥號及設定背景目前不會被修改。",14);
         styleSettings(root);
+    }
+    private void loadExpansion(){
+        try(InputStream in=getAssets().open("glass_theme/expansion.json");ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            copy(in,out);org.json.JSONArray arr=new org.json.JSONArray(out.toString("UTF-8"));
+            for(int i=0;i<arr.length();i++){org.json.JSONObject row=arr.getJSONObject(i);expansionKeys.add(row.getString("key"));expansionNames.add(row.getString("label"));}
+        }catch(Exception ex){toast("擴充圖示清單讀取失敗");}
+    }
+    private boolean launchPkg(String pkg){
+        try{Intent i=getPackageManager().getLaunchIntentForPackage(pkg);if(i!=null){startActivity(i);return true;}}catch(Exception ignored){}
+        return false;
+    }
+    private void openPark(){if(!launchPkg(PARK)&&!launchPkg(GOOD))toast("請從 Galaxy Store 開啟或安裝 Good Lock／Theme Park");}
+    private void openThemes(){if(!launchPkg(THEMES))toast("請長按三星主畫面空白處 → 主題 → 選單 → 我的項目");}
+    private void copyUnmatched(){
+        try{
+            java.util.HashSet<String> mapped=new java.util.HashSet<>();
+            try(InputStream in=getAssets().open("appfilter.xml")){
+                org.xmlpull.v1.XmlPullParser parser=android.util.Xml.newPullParser();parser.setInput(in,"UTF-8");
+                for(int e=parser.getEventType();e!=org.xmlpull.v1.XmlPullParser.END_DOCUMENT;e=parser.next())
+                    if(e==org.xmlpull.v1.XmlPullParser.START_TAG&&"item".equals(parser.getName()))mapped.add(parser.getAttributeValue(null,"component"));
+            }
+            Intent i=new Intent(Intent.ACTION_MAIN);i.addCategory(Intent.CATEGORY_LAUNCHER);
+            java.util.TreeSet<String> rows=new java.util.TreeSet<>();
+            for(android.content.pm.ResolveInfo ri:getPackageManager().queryIntentActivities(i,0)){
+                if(ri.activityInfo==null)continue;
+                String component="ComponentInfo{"+ri.activityInfo.packageName+"/"+ri.activityInfo.name+"}";
+                if(!mapped.contains(component))rows.add(ri.loadLabel(getPackageManager())+" | "+component);
+            }
+            StringBuilder result=new StringBuilder();
+            for(String row:rows)result.append(row).append('\n');
+            ClipboardManager clipboard=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+            if(clipboard!=null){clipboard.setPrimaryClip(ClipData.newPlainText("未配對 APP",result.toString()));toast("已複製 "+rows.size()+" 個未配對 APP");}
+        }catch(Exception ex){toast("無法讀取圖示配對清單");}
     }
     private boolean crystalStyle(){return iconStyle.getCheckedRadioButtonId()==302;}
     private String[] currentKeys(){
         if(!crystalStyle())return icons.clone();
-        String[] all=new String[icons.length+extraIcons.length];
+        String[] all=new String[icons.length+extraIcons.length+expansionKeys.size()];
         System.arraycopy(icons,0,all,0,icons.length);
-        System.arraycopy(extraIcons,0,all,icons.length,extraIcons.length);return all;
+        System.arraycopy(extraIcons,0,all,icons.length,extraIcons.length);for(int i=0;i<expansionKeys.size();i++)all[icons.length+extraIcons.length+i]=expansionKeys.get(i);return all;
     }
-    private String iconName(int i){return i<names.length?names[i]:extraNames[i-names.length];}
+    private String iconName(int i){return i<names.length?names[i]:i<names.length+extraNames.length?extraNames[i-names.length]:expansionNames.get(i-names.length-extraNames.length);}
     private String iconAsset(String key,boolean crystal){return "glass_theme/"+(crystal?"crystal/":"")+key+".png";}
     private void renderIcons(){
         iconGrid.removeAllViews();
@@ -73,7 +114,7 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
             final String key=keys[i], label=iconName(i);
             LinearLayout tile=new LinearLayout(this);tile.setOrientation(LinearLayout.VERTICAL);tile.setGravity(android.view.Gravity.CENTER);
             ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            try(InputStream in=getAssets().open(iconAsset(key,crystal))){image.setImageBitmap(BitmapFactory.decodeStream(in));}catch(IOException ignored){}
+            try(InputStream in=getAssets().open(iconAsset(key,crystal))){BitmapFactory.Options opts=new BitmapFactory.Options();opts.inSampleSize=2;image.setImageBitmap(BitmapFactory.decodeStream(in,null,opts));}catch(IOException ignored){}
             tile.addView(image,new LinearLayout.LayoutParams(-1,dp(80)));
             TextView title=new TextView(this);title.setText(label);title.setGravity(android.view.Gravity.CENTER);tile.addView(title);
             row.addView(tile,new LinearLayout.LayoutParams(0,dp(110),1));
