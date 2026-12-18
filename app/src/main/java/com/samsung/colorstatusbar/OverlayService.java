@@ -1265,9 +1265,12 @@ public class OverlayService extends AccessibilityService {
                     // TEST118: a freeform popup over Home does not own the taskbar.
                     // Side-by-side/top-bottom split panes span a screen axis or
                     // reach the bottom taskbar, so they still count as real apps.
-                    boolean floating = r.width() < screen.width()*.90f
-                        && r.height() < screen.height()*.85f
-                        && r.bottom < screen.bottom - dp(72);
+                    // TEST153: a portrait freeform window may span almost the entire
+                    // width. A window inset at both vertical edges is not a split pane.
+                    boolean floating = r.height() < screen.height()*.85f
+                        && r.bottom < screen.bottom - dp(72)
+                        && (r.width() < screen.width()*.90f
+                            || r.top > screen.top + dp(48));
                     if (floating) { floatingApp = true; continue; }
                     if (substantial || active) {
                         if (window.getLayer() >= appLayer) appIdentity = pkg;
@@ -1511,8 +1514,10 @@ public class OverlayService extends AccessibilityService {
             // but screenshot sampling is intentionally excluded here. Restore
             // the last verified correction for the same base layout instead.
             // No screenshot is taken in a floating window or shade.
-            if (innerPopupPresent && scene!=null && !scene.startsWith("通知面板")
-                    && !scene.startsWith("過渡") && restoreInnerPopupProfile(v,scene,bounds)) return;
+            if (innerPopupPresent && scene!=null && !scene.startsWith("通知面板")) {
+                if (scene.startsWith("過渡") && restorePixelCorrection(v,scene,bounds)) return;
+                if (!scene.startsWith("過渡") && restoreInnerPopupProfile(v,scene,bounds)) return;
+            }
             // Retain a successful underlying correction while the shade/popup is open.
             // Never initiate a screenshot in these transient scenes.
             if (scene==null || (visit!=null && (visit.startsWith("app:") || visit.startsWith("split:"))
@@ -2019,6 +2024,63 @@ public class OverlayService extends AccessibilityService {
         return found;
     }
 
+    // TEST153: only inspect the native SystemUI navigation strip, not the popup's contents.
+    // Require all three visible nodes from one window and reject ambiguous geometry.
+    private Rect[] readPopupNavigationBounds(Rect area,boolean side) {
+        Rect[] result=null;
+        try {
+            for(android.view.accessibility.AccessibilityWindowInfo window:getWindows()) {
+                if(window.getType()!=android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM
+                        || window.getDisplayId()!=android.view.Display.DEFAULT_DISPLAY) continue;
+                Rect wr=new Rect();window.getBoundsInScreen(wr);
+                if(!Rect.intersects(wr,area) ||
+                   (side?wr.width()>area.width()*2:wr.height()>area.height()*2)) continue;
+                android.view.accessibility.AccessibilityNodeInfo root=window.getRoot();
+                if(root==null) continue;
+                Rect[] found=new Rect[3];
+                try { findNativeButtons(root,area,found,new int[]{0}); }
+                finally {root.recycle();}
+                if(found[0]==null||found[1]==null||found[2]==null) continue;
+                boolean valid=true;
+                for(int i=0;i<3;i++) for(int j=i+1;j<3;j++) {
+                    float along=side?Math.abs(found[i].exactCenterY()-found[j].exactCenterY()):
+                        Math.abs(found[i].exactCenterX()-found[j].exactCenterX());
+                    float across=side?Math.abs(found[i].exactCenterX()-found[j].exactCenterX()):
+                        Math.abs(found[i].exactCenterY()-found[j].exactCenterY());
+                    if(Rect.intersects(found[i],found[j])||along<dp(32)||across>dp(16)) valid=false;
+                }
+                if(!valid) continue;
+                if(result!=null&&!java.util.Arrays.equals(result,found)) return null;
+                result=found;
+            }
+        } catch(RuntimeException ignored) { return null; }
+        return result;
+    }
+
+    private boolean applyPopupNavigationCenters(NavigationColorView v,Rect bounds,Rect area,
+            boolean side,String scene) {
+        if(scene==null) scene=innerNavigationScene(bounds);
+        boolean popup=innerPopupPresent && scene!=null && !scene.startsWith("通知面板")
+            && !scene.contains("預覽關閉");
+        Rect[] buttons=popup?readPopupNavigationBounds(area,side):null;
+        boolean previouslyNative=v.setPopupNativeCenters(buttons);
+        if(buttons!=null) {
+            // Invalidate queued captures from the preceding normal scene. No new capture
+            // is initiated in the popup; native node centers are not pixel measurements.
+            pixelCurrentKey=null;pixelPendingKey=null;pixelPendingView=null;
+            pixelVerifiedCacheKey=null;
+            v.setPixelCorrection(0,0);
+            pixelNavigationReport="浮窗｜原廠三鍵節點中心（非像素辨識）｜"+java.util.Arrays.toString(buttons);
+            return true;
+        }
+        if(previouslyNative) {
+            pixelAttemptKey=null;pixelAttemptView=null;pixelAttemptCount=0;
+            pixelPendingKey=null;pixelPendingView=null;pixelCurrentKey=null;
+            pixelRetryNeeded=false;
+        }
+        return false;
+    }
+
     private void syncCoverSideNavigation(Rect screen, android.view.WindowInsets insets,
             android.view.WindowInsets actual, int navMode, boolean keyboard) {
         int nav=android.view.WindowInsets.Type.navigationBars();
@@ -2094,8 +2156,9 @@ public class OverlayService extends AccessibilityService {
             navigationOverlay.setInnerAnchors(x,y);
             navigationOverlay.setInnerExpectedOrigin(area.left,area.top);
         }
+        boolean popupNative=applyPopupNavigationCenters(navigationOverlay,screen,area,true,null);
         navigationDiagnostic="外螢幕橫向｜"+(side<0?"左側":"右側")+"｜"+
-            (nativeButtons!=null?"原廠節點定位":"側邊比例預估（非像素辨識）")+
+            (popupNative?"浮窗原廠三鍵節點中心":nativeButtons!=null?"原廠節點定位":"側邊比例預估（非像素辨識）")+
             "｜圖層 "+area.toShortString()+"｜側邊不使用直向像素快取";
     }
 
@@ -2337,8 +2400,14 @@ public class OverlayService extends AccessibilityService {
                     + "｜密度 " + densityDpi
                     + "｜" + navigationOverlay.allCentersDiagnostic(location[0], location[1])
                     + "｜座標僅為彩色圖層，非三星原廠按鍵";
-                if (inner) queuePixelAlignment(navigationOverlay,pixelScene,bounds);
-                else queueOuterPixelAlignment(navigationOverlay,bounds,show("navigation_outer_pixel_align",false) && outerNativeVisible(metrics));
+                Rect popupArea=new Rect(bounds.left,bounds.bottom-bottom,bounds.right,bounds.bottom);
+                if(applyPopupNavigationCenters(navigationOverlay,bounds,popupArea,false,pixelScene)) {
+                    navigationDiagnostic += "｜浮窗原廠三鍵節點中心";
+                } else {
+                    if (inner) queuePixelAlignment(navigationOverlay,pixelScene,bounds);
+                    else queueOuterPixelAlignment(navigationOverlay,bounds,show("navigation_outer_pixel_align",false) && outerNativeVisible(metrics));
+                    if(innerPopupPresent) navigationDiagnostic += "｜浮窗原廠節點未公開，沿用既有定位";
+                }
                 sampleNavigationWake(details, location);
                 return;
             }
@@ -2374,9 +2443,15 @@ public class OverlayService extends AccessibilityService {
                     if (navigationOverlay == v) v.invalidate();
                 });
             }
-            if (inner) queuePixelAlignment(v,pixelScene,bounds);
-            else queueOuterPixelAlignment(v,bounds,show("navigation_outer_pixel_align",false) && outerNativeVisible(metrics));
             navigationDiagnostic = "已建立圖層（不代表系統可見）｜" + details;
+            Rect popupArea=new Rect(bounds.left,bounds.bottom-bottom,bounds.right,bounds.bottom);
+            if(applyPopupNavigationCenters(v,bounds,popupArea,false,pixelScene)) {
+                navigationDiagnostic += "｜浮窗原廠三鍵節點中心";
+            } else {
+                if (inner) queuePixelAlignment(v,pixelScene,bounds);
+                else queueOuterPixelAlignment(v,bounds,show("navigation_outer_pixel_align",false) && outerNativeVisible(metrics));
+                if(innerPopupPresent) navigationDiagnostic += "｜浮窗原廠節點未公開，沿用既有定位";
+            }
         } catch (RuntimeException error) {
             navigationDiagnostic = "圖層建立失敗：" + error.getClass().getSimpleName();
             removeNavigationOverlay();
