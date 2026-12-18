@@ -1,5 +1,5 @@
 
-name: 七彩水晶圖示包 V1.0 TEST01 獨立 APK
+name: 七彩水晶圖示包 V1.0 TEST01 FIX1 獨立 APK
 
 on:
   workflow_dispatch:
@@ -115,12 +115,41 @@ jobs:
           grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' certificate.txt
           "$SDK/build-tools/35.0.0/aapt" dump badging RainbowCrystal-IconPack-V1.0-TEST01.apk > package.txt
           grep -F "name='tw.rainbow.crystal.iconpack' versionCode='1' versionName='1.0-TEST01'" package.txt
+          "$SDK/build-tools/35.0.0/aapt2" dump resources RainbowCrystal-IconPack-V1.0-TEST01.apk > icon-resources.txt
           python3 - <<'PY'
-          import zipfile
+          import zipfile, re
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          from PIL import Image
+          from io import BytesIO
           with zipfile.ZipFile('RainbowCrystal-IconPack-V1.0-TEST01.apk') as z:
+              assert z.testzip() is None, 'APK ZIP integrity failed'
               names=set(z.namelist())
-              assert 'assets/appfilter.xml' in names and 'assets/drawable.xml' in names
-              assert len([n for n in names if n.endswith('.png') and 'crystal_' in n])==24
+              assert {'assets/appfilter.xml','assets/drawable.xml'} <= names, 'Missing icon pack XML'
+              expected={'crystal_'+p.stem for p in Path('app/src/main/assets/glass_theme/crystal').glob('*.png')}
+              assert len(expected)==24, expected
+              declared={i.attrib['drawable'] for i in ET.fromstring(z.read('assets/drawable.xml')).iter('item')}
+              assert declared==expected, (declared,expected)
+              for item in ET.fromstring(z.read('assets/appfilter.xml')).iter('item'):
+                  assert item.attrib['drawable'] in expected, item.attrib
+              table=Path('icon-resources.txt').read_text()
+              # Release resource optimization may shorten ZIP entry paths.
+              # Resolve every drawable through the actual compiled resource table.
+              for key in sorted(expected):
+                  match=re.search(r'(?m)^\s*resource\s+0x[0-9a-fA-F]+\s+(?:[^\s:]+:)?drawable/'+re.escape(key)+r'\b[^\n]*\n(.*?)(?=^\s*resource\s+0x|\Z)',table,re.S|re.M)
+                  assert match, 'Missing drawable resource: '+key
+                  paths=re.findall(r'\b(res/[^\s)"\']+\.png)\b',match.group(1))
+                  assert paths, 'Missing PNG resource path: '+key+' '+match.group(1)
+                  for p in paths:
+                      assert p in names, (key,p)
+                      data=z.read(p)
+                      with Image.open(BytesIO(data)) as im:
+                          im.verify()
+                      with Image.open(BytesIO(data)) as im:
+                          assert im.size==(384,384), (key,im.size)
+                          assert im.convert('RGBA').getpixel((0,0))[3]==0, key
+                  print('Verified '+key+' -> '+', '.join(paths))
+              print('All 24 compiled drawable resources and icon pack XML verified.')
           PY
       - name: Upload permanently signed APK
         uses: actions/upload-artifact@v4
