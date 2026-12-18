@@ -1,5 +1,5 @@
 
-name: V4.31 TEST141 七彩玻璃煙火 APK 編譯驗證
+name: V4.31 TEST141 FIX1 七彩玻璃煙火 APK 編譯驗證
 
 on:
   workflow_dispatch:
@@ -8,6 +8,7 @@ on:
       - 'test141-glass-fireworks-theme'
     paths:
       - 'app/**'
+      - 'tools/generate_glass_theme.py'
       - 'build.gradle'
       - 'settings.gradle'
       - '.github/workflows/v431-test4-build.yml'
@@ -67,9 +68,19 @@ jobs:
           PY
       - name: Generate wallpaper and icon assets
         run: |
-          python3 -m pip install Pillow
-          command -v ffmpeg
+          set -euo pipefail
+          python3 -m pip install Pillow imageio-ffmpeg==0.6.0
+          # Hosted runners do not always include a system ffmpeg.
+          FFMPEG_BIN="$(python3 -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')"
+          test -x "$FFMPEG_BIN"
+          mkdir -p "$RUNNER_TEMP/glass-theme-bin"
+          ln -sf "$FFMPEG_BIN" "$RUNNER_TEMP/glass-theme-bin/ffmpeg"
+          export PATH="$RUNNER_TEMP/glass-theme-bin:$PATH"
+          ffmpeg -version
           python3 tools/generate_glass_theme.py
+          for clip in app/src/main/assets/glass_theme/*.mp4; do
+            ffmpeg -v error -i "$clip" -f null -
+          done
           test "$(find app/src/main/assets/glass_theme -type f | wc -l)" -eq 16
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug --stacktrace
