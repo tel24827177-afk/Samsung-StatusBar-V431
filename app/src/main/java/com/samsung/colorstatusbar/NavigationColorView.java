@@ -22,6 +22,25 @@ final class NavigationColorView extends View {
     // Inner display: independent absolute local anchors from native node bounds or manual percentages.
     private float[] innerX, innerY;
     private int pixelDx, pixelDy;
+    // TEST153: transient native node centers for a confirmed floating-window scene.
+    // Absolute display positions; never persisted or mixed with manual calibration.
+    private float[] popupNativeCenters;
+    boolean setPopupNativeCenters(android.graphics.Rect[] buttons) {
+        float[] next=null;
+        if(buttons!=null) {
+            next=new float[6];
+            for(int i=0;i<3;i++) {
+                next[i*2]=buttons[i].exactCenterX();
+                next[i*2+1]=buttons[i].exactCenterY();
+            }
+        }
+        boolean had=popupNativeCenters!=null;
+        if(!java.util.Arrays.equals(popupNativeCenters,next)) {
+            popupNativeCenters=next;
+            invalidate();
+        }
+        return had;
+    }
     void setPixelCorrection(int x,int y) {
         if(pixelDx==x && pixelDy==y) return;
         pixelDx=x; pixelDy=y; invalidate();
@@ -49,8 +68,9 @@ final class NavigationColorView extends View {
         invalidate();
     }
     private void updateInnerOrigin() {
-        if (!hasInnerExpectedOrigin || !isLaidOut()) return;
+        if (!isLaidOut() || (!hasInnerExpectedOrigin && popupNativeCenters==null)) return;
         getLocationOnScreen(actualOrigin);
+        if (!hasInnerExpectedOrigin) return;
         int x = expectedX - actualOrigin[0], y = expectedY - actualOrigin[1];
         if (x != correctionX || y != correctionY) {
             correctionX = x; correctionY = y;
@@ -78,20 +98,24 @@ final class NavigationColorView extends View {
         return Math.max(2f, size*.30f + fine[0][2]/2f + recentGapAdjust);
     }
     private float recentCenterX() {
+        if (popupNativeCenters!=null && isLaidOut()) return popupNativeCenters[0]-actualOrigin[0];
         if (innerX != null && innerY != null) return innerCenterX(0);
         float side = getWidth()*spread;
         return getWidth()/2f + 3f*referenceScale + (reverse ? side : -side) + dx[0] + fine[0][0] + correctionX + pixelDx;
     }
     private float recentCenterY() {
+        if (popupNativeCenters!=null && isLaidOut()) return popupNativeCenters[1]-actualOrigin[1];
         if (innerX != null && innerY != null) return innerCenterY(0);
         return clampY(getHeight()/2f + vertical - 3f*referenceScale + dy[0] + fine[0][1]) + correctionY + pixelDy;
     }
     private float backCenterX() {
+        if (popupNativeCenters!=null && isLaidOut()) return popupNativeCenters[4]-actualOrigin[0];
         if (innerX != null && innerY != null) return innerCenterX(2);
         float side = getWidth()*spread;
         return getWidth()/2f + 3f*referenceScale + (reverse ? -side : side) + dx[2] + fine[2][0] - 2f + correctionX + pixelDx;
     }
     private float backCenterY() {
+        if (popupNativeCenters!=null && isLaidOut()) return popupNativeCenters[5]-actualOrigin[1];
         if (innerX != null && innerY != null) return innerCenterY(2);
         return clampY(getHeight()/2f + vertical - 3f*referenceScale + dy[2] + fine[2][1] - 2f) + correctionY + pixelDy;
     }
@@ -153,10 +177,12 @@ final class NavigationColorView extends View {
 
     // Use one formula for diagnostics and actual drawing; no new alignment offsets.
     private float homeCenterX() {
+        if (popupNativeCenters!=null && isLaidOut()) return popupNativeCenters[2]-actualOrigin[0];
         if (innerX != null && innerY != null) return innerCenterX(1);
         return getWidth()/2f + 3f*referenceScale + dx[1] + fine[1][0] - 2f + correctionX + pixelDx;
     }
     private float homeCenterY() {
+        if (popupNativeCenters!=null && isLaidOut()) return popupNativeCenters[3]-actualOrigin[1];
         if (innerX != null && innerY != null) return innerCenterY(1);
         return clampY(getHeight()/2f + vertical - 3f*referenceScale + dy[1] + fine[1][1] - 2f) + correctionY + pixelDy;
     }
