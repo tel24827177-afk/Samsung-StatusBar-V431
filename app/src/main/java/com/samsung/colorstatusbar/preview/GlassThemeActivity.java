@@ -33,8 +33,8 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         loadExpansion();
         ScrollView scroll=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
         button("‹ 返回",()->finish());
-        info("七彩玻璃煙火主題｜TEST144",24);
-        info("第三階段：保留原版 12 款玻璃圖示及 24 款七彩水晶圖示，新增 68 款常用 APP 水晶圖示。原有煙火桌布不變。主題素材與原有狀態列、三鍵導覽及七彩邊框分離；不會自動套用或改寫任何原有設定。",15);
+        info("七彩玻璃煙火主題｜TEST145",24);
+        info("實機配對版：保留原版 12 款玻璃圖示及 24 款七彩水晶圖示，新增 102 款常用 APP 水晶圖示。原有煙火桌布不變。主題素材與原有狀態列、三鍵導覽及七彩邊框分離；不會自動套用或改寫任何原有設定。",15);
         info("桌布素材比例",18);
         ratio=options("外螢幕長版","內螢幕寬版",101,102);
         if(getResources().getConfiguration().screenWidthDp>=600)ratio.check(102);
