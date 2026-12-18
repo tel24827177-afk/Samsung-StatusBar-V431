@@ -2209,7 +2209,12 @@ public class OverlayService extends AccessibilityService {
             String pixelScene = null;
             int drawingHeight = bottom;
             if (inner) {
-                details += "｜內螢幕";
+                // TEST139 FIX1: Samsung may report both navigation visibility flags false while
+                // the live tappable bottom area still matches a real three-button bar.
+                boolean innerVisibilityFallback = !navVisible && !topNavVisible && navMode==0
+                    && !keyboard && bottom>=dp(24) && bottom<=dp(120)
+                    && liveTap>=dp(16) && Math.abs(liveTap-bottom)<=dp(4);
+                details += "｜內螢幕｜內屏可點區相容恢復 " + innerVisibilityFallback;
                 if (!keyboard && (navMode==0 || navMode==-1) && bottom>=dp(24) && bottom<=dp(120) && tap>=dp(16)) {
                     Rect[] nativeButtons = readInnerNavigationBounds(bounds,bottom);
                     if (nativeButtons != null && !show("navigation_inner_manual",false)) {
@@ -2220,7 +2225,7 @@ public class OverlayService extends AccessibilityService {
                         }
                         innerAllowed=true;
                         details += "｜內屏原廠節點定位 " + java.util.Arrays.toString(nativeButtons);
-                    } else if(show("navigation_inner_manual",false) && navMode==0 && (navVisible || topNavVisible)) {
+                    } else if(show("navigation_inner_manual",false) && navMode==0 && (navVisible || topNavVisible || innerVisibilityFallback)) {
                         innerX=new float[]{w*opt("navigation_inner_recent_percent",22,1,99)/100f,
                             w*opt("navigation_inner_home_percent",50,1,99)/100f,
                             w*opt("navigation_inner_back_percent",78,1,99)/100f};
