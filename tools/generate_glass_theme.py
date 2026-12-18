@@ -246,3 +246,31 @@ def glyph_mask(name):
     return mask
 for name in ("line","messages"):crystal(name)
 assert (CRYSTAL/"line.png").read_bytes()!=(CRYSTAL/"messages.png").read_bytes()
+
+# TEST146: original glass finish for every mapped app, preserving the original 12 PNGs.
+def original_background():
+    im=Image.new("RGBA",(384,384))
+    for y in range(384):
+        for x in range(384):
+            dx=(x-192)/172;dy=(y-192)/172;r=math.hypot(dx,dy)
+            if r>1:continue
+            hue=(math.atan2(dy,dx)/(2*math.pi)+.62)%1
+            edge=math.exp(-((r-.92)/.055)**2)
+            gloss=max(0,1-math.hypot(dx+.4,dy+.62)*1.2)
+            a=int(min(255,205+50*edge))
+            rgb=colorsys.hsv_to_rgb(hue,.52-.25*gloss,.25+.57*edge+.26*gloss)
+            im.putpixel((x,y),tuple(int(255*v) for v in rgb)+(a,))
+    d=ImageDraw.Draw(im)
+    d.arc((28,28,356,356),205,315,fill=(255,255,255,220),width=7)
+    d.arc((36,36,348,348),25,125,fill=(148,235,255,190),width=4)
+    return im
+glass_base=original_background()
+for name in extras+list(expansion):
+    mask=glyph_mask(name)
+    assert mask.getbbox(),name
+    glyph=Image.new("RGBA",(384,384),(245,244,255,0))
+    glyph.putalpha(mask)
+    Image.alpha_composite(glass_base,glyph).save(OUT/(name+".png"))
+assert {p.stem for p in OUT.glob("*.png")}=={p.stem for p in CRYSTAL.glob("*.png")}
+assert (OUT/"line.png").read_bytes()!=(OUT/"messages.png").read_bytes()
+print("Both original glass and crystal collections: 126 icons each")
