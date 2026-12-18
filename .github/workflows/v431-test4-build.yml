@@ -1,11 +1,11 @@
 
-name: V4.31 TEST146 雙風格完整圖示 APK
+name: V4.31 TEST147 原圖案本機合成 APK
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - 'test146-dual-glass'
+      - 'test147-original-icons'
     paths:
       - 'app/**'
       - 'tools/generate_glass_theme.py'
@@ -18,12 +18,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        style: [glass, crystal]
     env:
-      ICON_STYLE: ${{ matrix.style }}
+      ICON_STYLE: crystal
     permissions:
       contents: read
 
@@ -89,6 +85,9 @@ jobs:
       - name: Verify TEST145 navigation and services untouched
         run: |
           git diff --exit-code 7705db9bf6269c2a2fc5b537881384fbc01d0783 HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java'
+      - name: Verify TEST146 service and navigation source unchanged
+        run: |
+          git diff --exit-code 4a30510b72c46de3ab2f9766354e927373d0fbd1 HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' app/src/main/res/xml
       - name: Generate wallpaper and icon assets
         run: |
           set -euo pipefail
@@ -118,7 +117,11 @@ jobs:
                   assert im.mode=='RGBA' and im.size==(384,384),f
                   assert im.getpixel((0,0))[3]==0,f
                   im.load()
-          print('All 252 PNG icons verified, decoded and checked for transparent corners.')
+          for style in ('glass','crystal'):
+              with Image.open(root.parent/'icon_plates'/(style+'.png')) as im:
+                  im.load()
+                  assert im.mode=='RGBA' and im.size==(384,384) and im.getpixel((0,0))[3]==0
+          print('All 252 PNG icons and two empty glass plates verified.')
           assert (root/'crystal'/'line.png').read_bytes() != (root/'crystal'/'messages.png').read_bytes()
           PY
       - name: Package integrated icon pack resources
@@ -145,19 +148,19 @@ jobs:
           unset STATUSBAR_SIGNING
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           SIGNER="$SDK/build-tools/35.0.0/apksigner"
-          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST146-${{ matrix.style }}-permanent.apk app/build/outputs/apk/debug/app-debug.apk
-          "$SIGNER" verify --verbose --print-certs V431-TEST146-${{ matrix.style }}-permanent.apk | tee certificate.txt
+          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST147-permanent.apk app/build/outputs/apk/debug/app-debug.apk
+          "$SIGNER" verify --verbose --print-certs V431-TEST147-permanent.apk | tee certificate.txt
           grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' certificate.txt
-          "$SDK/build-tools/35.0.0/aapt" dump badging V431-TEST146-${{ matrix.style }}-permanent.apk > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='549' versionName='4.31-TEST146'" package.txt
-          "$SDK/build-tools/35.0.0/aapt2" dump resources V431-TEST146-${{ matrix.style }}-permanent.apk > icon-resources.txt
+          "$SDK/build-tools/35.0.0/aapt" dump badging V431-TEST147-permanent.apk > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='550' versionName='4.31-TEST147'" package.txt
+          "$SDK/build-tools/35.0.0/aapt2" dump resources V431-TEST147-permanent.apk > icon-resources.txt
           python3 - <<'PY'
           import zipfile, json, os
           style=os.environ['ICON_STYLE']
           prefix=style+'_'
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          with zipfile.ZipFile('V431-TEST146-${{ matrix.style }}-permanent.apk') as z:
+          with zipfile.ZipFile('V431-TEST147-permanent.apk') as z:
               names=set(z.namelist())
               assert z.testzip() is None
               expected={p.stem for p in Path('app/src/main/assets/glass_theme/crystal').glob('*.png')}
@@ -166,6 +169,7 @@ jobs:
               declared={item.attrib['drawable'] for item in ET.fromstring(z.read('assets/drawable.xml')).iter('item')}
               assert declared=={kind+'_'+k for k in expected for kind in ('glass','crystal')}
               assert z.read('assets/icon_style.txt').decode().strip()==style
+              assert {'assets/icon_plates/glass.png','assets/icon_plates/crystal.png'} <= names
               table=Path('icon-resources.txt').read_text()
               for key in expected:
                   assert 'assets/glass_theme/crystal/'+key+'.png' in names,key
@@ -191,6 +195,6 @@ jobs:
       - name: Upload permanently signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: V431-TEST146-${{ matrix.style }}-permanent-APK
-          path: V431-TEST146-${{ matrix.style }}-permanent.apk
+          name: V431-TEST147-permanent-APK
+          path: V431-TEST147-permanent.apk
           if-no-files-found: error
