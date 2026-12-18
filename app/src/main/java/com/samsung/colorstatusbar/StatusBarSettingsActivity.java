@@ -207,6 +207,40 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         note("無障礙浮動列可顯示在頂部，但是否能完整覆蓋原生列、與第三方邊緣燈的前後層次，仍取決於三星系統。這項服務不讀取其他 App 的畫面文字。");
         note("第一次使用：按『啟動／更新』後，到系統『已安裝的應用程式／無障礙』啟用『三星彩色狀態列 V3』。啟用後會自動出現；再回此頁調整樣式。");
 
+        heading("桌面 APP 名稱顏色（TEST140 實驗）", 18);
+        note("保留三星原廠桌面。先到 Home Up 關閉 Show item label on home screen（原廠桌面名稱），再啟用下方開關及獨立無障礙服務「七彩桌面文字」。本功能只辨識目前三星主畫面的圖示名稱及位置，不截圖、不攔截觸控、不修改桌面資料。若辨識不到圖示，請關閉功能並恢復原廠名稱。");
+        addCheckBox("home_label_enabled", "啟用桌面名稱統一改色", false);
+        Button labelAccess=new Button(this);
+        labelAccess.setText("開啟桌面文字無障礙服務設定");
+        labelAccess.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        root.addView(labelAccess);
+        addCheckBox("home_label_rainbow", "桌面文字使用七彩漸層（關閉為固定色）", false);
+        Button labelColor=new Button(this);
+        labelColor.setText("選擇桌面文字固定色");
+        labelColor.setOnClickListener(v -> {
+            String[] names={"黑色","白色","紅色","橙色","黃色","綠色","水藍色","藍色","紫色","粉紅色","自訂 HEX"};
+            int[] colors={0xff000000,0xffffffff,0xffff5252,0xffff9800,0xffffeb3b,0xff4caf50,0xff00d9ff,0xff448aff,0xff9575cd,0xffff80ab};
+            new android.app.AlertDialog.Builder(this).setTitle("全部桌面名稱固定色").setItems(names,(d,index)->{
+                if(index<colors.length){settings.edit().putInt("home_label_color",colors[index]).putBoolean("home_label_rainbow",false).apply();labelColor.setText("固定色："+names[index]);}
+                else{
+                    EditText input=new EditText(this);
+                    input.setSingleLine(true);input.setHint("#00D9FF");
+                    input.setText(String.format(java.util.Locale.ROOT,"#%06X",settings.getInt("home_label_color",Color.BLACK)&0xffffff));
+                    new android.app.AlertDialog.Builder(this).setTitle("自訂文字顏色").setView(input).setPositiveButton("套用",(dd,ww)->{
+                        try{int c=Color.parseColor(input.getText().toString().trim());settings.edit().putInt("home_label_color",c|0xff000000).putBoolean("home_label_rainbow",false).apply();labelColor.setText("固定色："+input.getText());}catch(IllegalArgumentException ex){Toast.makeText(this,"請輸入 #RRGGBB",Toast.LENGTH_SHORT).show();}
+                    }).setNegativeButton("取消",null).show();
+                }
+            }).setNegativeButton("取消",null).show();
+        });
+        root.addView(labelColor);
+        addCheckBox("home_label_outline", "文字加上反色描邊", false);
+        addSlider("home_label_size","桌面文字大小",12,8,22," sp");
+        addSlider("home_label_y_outer","外螢幕文字上下位置",0,-40,40," dp");
+        addSlider("home_label_y_inner","內螢幕文字上下位置",0,-40,40," dp");
+        Button labelReport=new Button(this);labelReport.setText("查看最近桌面辨識結果");
+        labelReport.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("桌面文字診斷").setMessage(HomeLabelService.report).setPositiveButton("確定",null).show());
+        root.addView(labelReport);
+        note("第一版只測主畫面普通圖示；資料夾展開、應用程式列表及特殊頁面暫不支援。若隱藏原廠文字後三星不再提供名稱或圖示邊界，將不顯示新文字。");
         heading("智慧省電", 18);
         addCheckBox("smart_power", "熄屏暫停狀態列更新，亮屏自動恢復", true);
         note("獨立於三星省電模式；熄屏移除狀態列浮動視窗，亮屏後重新建立。若鎖屏或摺疊切換異常，可關閉此選項。亮屏動畫速度及原本邊框設定不變。");
