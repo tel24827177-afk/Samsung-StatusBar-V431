@@ -10,8 +10,7 @@ from PIL import Image
 def install_artwork(archive, root, keys):
     archive=Path(archive)
     if not archive.is_file():
-        print("TEST148: no device artwork archive; desktop uses existing designs.")
-        return "尚未匯入手機原圖案 ZIP，桌面仍使用舊版圖示"
+        raise FileNotFoundError("TEST149 requires tools/original-icons.zip exported by TEST148. No stale APK will be published.")
     keys=set(keys)
     expected={f"{style}/{key}.png" for style in ("glass","crystal") for key in keys}
     accepted={"foreground","full_icon"}
@@ -43,6 +42,24 @@ def install_artwork(archive, root, keys):
                 assert im.getpixel((0,0))[3]==0 and im.getbbox(),name
             if statuses[key] in accepted:
                 replacements[(style,key)]=data
+        # Refuse a claimed import that merely contains the unchanged old designs.
+        changed=set()
+        for key in keys-fixed:
+            if statuses[key] not in accepted:
+                continue
+            differs=[]
+            for style in ("glass","crystal"):
+                old=(root/"crystal" if style=="crystal" else root)/(key+".png")
+                with Image.open(old) as before, Image.open(BytesIO(replacements[(style,key)])) as after:
+                    differs.append(before.convert("RGBA").tobytes()!=after.convert("RGBA").tobytes())
+            if all(differs):
+                changed.add(key)
+            else:
+                for style in ("glass","crystal"):
+                    replacements.pop((style,key),None)
+                statuses[key]="fallback_unchanged"
+        required={"fubon","ctbc","linebank","linebankbiz","foodpanda","wechat","chatgpt","dmss","deco","recorder"}
+        assert required <= changed, "Missing actual brand artwork for priority icons: "+", ".join(sorted(required-changed))
         # Require the two communication apps to remain distinguishable.
         for style in ("glass","crystal"):
             def contents(key):
@@ -55,4 +72,5 @@ def install_artwork(archive, root, keys):
     fallback=len(keys)-len(fixed)-captured
     print(f"Device artwork imported: {captured} keys, {fallback} fallback, {len(fixed)} fixed system designs.")
     print("Full-icon results retain original backgrounds; not all artwork is isolated.")
+    print("Pending keys:", ", ".join(sorted(k for k in keys-fixed if statuses[k] not in accepted)))
     return f"已匯入 {captured} 款實機圖案／風格；{fallback} 款仍為備援，{len(fixed)} 款固定圖案"
