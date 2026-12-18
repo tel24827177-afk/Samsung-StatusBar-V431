@@ -33,8 +33,8 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         loadExpansion();
         ScrollView scroll=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
         button("‹ 返回",()->finish());
-        info("七彩玻璃煙火主題｜TEST143",24);
-        info("第三階段：保留原版 12 款玻璃圖示及 24 款七彩水晶圖示，新增 57 款常用 APP 水晶圖示。原有煙火桌布不變。主題素材與原有狀態列、三鍵導覽及七彩邊框分離；不會自動套用或改寫任何原有設定。",15);
+        info("七彩玻璃煙火主題｜TEST144",24);
+        info("第三階段：保留原版 12 款玻璃圖示及 24 款七彩水晶圖示，新增 68 款常用 APP 水晶圖示。原有煙火桌布不變。主題素材與原有狀態列、三鍵導覽及七彩邊框分離；不會自動套用或改寫任何原有設定。",15);
         info("桌布素材比例",18);
         ratio=options("外螢幕長版","內螢幕寬版",101,102);
         if(getResources().getConfiguration().screenWidthDp>=600)ratio.check(102);
@@ -50,6 +50,9 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         button("恢復原廠圖示",()->new AlertDialog.Builder(this).setTitle("只恢復原廠圖示").setMessage("在主題公園選預設圖示，或 Galaxy Themes → 我的項目 → 圖示 → 預設 → 套用。此入口不清除桌布或七彩三鍵設定。").setPositiveButton("主題公園",(d,w)->openPark()).setNeutralButton("Galaxy Themes",(d,w)->openThemes()).setNegativeButton("取消",null).show());
         button("恢復三星原廠完整主題",()->new AlertDialog.Builder(this).setTitle("恢復完整原廠主題？").setMessage("Galaxy Themes → 我的項目 → 主題 → 預設 → 套用。可能更換桌布、鎖屏、時鐘和系統顏色；不由本程式清除七彩三鍵資料。").setPositiveButton("開啟 Galaxy Themes",(d,w)->openThemes()).setNegativeButton("取消",null).show());
         button("複製尚未配對的 APP 清單（選用）",()->new AlertDialog.Builder(this).setTitle("取得圖示配對資料").setMessage("只在本機讀取可啟動 APP 的名稱及元件名稱，將未配對清單複製到剪貼簿。不會自動上傳，也不讀取 APP 內容。你可選擇貼上清單，以便補齊自動配對。").setPositiveButton("複製",(d,w)->copyUnmatched()).setNegativeButton("取消",null).show());
+        info("三星桌面九宮格（應用程式列表）",18);
+        info("這是 One UI Home 的系統按鈕，不是一般 APP。已備有水晶九宮格 PNG；若主題公園的圖示編輯清單提供 Apps／應用程式列表，才可直接指定。無此選項時保留原廠按鈕，不以懸浮層覆蓋。",14);
+        button("匯出七彩九宮格圖示",()->exportIcons(new String[]{"apps"},true));
         info("七彩玻璃圖示｜兩種風格",20);
         iconStyle=options("原版玻璃 12款","立體水晶 "+(24+expansionKeys.size())+"款",301,302);
         iconStyle.check(302);
