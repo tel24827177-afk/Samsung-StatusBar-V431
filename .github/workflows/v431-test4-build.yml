@@ -1,57 +1,57 @@
-
-name: V4.31 TEST139 還原版 APK 編譯驗證
-
+name: TEST139 original APK binary restore (version 542)
 on:
   workflow_dispatch:
   push:
-    branches:
-      - 'test139-restore-over-test140'
-    paths:
-      - 'app/**'
-      - 'build.gradle'
-      - 'settings.gradle'
-      - '.github/workflows/v431-test4-build.yml'
-
+    branches: ['test139-binary-restore']
+    paths: ['.github/workflows/v431-test4-build.yml']
 jobs:
-  build:
+  restore:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-
+      actions: read
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-
-      - name: Setup Java 17
-        uses: actions/setup-java@v4
+      - name: Download original TEST139 build artifact
+        uses: actions/download-artifact@v4
         with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Verify all 50 battery spacing styles
-        run: |
-          mkdir -p /tmp/battery-spacing-test
-          javac -d /tmp/battery-spacing-test app/src/main/java/com/samsung/colorstatusbar/BatterySpacing.java tests/BatterySpacingRegression.java
-          java -cp /tmp/battery-spacing-test com.samsung.colorstatusbar.BatterySpacingRegression
-
-      - name: Install Android SDK 35
+          name: V431-TEST139-permanent-APK
+          run-id: 50055197321
+          github-token: ${{ github.token }}
+          path: original
+      - name: Check byte-for-byte identity with user supplied APK
         shell: bash
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          set -euo pipefail
+          echo 'c9e1496c842722b92dae2f08042378fc09663121e347c406be1d5e7912668221  original/V431-TEST139-permanent.apk' | sha256sum -c -
+      - name: Prepare Android SDK
+        shell: bash
+        run: |
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          test -n "$SDK"
-          "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
-
-      - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug --stacktrace
-
-      - name: Sign and verify with permanent key
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "build-tools;35.0.0"
+      - name: Verify original signature and patch only binary manifest version code
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          "$SDK/build-tools/35.0.0/apksigner" verify --verbose --print-certs original/V431-TEST139-permanent.apk | tee original-cert.txt
+          grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' original-cert.txt
+          python3 - <<'PY'
+          import zipfile,struct,hashlib
+          def signature(n):
+              u=n.upper()
+              return u.startswith('META-INF/') and '/' not in u[9:] and (u.endswith(('.SF','.RSA','.DSA','.EC')) or u=='META-INF/MANIFEST.MF' or u.startswith('META-INF/SIG-'))
+          with zipfile.ZipFile('original/V431-TEST139-permanent.apk') as src, zipfile.ZipFile('patched-unaligned.apk','w') as dst:
+              for entry in src.infolist():
+                  if signature(entry.filename): continue
+                  data=src.read(entry)
+                  if entry.filename=='AndroidManifest.xml':
+                      assert hashlib.sha256(data).hexdigest()=='cafd9a1a5f078c6b8635c36135faa461a87c04253fea5bc4ea0e593392cb537f'
+                      assert struct.unpack_from('<I',data,4848)[0]==539
+                      data=data[:4848]+struct.pack('<I',542)+data[4852:]
+                  dst.writestr(entry,data)
+          PY
+          "$SDK/build-tools/35.0.0/zipalign" -f -P 16 4 patched-unaligned.apk patched-aligned.apk
+      - name: Re-sign with original permanent key and verify
         shell: bash
         env:
           STATUSBAR_SIGNING: ${{ secrets.STATUSBAR_SIGNING }}
@@ -70,12 +70,32 @@ jobs:
           unset STATUSBAR_SIGNING
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           SIGNER="$SDK/build-tools/35.0.0/apksigner"
-          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST139-RESTORE-permanent.apk app/build/outputs/apk/debug/app-debug.apk
-          "$SIGNER" verify --verbose --print-certs V431-TEST139-RESTORE-permanent.apk | tee certificate.txt
+          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST139-Original-Update.apk patched-aligned.apk
+          "$SIGNER" verify --verbose --print-certs V431-TEST139-Original-Update.apk | tee certificate.txt
           grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' certificate.txt
-      - name: Upload permanently signed APK
-        uses: actions/upload-artifact@v4
+          "$SDK/build-tools/35.0.0/zipalign" -c -P 16 4 V431-TEST139-Original-Update.apk
+          "$SDK/build-tools/35.0.0/aapt" dump badging V431-TEST139-Original-Update.apk | head -n 1 > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='542' versionName='4.31-TEST139'" package.txt
+      - name: Verify all original non-signature payloads unchanged
+        run: |
+          python3 - <<'PY'
+          import zipfile,struct
+          def signature(n):
+              u=n.upper()
+              return u.startswith('META-INF/') and '/' not in u[9:] and (u.endswith(('.SF','.RSA','.DSA','.EC')) or u=='META-INF/MANIFEST.MF' or u.startswith('META-INF/SIG-'))
+          with zipfile.ZipFile('original/V431-TEST139-permanent.apk') as src, zipfile.ZipFile('V431-TEST139-Original-Update.apk') as dst:
+              a={n for n in src.namelist() if not signature(n)}
+              b={n for n in dst.namelist() if not signature(n)}
+              assert a==b,(a-b,b-a)
+              for n in a:
+                  data=src.read(n)
+                  if n=='AndroidManifest.xml':
+                      data=data[:4848]+struct.pack('<I',542)+data[4852:]
+                  assert data==dst.read(n),n
+          print('All original application payloads identical except manifest version code 539 -> 542.')
+          PY
+      - uses: actions/upload-artifact@v4
         with:
-          name: V431-TEST139-RESTORE-permanent-APK
-          path: V431-TEST139-RESTORE-permanent.apk
+          name: V431-TEST139-Original-Update
+          path: V431-TEST139-Original-Update.apk
           if-no-files-found: error
