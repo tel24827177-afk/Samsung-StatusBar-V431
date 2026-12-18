@@ -1,0 +1,21 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="com.samsung.android.themedesigner"/>
+        <package android:name="com.samsung.android.themestore"/>
+        <package android:name="com.samsung.android.goodlock"/>
+    </queries>
+    <application android:label="七彩水晶圖示包" android:icon="@drawable/crystal_apps" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.novalauncher.THEME"/>
+                <action android:name="org.adw.launcher.THEMES"/>
+                <action android:name="com.anddoes.launcher.THEME"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
