@@ -388,5 +388,88 @@
     "components": [
       "tw.rainbow.crystal.iconpack/tw.rainbow.crystal.iconpack.MainActivity"
     ]
+  },
+  {
+    "key": "recorder",
+    "label": "語音錄製",
+    "glyph": "REC",
+    "components": [
+      "com.sec.android.app.voicenote/com.sec.android.app.voicenote.main.VNMainActivity"
+    ]
+  },
+  {
+    "key": "health",
+    "label": "Health",
+    "glyph": "♥",
+    "components": [
+      "com.sec.android.app.shealth/com.sec.android.app.shealth.home.HomeActivity"
+    ]
+  },
+  {
+    "key": "meet",
+    "label": "Meet",
+    "glyph": "VID",
+    "components": [
+      "com.google.android.apps.tachyon/com.google.android.apps.tachyon.MainActivity"
+    ]
+  },
+  {
+    "key": "find",
+    "label": "Find",
+    "glyph": "PIN",
+    "components": [
+      "com.samsung.android.app.find/com.samsung.android.app.find.MainActivity"
+    ]
+  },
+  {
+    "key": "wearable",
+    "label": "Wearable",
+    "glyph": "W",
+    "components": [
+      "com.samsung.android.app.watchmanager/com.samsung.android.app.twatchmanager.log.SAlogActivity",
+      "com.samsung.android.app.watchmanager/com.samsung.android.app.twatchmanager.ui.MainActivity"
+    ]
+  },
+  {
+    "key": "smartthings",
+    "label": "SmartThings",
+    "glyph": "ST",
+    "components": [
+      "com.samsung.android.oneconnect/com.samsung.android.oneconnect.ui.SplashActivity"
+    ]
+  },
+  {
+    "key": "themes",
+    "label": "Themes",
+    "glyph": "THEME",
+    "components": [
+      "com.samsung.android.themestore/com.samsung.android.themestore.activity.MainActivity"
+    ]
+  },
+  {
+    "key": "bixby",
+    "label": "Bixby",
+    "glyph": "B",
+    "components": [
+      "com.samsung.android.bixby.agent/com.samsung.android.bixby.agent.BixbyActivity"
+    ]
+  },
+  {
+    "key": "kinostream",
+    "label": "KINOSTREAM",
+    "glyph": "KINO",
+    "components": []
+  },
+  {
+    "key": "xjoy",
+    "label": "XJoy",
+    "glyph": "XJ",
+    "components": []
+  },
+  {
+    "key": "youth",
+    "label": "青春期",
+    "glyph": "16+",
+    "components": []
   }
 ]
