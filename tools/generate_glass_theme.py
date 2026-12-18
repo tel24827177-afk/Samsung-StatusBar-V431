@@ -208,7 +208,7 @@ for name in icons+extras: crystal(name)
 import json
 from PIL import ImageFont
 catalog=json.loads(pathlib.Path("tools/crystal_expansion.json").read_text(encoding="utf-8"))
-assert len(catalog)==102 and len({x["key"] for x in catalog})==102
+assert len(catalog)==103 and len({x["key"] for x in catalog})==103
 assert not ({x["key"] for x in catalog}&set(icons+extras))
 expansion={x["key"]:x["glyph"] for x in catalog}
 base_glyph_mask=glyph_mask
@@ -225,7 +225,7 @@ def glyph_mask(name):
     assert mask.getbbox(),name
     return mask
 for name in expansion:crystal(name)
-print("Expanded crystal collection: 126 icons")
+print("Expanded crystal collection: 127 icons")
 
 # TEST144: differentiate LINE (filled speech bubble with wordmark) and SMS (envelope).
 previous_glyph_mask=glyph_mask
@@ -273,7 +273,7 @@ for name in extras+list(expansion):
     Image.alpha_composite(glass_base,glyph).save(OUT/(name+".png"))
 assert {p.stem for p in OUT.glob("*.png")}=={p.stem for p in CRYSTAL.glob("*.png")}
 assert (OUT/"line.png").read_bytes()!=(OUT/"messages.png").read_bytes()
-print("Both original glass and crystal collections: 126 icons each")
+print("Both original glass and crystal collections: 127 icons each")
 
 # TEST147: empty plates for local rendering from installed app artwork.
 plates=OUT.parent/"icon_plates"
