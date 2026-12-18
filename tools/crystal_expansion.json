@@ -834,5 +834,13 @@
     "components": [
       "com.google.android.apps.docs/com.google.android.apps.docs.app.NewMainProxyActivity"
     ]
+  },
+  {
+    "key": "googlephotos",
+    "label": "Google 相簿",
+    "glyph": "✿",
+    "components": [
+      "com.google.android.apps.photos/com.google.android.apps.photos.home.HomeActivity"
+    ]
   }
 ]
