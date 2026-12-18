@@ -11,14 +11,17 @@
     "key": "dmss",
     "label": "DMSS",
     "glyph": "CAM",
-    "components": []
+    "components": [
+      "com.mm.android.DMSS/com.mm.android.base.devicemain.SplashActivity"
+    ]
   },
   {
     "key": "word",
     "label": "Word",
     "glyph": "W",
     "components": [
-      "com.microsoft.office.word/com.microsoft.office.word.WordActivity"
+      "com.microsoft.office.word/com.microsoft.office.word.WordActivity",
+      "com.microsoft.office.word/com.microsoft.office.apphost.LaunchActivity"
     ]
   },
   {
@@ -26,7 +29,8 @@
     "label": "PowerPoint",
     "glyph": "P",
     "components": [
-      "com.microsoft.office.powerpoint/com.microsoft.office.powerpoint.PowerPointActivity"
+      "com.microsoft.office.powerpoint/com.microsoft.office.powerpoint.PowerPointActivity",
+      "com.microsoft.office.powerpoint/com.microsoft.office.apphost.LaunchActivity"
     ]
   },
   {
@@ -34,7 +38,8 @@
     "label": "Excel",
     "glyph": "X",
     "components": [
-      "com.microsoft.office.excel/com.microsoft.office.excel.ExcelActivity"
+      "com.microsoft.office.excel/com.microsoft.office.excel.ExcelActivity",
+      "com.microsoft.office.excel/com.microsoft.office.apphost.LaunchActivity"
     ]
   },
   {
@@ -42,32 +47,41 @@
     "label": "試算表",
     "glyph": "▦",
     "components": [
-      "com.google.android.apps.docs.editors.sheets/com.google.android.apps.docs.editors.sheets.app.SheetsActivity"
+      "com.google.android.apps.docs.editors.sheets/com.google.android.apps.docs.editors.sheets.app.SheetsActivity",
+      "com.google.android.apps.docs.editors.sheets/com.google.android.apps.docs.app.NewMainProxyActivity"
     ]
   },
   {
     "key": "fubon",
     "label": "台北富邦",
     "glyph": "FB",
-    "components": []
+    "components": [
+      "com.fubon.aibank/ub.yZ"
+    ]
   },
   {
     "key": "ctbc",
     "label": "中國信託",
     "glyph": "CT",
-    "components": []
+    "components": [
+      "com.chinatrust.mobilebank/com.chinatrust.mobilebank.default"
+    ]
   },
   {
     "key": "linebank",
     "label": "LINE Bank",
     "glyph": "LB",
-    "components": []
+    "components": [
+      "com.linebank.tw/com.linebank.feature.MainActivity"
+    ]
   },
   {
     "key": "linebankbiz",
     "label": "LINE Bank Biz",
     "glyph": "BIZ",
-    "components": []
+    "components": [
+      "com.linebank.tw.corporate/qq.LCG"
+    ]
   },
   {
     "key": "galaxystore",
@@ -82,63 +96,81 @@
     "label": "Good Lock",
     "glyph": "GL",
     "components": [
-      "com.samsung.android.goodlock/com.samsung.android.goodlock.presentation.MainActivity"
+      "com.samsung.android.goodlock/com.samsung.android.goodlock.presentation.MainActivity",
+      "com.samsung.android.goodlock/com.samsung.android.goodlock.MainActivity"
     ]
   },
   {
     "key": "etag",
     "label": "遠通電收ETC",
     "glyph": "ETC",
-    "components": []
+    "components": [
+      "com.sristc.etage/com.fetc.etc.ui.home.HomeActivity"
+    ]
   },
   {
     "key": "house591",
     "label": "591房屋交易",
     "glyph": "591",
-    "components": []
+    "components": [
+      "com.addcn.android.house591/com.addcn.android.house591.MainActivity"
+    ]
   },
   {
     "key": "taxi55688",
     "label": "55688",
     "glyph": "TAXI",
-    "components": []
+    "components": [
+      "dbx.taiwantaxi/dbx.taiwantaxi.v9.login.LoginActivity"
+    ]
   },
   {
     "key": "lottery",
     "label": "台灣彩券",
     "glyph": "LOT",
-    "components": []
+    "components": [
+      "com.taiwanlottery.newmobileselect/com.softmobile.newmobileselect.ui.home.HomeActivity"
+    ]
   },
   {
     "key": "taipower",
     "label": "台灣電力",
     "glyph": "⚡",
-    "components": []
+    "components": [
+      "com.taipower.mobilecounter/com.taipower.mobilecounter.android.app.v2.SplashActivity"
+    ]
   },
   {
     "key": "invoice",
     "label": "統一發票兌獎",
     "glyph": "TAX",
-    "components": []
+    "components": [
+      "tw.gov.invoice/tw.gov.mof.invoice.MainActivity"
+    ]
   },
   {
     "key": "motor",
     "label": "監理服務",
     "glyph": "CAR",
-    "components": []
+    "components": [
+      "gov.mvdis.m3.emv.app.phone/gov.mvdis.m3.emv.app.phone.activity.StartActivity"
+    ]
   },
   {
     "key": "nhi",
     "label": "健保快易通",
     "glyph": "✚",
-    "components": []
+    "components": [
+      "com.nhiApp.v1/com.nhiApp.v1.features.StartActivity"
+    ]
   },
   {
     "key": "foodpanda",
     "label": "foodpanda",
     "glyph": "FP",
     "components": [
-      "com.global.foodpanda.android/com.deliveryhero.customer.ui.splash.SplashActivity"
+      "com.global.foodpanda.android/com.deliveryhero.customer.ui.splash.SplashActivity",
+      "com.global.foodpanda.android/de.foodora.android.ui.launcher.LauncherActivity"
     ]
   },
   {
@@ -146,21 +178,25 @@
     "label": "Uber Eats",
     "glyph": "UE",
     "components": [
-      "com.ubercab.eats/com.ubercab.eats.EatsMainActivity"
+      "com.ubercab.eats/com.ubercab.eats.EatsMainActivity",
+      "com.ubercab.eats/com.ubercab.eats.core.activity.LauncherActivity"
     ]
   },
   {
     "key": "yahoo",
     "label": "拍賣",
     "glyph": "Y!",
-    "components": []
+    "components": [
+      "com.yahoo.mobile.client.android.ecauction/com.yahoo.mobile.client.android.ecauction.activity.ECSplashScreenActivity"
+    ]
   },
   {
     "key": "shopee",
     "label": "蝦皮購物",
     "glyph": "S",
     "components": [
-      "com.shopee.tw/com.shopee.app.ui.home.HomeActivity"
+      "com.shopee.tw/com.shopee.app.ui.home.HomeActivity",
+      "com.shopee.tw/com.shopee.app.biz.home.ui.home.HomeActivity"
     ]
   },
   {
@@ -175,62 +211,81 @@
     "key": "jkopay",
     "label": "街口支付",
     "glyph": "JK",
-    "components": []
+    "components": [
+      "com.jkos.app/com.jkos.app.LoadActivity"
+    ]
   },
   {
     "key": "easywallet",
     "label": "Easy Wallet",
     "glyph": "EW",
-    "components": []
+    "components": [
+      "com.easycard.wallet/com.easycard.wallet.nonfc.activity.WelcomePageActivity"
+    ]
   },
   {
     "key": "citizen",
     "label": "行動自然人憑證",
     "glyph": "ID",
-    "components": []
+    "components": [
+      "tw.gov.moi.tfido/tw.gov.moi.tfido.ui.splash.SplashActivity"
+    ]
   },
   {
     "key": "bb",
     "label": "亮波紅月",
     "glyph": "B&B",
-    "components": []
+    "components": [
+      "com.hyll.cyhy2/com.hyll.cyhy2.wxapi.MainActivity"
+    ]
   },
   {
     "key": "copykey",
     "label": "Copykey NFC",
     "glyph": "NFC",
-    "components": []
+    "components": [
+      "com.copykey.CopykeyNFCTools/crc64a8ff734d987fca69.MainActivity"
+    ]
   },
   {
     "key": "speedcam",
     "label": "神盾測速照相",
     "glyph": "100",
-    "components": []
+    "components": [
+      "tw.com.ainvest.outpack/tw.com.ainvest.outpack.ui.MainActivity"
+    ]
   },
   {
     "key": "translator",
     "label": "翻譯助理",
     "glyph": "A↔",
-    "components": []
+    "components": [
+      "com.samsung.android.app.interpreter/com.samsung.android.app.interpreter.interpretation.view.InterpretationLauncherActivity"
+    ]
   },
   {
     "key": "tpmifi",
     "label": "tpMiFi",
     "glyph": "MiFi",
-    "components": []
+    "components": [
+      "com.tplink.tpmifi/com.tplink.tpmifi.ui.WelcomeActivity"
+    ]
   },
   {
     "key": "deco",
     "label": "Deco",
     "glyph": "D",
-    "components": []
+    "components": [
+      "com.tplink.tpm5/com.tplink.tpm5.component.account.welcome.view.WelcomeActivity"
+    ]
   },
   {
     "key": "flickr",
     "label": "Flickr",
     "glyph": "••",
     "components": [
-      "com.flickr.android/com.flickr.android.activity.MainActivity"
+      "com.flickr.android/com.flickr.android.activity.MainActivity",
+      "com.flickr.android/com.yahoo.mobile.client.android.flickr.ui.misc.LoginActivity"
     ]
   },
   {
@@ -254,7 +309,8 @@
     "label": "TikTok",
     "glyph": "♪",
     "components": [
-      "com.zhiliaoapp.musically/com.ss.android.ugc.aweme.splash.SplashActivity"
+      "com.zhiliaoapp.musically/com.ss.android.ugc.aweme.splash.SplashActivity",
+      "com.ss.android.ugc.trill/com.ss.android.ugc.aweme.splash.SplashActivity"
     ]
   },
   {
@@ -270,46 +326,58 @@
     "label": "掃描全能王",
     "glyph": "CS",
     "components": [
-      "com.intsig.camscanner/com.intsig.camscanner.WelcomeActivity"
+      "com.intsig.camscanner/com.intsig.camscanner.WelcomeActivity",
+      "com.intsig.camscanner/com.intsig.camscanner.mainmenu.mainactivity.MainActivity"
     ]
   },
   {
     "key": "filmora",
     "label": "Filmora",
     "glyph": "F",
-    "components": []
+    "components": [
+      "com.wondershare.filmorago/com.filmorago.phone.ui.SplashActivity"
+    ]
   },
   {
     "key": "pinterest",
     "label": "Pinterest",
     "glyph": "P",
     "components": [
-      "com.pinterest/com.pinterest.activity.PinterestActivity"
+      "com.pinterest/com.pinterest.activity.PinterestActivity",
+      "com.sec.android.app.sbrowser.webapk.w382f885bff11c2579613c6d2ad0d187f1/org.chromium.webapk.shell_apk.h2o.H2OOpaqueMainActivity"
     ]
   },
   {
     "key": "converter",
     "label": "視頻音頻轉換器",
     "glyph": "AV",
-    "components": []
+    "components": [
+      "mp3videoconverter.videotomp3.videotomp3converter/com.inshot.videotomp3.SplashActivity"
+    ]
   },
   {
     "key": "ringtones",
     "label": "鈴聲多多",
     "glyph": "♫",
-    "components": []
+    "components": [
+      "com.shoujiduoduo.ringoverseas/com.shoujiduoduo.ringtone.activity.WelcomeActivity"
+    ]
   },
   {
     "key": "baiducloud",
     "label": "百度網盤",
     "glyph": "BD",
-    "components": []
+    "components": [
+      "com.baidu.drive.app/com.baidu.netdisk.ui.DefaultMainActivity"
+    ]
   },
   {
     "key": "lle64",
     "label": "L.L.E 64",
     "glyph": "LLE",
-    "components": []
+    "components": [
+      "com.codex.lle.n3v11atest12/com.codex.lle.ControlActivity"
+    ]
   },
   {
     "key": "statusbar",
@@ -324,7 +392,8 @@
     "label": "AccuBattery",
     "glyph": "⚡",
     "components": [
-      "com.digibites.accubattery/com.digibites.accubattery.AccuBatteryActivity"
+      "com.digibites.accubattery/com.digibites.accubattery.AccuBatteryActivity",
+      "com.digibites.accubattery/com.digibites.abatterysaver.BatterySaverActivity"
     ]
   },
   {
@@ -348,38 +417,49 @@
     "label": "F-Droid",
     "glyph": "FD",
     "components": [
-      "org.fdroid.fdroid/org.fdroid.fdroid.views.main.MainActivity"
+      "org.fdroid.fdroid/org.fdroid.fdroid.views.main.MainActivity",
+      "org.fdroid.fdroid/org.fdroid.IconActivity"
     ]
   },
   {
     "key": "spindisplay",
     "label": "SpinDisplay",
     "glyph": "SD",
-    "components": []
+    "components": [
+      "com.dmz.f20ad/com.dmz.f20ad.activity.LauncherActivity"
+    ]
   },
   {
     "key": "banlanx",
     "label": "BanlanX",
     "glyph": "X",
-    "components": []
+    "components": [
+      "com.spled.scenex/com.spled.scenex.MainActivity"
+    ]
   },
   {
     "key": "currency",
     "label": "匯率計算機",
     "glyph": "$€",
-    "components": []
+    "components": [
+      "com.tomosware.currency.cycalcdual/com.tomosware.currency.cycalcdual.CyCalcDualActivity"
+    ]
   },
   {
     "key": "de",
     "label": "德誼數位",
     "glyph": "DE",
-    "components": []
+    "components": [
+      "tw.com.dataexpress.memberapp/tw.com.dataexpress.memberapp.activity.main.MainActivity"
+    ]
   },
   {
     "key": "bubble",
     "label": "經典碰碰球",
     "glyph": "☺",
-    "components": []
+    "components": [
+      "com.mygameloop.games.funnyballs/com.mygameloop.games.funnyballs.AppActivity"
+    ]
   },
   {
     "key": "iconpack",
@@ -402,7 +482,8 @@
     "label": "Health",
     "glyph": "♥",
     "components": [
-      "com.sec.android.app.shealth/com.sec.android.app.shealth.home.HomeActivity"
+      "com.sec.android.app.shealth/com.sec.android.app.shealth.home.HomeActivity",
+      "com.sec.android.app.shealth/com.samsung.android.app.shealth.home.HomeMainActivity"
     ]
   },
   {
@@ -427,7 +508,8 @@
     "glyph": "W",
     "components": [
       "com.samsung.android.app.watchmanager/com.samsung.android.app.twatchmanager.log.SAlogActivity",
-      "com.samsung.android.app.watchmanager/com.samsung.android.app.twatchmanager.ui.MainActivity"
+      "com.samsung.android.app.watchmanager/com.samsung.android.app.twatchmanager.ui.MainActivity",
+      "com.samsung.android.app.watchmanager/com.samsung.android.app.watchmanager.setupwizard.SetupWizardWelcomeActivity"
     ]
   },
   {
@@ -435,7 +517,8 @@
     "label": "SmartThings",
     "glyph": "ST",
     "components": [
-      "com.samsung.android.oneconnect/com.samsung.android.oneconnect.ui.SplashActivity"
+      "com.samsung.android.oneconnect/com.samsung.android.oneconnect.ui.SplashActivity",
+      "com.samsung.android.oneconnect/com.samsung.android.oneconnect.ui.SCMainActivity"
     ]
   },
   {
@@ -443,7 +526,8 @@
     "label": "Themes",
     "glyph": "THEME",
     "components": [
-      "com.samsung.android.themestore/com.samsung.android.themestore.activity.MainActivity"
+      "com.samsung.android.themestore/com.samsung.android.themestore.activity.MainActivity",
+      "com.samsung.android.themestore/com.samsung.android.themestore.activity.Launcher"
     ]
   },
   {
@@ -451,25 +535,304 @@
     "label": "Bixby",
     "glyph": "B",
     "components": [
-      "com.samsung.android.bixby.agent/com.samsung.android.bixby.agent.BixbyActivity"
+      "com.samsung.android.bixby.agent/com.samsung.android.bixby.agent.BixbyActivity",
+      "com.samsung.android.bixby.agent/com.samsung.android.bixby.assistanthome.AssistantHomeLauncherActivity"
     ]
   },
   {
     "key": "kinostream",
     "label": "KINOSTREAM",
     "glyph": "KINO",
-    "components": []
+    "components": [
+      "tw.com.kinocloud/tw.com.kinocloud.activity.SplashActivity"
+    ]
   },
   {
     "key": "xjoy",
     "label": "XJoy",
     "glyph": "XJ",
-    "components": []
+    "components": [
+      "com.sec.android.app.sbrowser.webapk.w094d97e45b15268019986e57cf02b1df1/org.chromium.webapk.shell_apk.h2o.H2OOpaqueMainActivity"
+    ]
   },
   {
     "key": "youth",
     "label": "青春期",
     "glyph": "16+",
-    "components": []
+    "components": [
+      "aa6c4.a0d07309.a0aa74/aa6c4.a0d07309.a0aa74.MainActivity"
+    ]
+  },
+  {
+    "key": "adguard",
+    "label": "AdGuard Content Blocker",
+    "glyph": "AG",
+    "components": [
+      "com.adguard.android.contentblocker/com.adguard.android.contentblocker.ui.MainActivity"
+    ]
+  },
+  {
+    "key": "expert_raw",
+    "label": "Expert RAW",
+    "glyph": "RAW",
+    "components": [
+      "com.samsung.android.app.galaxyraw/com.samsung.android.app.galaxyraw.GalaxyRaw"
+    ]
+  },
+  {
+    "key": "gboard",
+    "label": "Gboard",
+    "glyph": "GB",
+    "components": [
+      "com.google.android.inputmethod.latin/com.google.android.libraries.inputmethod.launcher.LauncherActivity"
+    ]
+  },
+  {
+    "key": "gemini",
+    "label": "Gemini",
+    "glyph": "✦",
+    "components": [
+      "com.google.android.apps.bard/com.google.android.apps.bard.shellapp.BardEntryPointActivity"
+    ]
+  },
+  {
+    "key": "globalgoals",
+    "label": "Global Goals",
+    "glyph": "◎",
+    "components": [
+      "com.samsung.sree/com.samsung.sree.ui.MainActivity"
+    ]
+  },
+  {
+    "key": "google",
+    "label": "Google",
+    "glyph": "G",
+    "components": [
+      "com.google.android.googlequicksearchbox/com.google.android.googlequicksearchbox.SearchActivity"
+    ]
+  },
+  {
+    "key": "instagram",
+    "label": "Instagram",
+    "glyph": "IG",
+    "components": [
+      "com.instagram.android/com.instagram.android.activity.MainTabActivity"
+    ]
+  },
+  {
+    "key": "members",
+    "label": "Members",
+    "glyph": "M",
+    "components": [
+      "com.samsung.android.voc/com.samsung.android.voc.LauncherActivity"
+    ]
+  },
+  {
+    "key": "notebook",
+    "label": "Notebook",
+    "glyph": "NB",
+    "components": [
+      "com.google.android.apps.labs.language.tailwind/com.google.android.apps.labs.language.tailwind.MainActivityDev"
+    ]
+  },
+  {
+    "key": "samsungshop",
+    "label": "Samsung Shop",
+    "glyph": "SS",
+    "components": [
+      "com.samsung.ecomm.global.gbr/com.samsung.ecomm.global.shop_app.MainActivity"
+    ]
+  },
+  {
+    "key": "smartswitch",
+    "label": "Smart Switch",
+    "glyph": "SW",
+    "components": [
+      "com.sec.android.easyMover/com.sec.android.easyMover.ui.launch.LauncherActivity"
+    ]
+  },
+  {
+    "key": "smarttutor",
+    "label": "Smart Tutor",
+    "glyph": "ST",
+    "components": [
+      "com.rsupport.rs.activity.rsupport.aas2/com.rsupport.rs.activity.edit.IntroActivity"
+    ]
+  },
+  {
+    "key": "soundassistant",
+    "label": "Sound Assistant",
+    "glyph": "SA",
+    "components": [
+      "com.samsung.android.soundassistant/com.samsung.android.soundassistant.activities.MainActivity"
+    ]
+  },
+  {
+    "key": "spotify",
+    "label": "Spotify",
+    "glyph": "♪",
+    "components": [
+      "com.spotify.music/com.spotify.music.MainActivity"
+    ]
+  },
+  {
+    "key": "wallet",
+    "label": "Wallet",
+    "glyph": "PAY",
+    "components": [
+      "com.samsung.android.spay/com.samsung.android.spay.ui.SpayMainActivity"
+    ]
+  },
+  {
+    "key": "ytmusic",
+    "label": "YT Music",
+    "glyph": "♫",
+    "components": [
+      "com.google.android.apps.youtube.music/com.google.android.apps.youtube.music.activities.MusicActivity"
+    ]
+  },
+  {
+    "key": "zhuyin",
+    "label": "七彩注音",
+    "glyph": "ZY",
+    "components": [
+      "tw.rainbow.zhuyin/tw.rainbow.zhuyin.SettingsActivity"
+    ]
+  },
+  {
+    "key": "abp",
+    "label": "三星瀏覽器專用 ABP",
+    "glyph": "ABP",
+    "components": [
+      "org.adblockplus.adblockplussbrowser/org.adblockplus.adblockplussbrowser.app.ui.LauncherActivity"
+    ]
+  },
+  {
+    "key": "adblock",
+    "label": "三星瀏覽器專用 AdBlock",
+    "glyph": "AB",
+    "components": [
+      "com.betafish.adblocksbrowser/org.adblockplus.adblockplussbrowser.app.ui.LauncherActivity"
+    ]
+  },
+  {
+    "key": "crystalblock",
+    "label": "三星瀏覽器專用 Crystal",
+    "glyph": "CB",
+    "components": [
+      "co.crystalapp.crystal/org.adblockplus.adblockplussbrowser.app.ui.LauncherActivity"
+    ]
+  },
+  {
+    "key": "themepark",
+    "label": "主題公園",
+    "glyph": "TP",
+    "components": [
+      "com.samsung.android.themedesigner/com.samsung.android.themedesigner.ui.view.SplashComposeActivity"
+    ]
+  },
+  {
+    "key": "wonderland",
+    "label": "仙境",
+    "glyph": "WL",
+    "components": [
+      "com.samsung.android.wonderland.wallpaper/com.samsung.android.wonderland.wallpaper.settings.LandingActivity"
+    ]
+  },
+  {
+    "key": "sketchbook",
+    "label": "創意工作室",
+    "glyph": "ART",
+    "components": [
+      "com.samsung.android.app.sketchbook/com.samsung.android.app.sketchbook.application.DrawingActivity"
+    ]
+  },
+  {
+    "key": "weather",
+    "label": "天氣",
+    "glyph": "SUN",
+    "components": [
+      "com.sec.android.daemonapp/com.samsung.android.weather.app.AppLauncherActivity"
+    ]
+  },
+  {
+    "key": "securefolder",
+    "label": "安全資料夾",
+    "glyph": "SF",
+    "components": [
+      "com.samsung.knox.securefolder/com.samsung.knox.securefolder.presentation.switcher.view.SecureFolderShortcutActivity"
+    ]
+  },
+  {
+    "key": "tips",
+    "label": "提示",
+    "glyph": "?",
+    "components": [
+      "com.samsung.android.app.tips/com.samsung.android.app.tips.TipsMainActivity"
+    ]
+  },
+  {
+    "key": "news",
+    "label": "新聞",
+    "glyph": "NEWS",
+    "components": [
+      "com.samsung.android.app.spage/com.samsung.android.app.spage.main.LauncherActivity"
+    ]
+  },
+  {
+    "key": "routineplus",
+    "label": "日常行程 +",
+    "glyph": "R+",
+    "components": [
+      "com.samsung.android.app.routineplus/com.samsung.android.app.routineplus.main.RoutinePlusLauncher"
+    ]
+  },
+  {
+    "key": "routines",
+    "label": "模式與日常行程",
+    "glyph": "R",
+    "components": [
+      "com.samsung.android.app.routines/com.samsung.android.app.routines.ui.main.RoutineLaunchActivityDummy"
+    ]
+  },
+  {
+    "key": "maintenance",
+    "label": "裝置維護",
+    "glyph": "DM",
+    "components": [
+      "com.samsung.android.lool/com.samsung.android.sm.ui.DefaultActivity"
+    ]
+  },
+  {
+    "key": "windowslink",
+    "label": "連結至 Windows",
+    "glyph": "PC",
+    "components": [
+      "com.samsung.android.mdx/com.samsung.android.mdx.windowslink.tileservice.LinkToWidowsLauncherActivityDummy"
+    ]
+  },
+  {
+    "key": "gamecenter",
+    "label": "遊戲中心",
+    "glyph": "GAME",
+    "components": [
+      "com.samsung.android.game.gamehome/com.samsung.android.game.gamehome.app.MainActivity"
+    ]
+  },
+  {
+    "key": "scloud",
+    "label": "雲端",
+    "glyph": "SC",
+    "components": [
+      "com.samsung.android.scloud/com.samsung.android.scloud.app.ui.splash.launcher"
+    ]
+  },
+  {
+    "key": "drive",
+    "label": "雲端硬碟",
+    "glyph": "GD",
+    "components": [
+      "com.google.android.apps.docs/com.google.android.apps.docs.app.NewMainProxyActivity"
+    ]
   }
 ]
