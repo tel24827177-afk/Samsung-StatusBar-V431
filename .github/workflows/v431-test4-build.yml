@@ -1,5 +1,5 @@
 
-name: V4.31 TEST142 七彩水晶圖示 APK 編譯驗證
+name: V4.31 TEST142 FIX1 七彩水晶圖示 APK 編譯驗證
 
 on:
   workflow_dispatch:
@@ -90,9 +90,12 @@ jobs:
           assert len(list((root/'crystal').glob('*.png')))==24
           for f in root.rglob('*.png'):
               with Image.open(f) as im:
+                  im.verify()
+              with Image.open(f) as im:
                   assert im.mode=='RGBA' and im.size==(384,384),f
                   assert im.getpixel((0,0))[3]==0,f
-                  im.verify()
+                  im.load()
+          print('All 36 PNG icons verified, decoded and checked for transparent corners.')
           PY
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug --stacktrace
