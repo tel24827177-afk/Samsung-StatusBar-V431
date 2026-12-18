@@ -43,7 +43,7 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         loadOriginalComponents();
         ScrollView scroll=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
         button("‹ 返回",()->finish());
-        info("七彩玻璃煙火主題｜TEST152",24);
+        info("七彩玻璃煙火主題｜TEST153",24);
         info("原圖案資源匯入版：原版玻璃與立體水晶各 127 款。可在本機讀取已安裝 APP 圖示並合成兩種玻璃外框。原有煙火桌布不變。主題素材與原有狀態列、三鍵導覽及七彩邊框分離；不會自動套用或改寫任何原有設定。",15);
         info("桌布素材比例",18);
         ratio=options("外螢幕長版","內螢幕寬版",101,102);
@@ -79,7 +79,7 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         button("複製原始圖案診斷結果",()->copyArtworkReport());
         button("匯出兩種風格原圖案 ZIP（供整組圖示包編譯）",()->{
             if(busy.get()){toast("素材處理中");return;}
-            Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/zip");i.putExtra(Intent.EXTRA_TITLE,"Rainbow-TEST152-original-icons.zip");startActivityForResult(i,EXPORT_BOTH);
+            Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/zip");i.putExtra(Intent.EXTRA_TITLE,"Rainbow-TEST153-original-icons.zip");startActivityForResult(i,EXPORT_BOTH);
         });
         iconGrid=new LinearLayout(this);iconGrid.setOrientation(LinearLayout.VERTICAL);root.addView(iconGrid);
         iconStyle.setOnCheckedChangeListener((g,id)->renderIcons());
@@ -130,7 +130,7 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         try(InputStream in=getAssets().open("artwork_build_status.txt");ByteArrayOutputStream out=new ByteArrayOutputStream()){copy(in,out);return out.toString("UTF-8").trim();}catch(Exception e){return "未匯入實機 PNG，保留舊版桌面圖示";}
     }
     private void copyArtworkReport(){
-        StringBuilder b=new StringBuilder("TEST152 原圖案診斷\n");
+        StringBuilder b=new StringBuilder("TEST153 原圖案診斷\n");
         for(String key:currentKeys())b.append(key).append(" | ").append(artworkStatus.getOrDefault(key,"尚未檢查")).append('\n');
         ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
         if(cm!=null){cm.setPrimaryClip(ClipData.newPlainText("圖案診斷",b.toString()));toast("已複製診斷，未上傳");}
