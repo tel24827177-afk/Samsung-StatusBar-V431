@@ -1,11 +1,11 @@
 
-name: V4.31 TEST141 FIX1 七彩玻璃煙火 APK 編譯驗證
+name: V4.31 TEST142 七彩水晶圖示 APK 編譯驗證
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - 'test141-glass-fireworks-theme'
+      - 'test142-glass-icons'
     paths:
       - 'app/**'
       - 'tools/generate_glass_theme.py'
@@ -81,7 +81,19 @@ jobs:
           for clip in app/src/main/assets/glass_theme/*.mp4; do
             ffmpeg -v error -i "$clip" -f null -
           done
-          test "$(find app/src/main/assets/glass_theme -type f | wc -l)" -eq 16
+          test "$(find app/src/main/assets/glass_theme -type f | wc -l)" -eq 40
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          root=Path('app/src/main/assets/glass_theme')
+          assert len(list(root.glob('*.png')))==12
+          assert len(list((root/'crystal').glob('*.png')))==24
+          for f in root.rglob('*.png'):
+              with Image.open(f) as im:
+                  assert im.mode=='RGBA' and im.size==(384,384),f
+                  assert im.getpixel((0,0))[3]==0,f
+                  im.verify()
+          PY
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug --stacktrace
 
@@ -104,12 +116,12 @@ jobs:
           unset STATUSBAR_SIGNING
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           SIGNER="$SDK/build-tools/35.0.0/apksigner"
-          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST141-GLASS-permanent.apk app/build/outputs/apk/debug/app-debug.apk
-          "$SIGNER" verify --verbose --print-certs V431-TEST141-GLASS-permanent.apk | tee certificate.txt
+          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST142-CRYSTAL-permanent.apk app/build/outputs/apk/debug/app-debug.apk
+          "$SIGNER" verify --verbose --print-certs V431-TEST142-CRYSTAL-permanent.apk | tee certificate.txt
           grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' certificate.txt
       - name: Upload permanently signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: V431-TEST141-GLASS-permanent-APK
-          path: V431-TEST141-GLASS-permanent.apk
+          name: V431-TEST142-CRYSTAL-permanent-APK
+          path: V431-TEST142-CRYSTAL-permanent.apk
           if-no-files-found: error
