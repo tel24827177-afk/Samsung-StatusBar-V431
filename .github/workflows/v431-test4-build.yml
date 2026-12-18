@@ -1,15 +1,17 @@
 
-name: V4.31 TEST153 內外螢幕浮窗三鍵定位修正版
+name: V4.31 TEST154 獨立七彩手電筒圖示修正版
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - 'test153-popup-nav'
+      - 'test154-standalone-torch'
     paths:
       - 'tools/original-icons.zip'
       - 'tools/package_integrated_crystal.py'
       - 'app/**'
+      - 'torch/**'
+      - 'settings.gradle'
       - '.github/workflows/v431-test4-build.yml'
 
 jobs:
@@ -52,7 +54,7 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Preserve TEST139 FIX1 non-navigation services (TEST153 explicitly changes navigation)
+      - name: Preserve TEST139 FIX1 non-navigation services (TEST154 explicitly changes navigation)
         run: |
           set -euo pipefail
           git diff --exit-code 659bc918c413b913a32f9c22a3643abad977e6b9 HEAD -- app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java app/src/main/java/com/samsung/colorstatusbar/BatterySpacing.java app/src/main/java/com/samsung/colorstatusbar/preview/EdgeService.java app/src/main/java/com/samsung/colorstatusbar/preview/EdgeAccessibilityService.java app/src/main/res/xml
@@ -101,7 +103,7 @@ jobs:
         run: |
           test -s tools/original-icons.zip || { echo "::error::TEST148 device-exported original-icons.zip is required; no stale icon APK will be published."; exit 1; }
           git diff --exit-code 125a0ecc2502f4f81f38d9feebe4083c2a99e1db HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java' app/src/main/res/xml
-      - name: Verify TEST153 changes are isolated and source artwork is unchanged
+      - name: Verify TEST154 changes are isolated and source artwork is unchanged
         run: |
           git diff --exit-code 6f56b9e878c73b12a5c5e56da8fee4c9103a4d04 HEAD -- tools/original-icons.zip tools/crystal_expansion.json tools/generate_glass_theme.py tools/import_original_artwork.py app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java'
           python3 - <<'PY'
@@ -110,37 +112,39 @@ jobs:
           app=E.parse('app/src/main/AndroidManifest.xml').getroot().find('application')
           a=app.find("activity[@"+ns+"name='.TorchShortcutActivity']")
           assert a is not None and a.attrib[ns+'icon']=='@drawable/crystal_flashlight'
-          assert a.attrib[ns+'label']=='七彩手電筒' and a.attrib[ns+'exported']=='true'
-          assert any(x.attrib[ns+'name']=='android.intent.category.LAUNCHER' for x in a.iter('category'))
-          assert a.find('intent-filter').attrib[ns+'icon']=='@drawable/crystal_flashlight'
+          assert a.attrib[ns+'exported']=='false'
+          assert not any(x.attrib[ns+'name']=='android.intent.category.LAUNCHER' for x in a.iter('category'))
           assert app.find("service[@"+ns+"name='.NativeTorchIconService']") is None
           PY
       - name: Ensure previous flashlight controls and all unrelated app code unchanged
         run: |
           git diff --exit-code 9e0dc22f0329705fcce034deac68206c6ea2f9cd HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' app/src/main/res/xml
-      - name: Verify TEST153 scoped popup-only navigation changes
+      - name: Verify TEST154 standalone torch changes only
         run: |
           python3 - <<'PY'
           import subprocess
           from pathlib import Path
-          base='ae4e1812e906c5add8cb3c39da0d271cd02bf977'
-          allowed={'app/src/main/java/com/samsung/colorstatusbar/OverlayService.java','app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java','app/build.gradle','app/src/main/AndroidManifest.xml','app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java','app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java','.github/workflows/v431-test4-build.yml'}
+          import xml.etree.ElementTree as E
+          base='0f3a8fb492300841185050dca3388e2db2974f23'
+          allowed={'settings.gradle','app/build.gradle','app/src/main/AndroidManifest.xml','app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java','app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java','tools/package_integrated_crystal.py','.github/workflows/v431-test4-build.yml','torch/build.gradle','torch/src/main/AndroidManifest.xml','torch/src/main/java/tw/rainbow/crystaltorch/TorchShortcutActivity.java','torch/src/main/java/tw/rainbow/crystaltorch/TorchShortcutService.java'}
           changed=set(subprocess.check_output(['git','diff','--name-only',base,'HEAD'],text=True).splitlines())
           assert changed <= allowed,changed-allowed
-          assert {'app/src/main/java/com/samsung/colorstatusbar/OverlayService.java','app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java'} <= changed
-          s=Path('app/src/main/java/com/samsung/colorstatusbar/OverlayService.java').read_text()
-          v=Path('app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java').read_text()
-          assert s.count('if(applyPopupNavigationCenters(')==2
-          assert 'boolean popupNative=applyPopupNavigationCenters(' in s
-          assert 'innerPopupPresent && scene!=null' in s
-          assert 'pixelCurrentKey=null;pixelPendingKey=null;pixelPendingView=null;' in s
-          assert 'popupNativeCenters=null' not in v
-          assert v.count('if (popupNativeCenters!=null && isLaidOut())')==6
-          # Preserve touch-through and existing screenshot API usage counts.
-          old=subprocess.check_output(['git','show',base+':app/src/main/java/com/samsung/colorstatusbar/OverlayService.java'],text=True)
-          for token in ('FLAG_NOT_TOUCHABLE','takeScreenshot(','takeScreenshotOfWindow(','requestDismissKeyguard('):
-              assert s.count(token)==old.count(token),token
-          print('Popup native-node branch isolated; all other app files retained.')
+          ns='{http://schemas.android.com/apk/res/android}'
+          main=E.parse('app/src/main/AndroidManifest.xml').getroot().find('application')
+          torch=E.parse('torch/src/main/AndroidManifest.xml').getroot().find('application')
+          assert main.attrib[ns+'icon']=='@drawable/rainbow_android_launcher'
+          assert main.attrib[ns+'roundIcon']=='@drawable/rainbow_android_launcher'
+          assert torch.attrib[ns+'icon']==torch.attrib[ns+'roundIcon']=='@drawable/torch_launcher'
+          assert len(torch.findall('activity'))==1
+          a=torch.find('activity')
+          assert a.attrib[ns+'icon']=='@drawable/torch_launcher'
+          assert a.attrib[ns+'exported']=='true'
+          assert any(x.attrib[ns+'name']=='android.intent.category.LAUNCHER' for x in a.iter('category'))
+          for cls in ('TorchShortcutActivity','TorchShortcutService'):
+              old=subprocess.check_output(['git','show',base+':app/src/main/java/com/samsung/colorstatusbar/preview/'+cls+'.java'],text=True)
+              expected=old.replace('com.samsung.colorstatusbar.preview','tw.rainbow.crystaltorch').replace('com.samsung.colorstatusbar.v431test','tw.rainbow.crystaltorch')
+              assert Path('torch/src/main/java/tw/rainbow/crystaltorch/'+cls+'.java').read_text()==expected,cls
+          print('TEST153 navigation source and all unrelated app code retained; standalone torch package verified.')
           PY
       - name: Generate wallpaper and icon assets
         run: |
@@ -185,7 +189,7 @@ jobs:
           cat app/build/generated/crystalIconPack/assets/artwork_build_status.txt
           cat app/build/generated/crystalIconPack/assets/artwork_build_status.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug --stacktrace
+        run: gradle --no-daemon :app:assembleDebug :torch:assembleDebug --stacktrace
 
       - name: Sign and verify with permanent key
         shell: bash
@@ -206,19 +210,40 @@ jobs:
           unset STATUSBAR_SIGNING
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           SIGNER="$SDK/build-tools/35.0.0/apksigner"
-          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST153-permanent.apk app/build/outputs/apk/debug/app-debug.apk
-          "$SIGNER" verify --verbose --print-certs V431-TEST153-permanent.apk | tee certificate.txt
+          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST154-permanent.apk app/build/outputs/apk/debug/app-debug.apk
+          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out RainbowTorch-1.0-TEST154-permanent.apk torch/build/outputs/apk/debug/torch-debug.apk
+          "$SIGNER" verify --verbose --print-certs RainbowTorch-1.0-TEST154-permanent.apk | tee torch-certificate.txt
+          grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' torch-certificate.txt
+          "$SDK/build-tools/35.0.0/aapt" dump badging RainbowTorch-1.0-TEST154-permanent.apk > torch-package.txt
+          grep -F "name='tw.rainbow.crystaltorch' versionCode='1' versionName='1.0-TEST154'" torch-package.txt
+          grep -F "launchable-activity: name='tw.rainbow.crystaltorch.TorchShortcutActivity'" torch-package.txt
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          from PIL import Image
+          from io import BytesIO
+          from hashlib import sha256
+          with ZipFile('tools/original-icons.zip') as src, ZipFile('RainbowTorch-1.0-TEST154-permanent.apk') as apk:
+              original=src.read('crystal/flashlight.png')
+              assert sha256(original).hexdigest()=='90737d85d08a740a1b96f3be6503f3c318d067ba491483ad95dd16c98340e538'
+              candidates=[n for n in apk.namelist() if n.startswith('res/') and n.endswith('/torch_launcher.png')]
+              assert len(candidates)==1,candidates
+              with Image.open(BytesIO(original)) as a, Image.open(BytesIO(apk.read(candidates[0]))) as b:
+                  assert a.size==b.size and a.convert('RGBA').tobytes()==b.convert('RGBA').tobytes()
+              assert apk.testzip() is None
+          PY
+          "$SIGNER" verify --verbose --print-certs V431-TEST154-permanent.apk | tee certificate.txt
           grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' certificate.txt
-          "$SDK/build-tools/35.0.0/aapt" dump badging V431-TEST153-permanent.apk > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='556' versionName='4.31-TEST153'" package.txt
-          "$SDK/build-tools/35.0.0/aapt2" dump resources V431-TEST153-permanent.apk > icon-resources.txt
+          "$SDK/build-tools/35.0.0/aapt" dump badging V431-TEST154-permanent.apk > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='557' versionName='4.31-TEST154'" package.txt
+          ! grep -F "launchable-activity: name='com.samsung.colorstatusbar.preview.TorchShortcutActivity'" package.txt
+          "$SDK/build-tools/35.0.0/aapt2" dump resources V431-TEST154-permanent.apk > icon-resources.txt
           python3 - <<'PY'
           import zipfile, json, os
           style=os.environ['ICON_STYLE']
           prefix=style+'_'
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          with zipfile.ZipFile('V431-TEST153-permanent.apk') as z:
+          with zipfile.ZipFile('V431-TEST154-permanent.apk') as z:
               names=set(z.namelist())
               assert z.testzip() is None
               expected={p.stem for p in Path('app/src/main/assets/glass_theme/crystal').glob('*.png')}
@@ -249,7 +274,8 @@ jobs:
               for component,key in [('jp.naver.line.android/jp.naver.line.android.design_neon_2','line'),('com.sec.android.app.myfiles/com.sec.android.app.myfiles.ui.MainActivity','folder'),('com.samsung.android.app.contacts/com.samsung.android.contacts.contactslist.PeopleActivity','contacts')]:
                   assert pairs.get('ComponentInfo{'+component+'}')==prefix+key
               assert pairs.get('ComponentInfo{com.google.android.apps.photos/com.google.android.apps.photos.home.HomeActivity}')==prefix+'googlephotos'
-              assert pairs.get('ComponentInfo{com.samsung.colorstatusbar.v431test/com.samsung.colorstatusbar.preview.TorchShortcutActivity}')==prefix+'flashlight'
+              assert pairs.get('ComponentInfo{tw.rainbow.crystaltorch/tw.rainbow.crystaltorch.TorchShortcutActivity}')==prefix+'flashlight'
+              assert 'ComponentInfo{com.samsung.colorstatusbar.v431test/com.samsung.colorstatusbar.preview.TorchShortcutActivity}' not in pairs
               from hashlib import sha256
               assert sha256(z.read('assets/glass_theme/crystal/flashlight.png')).hexdigest()=='90737d85d08a740a1b96f3be6503f3c318d067ba491483ad95dd16c98340e538'
               from PIL import Image
@@ -268,6 +294,12 @@ jobs:
       - name: Upload permanently signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: V431-TEST153-permanent-APK
-          path: V431-TEST153-permanent.apk
+          name: V431-TEST154-permanent-APK
+          path: V431-TEST154-permanent.apk
+          if-no-files-found: error
+      - name: Upload standalone flashlight APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RainbowTorch-1.0-TEST154-permanent-APK
+          path: RainbowTorch-1.0-TEST154-permanent.apk
           if-no-files-found: error
