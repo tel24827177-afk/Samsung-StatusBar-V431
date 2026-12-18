@@ -1,0 +1,18 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'tw.rainbow.crystal.iconpack'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'tw.rainbow.crystal.iconpack'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0-TEST01'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.res.srcDir(layout.buildDirectory.dir('generated/iconpack/res'))
+    sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/iconpack/assets'))
+}
