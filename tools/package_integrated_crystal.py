@@ -14,7 +14,7 @@ keys=["phone","camera","gallery","messages","contacts","settings","clock","calen
 import json
 catalog=json.loads(Path("tools/crystal_expansion.json").read_text(encoding="utf-8"))
 keys += [item["key"] for item in catalog]
-assert len(keys)==92 and {p.stem for p in source.glob("*.png")}==set(keys)
+assert len(keys)==126 and {p.stem for p in source.glob("*.png")}==set(keys)
 for key in keys:
     src=source/(key+".png")
     with Image.open(src) as im:
@@ -53,6 +53,14 @@ for item in catalog:
 # Keep the standalone pack's own icon mapping, if it is still installed.
 mapping["iconpack"]=["tw.rainbow.crystal.iconpack/tw.rainbow.crystal.iconpack.MainActivity"]
 mapping["apps"]=[]
+# Preserve verified base designs while adding actual device launcher aliases.
+verified_base={
+    "line":"jp.naver.line.android/jp.naver.line.android.design_neon_2",
+    "folder":"com.sec.android.app.myfiles/com.sec.android.app.myfiles.ui.MainActivity",
+    "contacts":"com.samsung.android.app.contacts/com.samsung.android.contacts.contactslist.PeopleActivity",
+}
+for key,component in verified_base.items():
+    mapping[key]=list(dict.fromkeys(mapping[key]+[component]))
 def write(tree,path):
     ET.indent(tree,space="  ")
     ET.ElementTree(tree).write(path,encoding="utf-8",xml_declaration=True)
@@ -63,6 +71,11 @@ for key,components in mapping.items():
         assert component not in seen
         seen.add(component)
         ET.SubElement(appfilter,"item",component="ComponentInfo{"+component+"}",drawable="crystal_"+key)
+expected_pairs={(c,"crystal_"+row["key"]) for row in catalog for c in row["components"]}
+expected_pairs.update((c,"crystal_"+k) for k,c in verified_base.items())
+actual_pairs={(item.attrib["component"][14:-1],item.attrib["drawable"]) for item in appfilter.iter("item")}
+assert expected_pairs <= actual_pairs, expected_pairs-actual_pairs
+assert all(row["components"] for row in catalog), "Unmapped catalog entry"
 write(appfilter,res/"xml"/"appfilter.xml")
 copyfile(res/"xml"/"appfilter.xml",assets/"appfilter.xml")
 drawables=ET.Element("resources")
