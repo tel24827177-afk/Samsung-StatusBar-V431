@@ -11,7 +11,7 @@ public class MainActivity extends com.samsung.colorstatusbar.SettingsThemeActivi
  @Override public void onCreate(Bundle b){super.onCreate(b);p=getSharedPreferences("edge",0);p.edit().putBoolean("access_mode",true).putBoolean("v417_top_separate",false).putBoolean("v422_cover_joined",true).apply();ScrollView scroll=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(1);root.setPadding(24,24,24,40);scroll.addView(root);setContentView(scroll);
 
  button("共用介面設定（淺色／深色／主題色）",v->showThemeSettings());
- button("七彩玻璃煙火主題中心（TEST148）",v->startActivity(new Intent(this,GlassThemeActivity.class)));
+ button("七彩玻璃煙火主題中心（TEST149）",v->startActivity(new Intent(this,GlassThemeActivity.class)));
  TextView integratedInfo = new TextView(this);
  integratedInfo.setText("V4.30 整合測試：七彩邊框沿用 V4.29 原有程式。狀態列 V3 在另一個設定畫面，請分別手動啟用兩項無障礙服務。初次測試先關閉舊 App 的同類無障礙服務，避免重疊；不必卸載舊版。");
  integratedInfo.setTextSize(16); root.addView(integratedInfo);
