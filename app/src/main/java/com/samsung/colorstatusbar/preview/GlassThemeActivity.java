@@ -33,8 +33,8 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         loadExpansion();
         ScrollView scroll=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
         button("‹ 返回",()->finish());
-        info("七彩玻璃煙火主題｜TEST145",24);
-        info("實機配對版：保留原版 12 款玻璃圖示及 24 款七彩水晶圖示，新增 102 款常用 APP 水晶圖示。原有煙火桌布不變。主題素材與原有狀態列、三鍵導覽及七彩邊框分離；不會自動套用或改寫任何原有設定。",15);
+        info("七彩玻璃煙火主題｜TEST146",24);
+        info("雙風格版：原版玻璃與立體水晶各 126 款，沿用相同的實機配對。原有煙火桌布不變。主題素材與原有狀態列、三鍵導覽及七彩邊框分離；不會自動套用或改寫任何原有設定。",15);
         info("桌布素材比例",18);
         ratio=options("外螢幕長版","內螢幕寬版",101,102);
         if(getResources().getConfiguration().screenWidthDp>=600)ratio.check(102);
@@ -45,17 +45,18 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         button("加入鎖定螢幕桌布素材",()->importMedia(true));
         info("加入素材不會更換目前桌布。請進入影片動態桌布，選取新增素材，使用原有即時預覽及三星套用流程。內外螢幕比例為兩種素材選擇，不是新增獨立桌布服務。",14);
         button("開啟原有影片動態桌布設定",()->startActivity(new Intent(this,VideoWallpaperActivity.class)));
-        info("七彩水晶圖示包・三星主題",20);
-        button("套用整組水晶圖示（開啟主題公園）",()->new AlertDialog.Builder(this).setTitle("套用整組圖示").setMessage("主題公園 → 圖示 → 建立新項目 → 圖示包 → 選擇本三星狀態列 APK／七彩水晶圖示 → 儲存 → 套用。已配對的 APP 可整組套用；其他 APP 可手動選圖。").setPositiveButton("開啟主題公園",(d,w)->openPark()).setNegativeButton("取消",null).show());
+        info("七彩玻璃／水晶圖示包・三星主題",20);
+        info("目前整組套用風格："+(defaultCrystal()?"立體水晶":"原版玻璃")+"。兩種風格均可預覽及匯出；整組切換請覆蓋安裝對應風格的 TEST146，再於主題公園重新建立圖示主題。",14);
+        button("套用目前 APK 整組圖示（開啟主題公園）",()->new AlertDialog.Builder(this).setTitle("套用整組圖示").setMessage("主題公園 → 圖示 → 建立新項目 → 圖示包 → 選擇本三星狀態列 APK／七彩水晶圖示 → 儲存 → 套用。已配對的 APP 可整組套用；其他 APP 可手動選圖。").setPositiveButton("開啟主題公園",(d,w)->openPark()).setNegativeButton("取消",null).show());
         button("恢復原廠圖示",()->new AlertDialog.Builder(this).setTitle("只恢復原廠圖示").setMessage("在主題公園選預設圖示，或 Galaxy Themes → 我的項目 → 圖示 → 預設 → 套用。此入口不清除桌布或七彩三鍵設定。").setPositiveButton("主題公園",(d,w)->openPark()).setNeutralButton("Galaxy Themes",(d,w)->openThemes()).setNegativeButton("取消",null).show());
         button("恢復三星原廠完整主題",()->new AlertDialog.Builder(this).setTitle("恢復完整原廠主題？").setMessage("Galaxy Themes → 我的項目 → 主題 → 預設 → 套用。可能更換桌布、鎖屏、時鐘和系統顏色；不由本程式清除七彩三鍵資料。").setPositiveButton("開啟 Galaxy Themes",(d,w)->openThemes()).setNegativeButton("取消",null).show());
         button("複製尚未配對的 APP 清單（選用）",()->new AlertDialog.Builder(this).setTitle("取得圖示配對資料").setMessage("只在本機讀取可啟動 APP 的名稱及元件名稱，將未配對清單複製到剪貼簿。不會自動上傳，也不讀取 APP 內容。你可選擇貼上清單，以便補齊自動配對。").setPositiveButton("複製",(d,w)->copyUnmatched()).setNegativeButton("取消",null).show());
         info("三星桌面九宮格（應用程式列表）",18);
         info("這是 One UI Home 的系統按鈕，不是一般 APP。已備有水晶九宮格 PNG；若主題公園的圖示編輯清單提供 Apps／應用程式列表，才可直接指定。無此選項時保留原廠按鈕，不以懸浮層覆蓋。",14);
-        button("匯出七彩九宮格圖示",()->exportIcons(new String[]{"apps"},true));
+        button("匯出七彩九宮格圖示",()->exportIcons(new String[]{"apps"},iconStyle==null?defaultCrystal():crystalStyle()));
         info("七彩玻璃圖示｜兩種風格",20);
-        iconStyle=options("原版玻璃 12款","立體水晶 "+(24+expansionKeys.size())+"款",301,302);
-        iconStyle.check(302);
+        iconStyle=options("原版玻璃 "+(24+expansionKeys.size())+"款","立體水晶 "+(24+expansionKeys.size())+"款",301,302);
+        iconStyle.check(defaultCrystal()?302:301);
         iconGrid=new LinearLayout(this);iconGrid.setOrientation(LinearLayout.VERTICAL);root.addView(iconGrid);
         iconStyle.setOnCheckedChangeListener((g,id)->renderIcons());
         renderIcons();
@@ -97,9 +98,11 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
             if(clipboard!=null){clipboard.setPrimaryClip(ClipData.newPlainText("未配對 APP",result.toString()));toast("已複製 "+rows.size()+" 個未配對 APP");}
         }catch(Exception ex){toast("無法讀取圖示配對清單");}
     }
+    private boolean defaultCrystal(){
+        try(InputStream in=getAssets().open("icon_style.txt");ByteArrayOutputStream out=new ByteArrayOutputStream()){copy(in,out);return !"glass".equals(out.toString("UTF-8").trim());}catch(IOException e){return true;}
+    }
     private boolean crystalStyle(){return iconStyle.getCheckedRadioButtonId()==302;}
     private String[] currentKeys(){
-        if(!crystalStyle())return icons.clone();
         String[] all=new String[icons.length+extraIcons.length+expansionKeys.size()];
         System.arraycopy(icons,0,all,0,icons.length);
         System.arraycopy(extraIcons,0,all,icons.length,extraIcons.length);for(int i=0;i<expansionKeys.size();i++)all[icons.length+extraIcons.length+i]=expansionKeys.get(i);return all;
