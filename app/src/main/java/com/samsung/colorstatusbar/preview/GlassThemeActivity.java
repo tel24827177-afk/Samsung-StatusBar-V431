@@ -43,7 +43,7 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         loadOriginalComponents();
         ScrollView scroll=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
         button("‹ 返回",()->finish());
-        info("七彩玻璃煙火主題｜TEST150",24);
+        info("七彩玻璃煙火主題｜TEST151",24);
         info("原圖案資源匯入版：原版玻璃與立體水晶各 127 款。可在本機讀取已安裝 APP 圖示並合成兩種玻璃外框。原有煙火桌布不變。主題素材與原有狀態列、三鍵導覽及七彩邊框分離；不會自動套用或改寫任何原有設定。",15);
         info("桌布素材比例",18);
         ratio=options("外螢幕長版","內螢幕寬版",101,102);
@@ -62,9 +62,17 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         button("恢復三星原廠完整主題",()->new AlertDialog.Builder(this).setTitle("恢復完整原廠主題？").setMessage("Galaxy Themes → 我的項目 → 主題 → 預設 → 套用。可能更換桌布、鎖屏、時鐘和系統顏色；不由本程式清除七彩三鍵資料。").setPositiveButton("開啟 Galaxy Themes",(d,w)->openThemes()).setNegativeButton("取消",null).show());
         button("複製尚未配對的 APP 清單（選用）",()->new AlertDialog.Builder(this).setTitle("取得圖示配對資料").setMessage("只在本機讀取可啟動 APP 的名稱及元件名稱，將未配對清單複製到剪貼簿。不會自動上傳，也不讀取 APP 內容。你可選擇貼上清單，以便補齊自動配對。").setPositiveButton("複製",(d,w)->copyUnmatched()).setNegativeButton("取消",null).show());
         info("鎖屏原廠手電筒與相機",18);
-        info("新增獨立「七彩手電筒」應用程式入口，使用水晶圖示。先在解鎖狀態授予相機權限並測試，再於三星鎖屏編輯的應用程式清單選取。若三星要求解鎖或不列出入口，請保留原廠閃光燈動作。本功能不修改原廠鎖屏資源。",14);
-        button("測試七彩手電筒開／關",()->startActivity(new Intent(this,TorchShortcutActivity.class)));
-        button("開啟原有七彩手電筒圖示設定",()->openTorchSettings());
+        info("免解鎖方式：請先將三星鎖屏左下角改回「動作 → 閃光燈」，不要選應用程式七彩手電筒。下列功能只替換可辨識的原廠圖示外觀，原廠負責開關，不攔截滑動。若系統未公開快捷鍵節點，保留白色原廠圖示。",14);
+        SharedPreferences torchPrefs=getSharedPreferences(NativeTorchIconService.PREFS,MODE_PRIVATE);
+        Switch nativeIcon=new Switch(this);nativeIcon.setText("顯示鎖屏原廠閃光燈的七彩圖示");nativeIcon.setChecked(torchPrefs.getBoolean("enabled",false));root.addView(nativeIcon);
+        nativeIcon.setOnCheckedChangeListener((b,on)->torchPrefs.edit().putBoolean("enabled",on).apply());
+        RadioGroup torchStyle=options("原版玻璃","立體水晶",15101,15102);
+        torchStyle.check(torchPrefs.getBoolean("crystal",true)?15102:15101);
+        torchStyle.setOnCheckedChangeListener((g,id)->torchPrefs.edit().putBoolean("crystal",id==15102).apply());
+        button("開啟鎖屏手電筒圖示無障礙服務",()->startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        button("內外螢幕圖示微調",()->torchCalibration(torchPrefs));
+        button("查看鎖屏圖示診斷",()->new AlertDialog.Builder(this).setTitle("原廠閃光燈圖示診斷").setMessage(torchPrefs.getString("status","尚未測試；請啟用七彩鎖屏手電筒圖示服務並鎖屏")).setPositiveButton("確定",null).show());
+        button("測試一般 APP 手電筒（可能需解鎖）",()->startActivity(new Intent(this,TorchShortcutActivity.class)));
         button("匯出目前風格的手電筒與相機",()->exportIcons(new String[]{"flashlight","camera"},iconStyle==null?defaultCrystal():crystalStyle()));
         info("三星桌面九宮格（應用程式列表）",18);
         info("這是 One UI Home 的系統按鈕，不是一般 APP。已備有水晶九宮格 PNG；若主題公園的圖示編輯清單提供 Apps／應用程式列表，才可直接指定。無此選項時保留原廠按鈕，不以懸浮層覆蓋。",14);
@@ -78,7 +86,7 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         button("複製原始圖案診斷結果",()->copyArtworkReport());
         button("匯出兩種風格原圖案 ZIP（供整組圖示包編譯）",()->{
             if(busy.get()){toast("素材處理中");return;}
-            Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/zip");i.putExtra(Intent.EXTRA_TITLE,"Rainbow-TEST150-original-icons.zip");startActivityForResult(i,EXPORT_BOTH);
+            Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/zip");i.putExtra(Intent.EXTRA_TITLE,"Rainbow-TEST151-original-icons.zip");startActivityForResult(i,EXPORT_BOTH);
         });
         iconGrid=new LinearLayout(this);iconGrid.setOrientation(LinearLayout.VERTICAL);root.addView(iconGrid);
         iconStyle.setOnCheckedChangeListener((g,id)->renderIcons());
@@ -87,6 +95,22 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         button("匯出目前整組透明 PNG 至三星相簿",()->exportIcons(currentKeys(),crystalStyle()));
         info("圖示包已整合至本 APK；整組套用需 Theme Park 辨識，尚未配對的 APP 可用匯出的 PNG 個別設定。尚未製作 Galaxy Themes 官方整套主題包；鎖屏時鐘、AOD、系統撥號及設定背景目前不會被修改。",14);
         styleSettings(root);
+    }
+    private void torchCalibration(SharedPreferences p){
+        LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);layout.setPadding(dp(16),dp(8),dp(16),dp(8));
+        boolean inner=getResources().getConfiguration().screenWidthDp>=600;
+        String prefix=inner?"in_":"out_";
+        String[] keys={"scale","x","y"};String[] labels={"大小 %","左右 dp","上下 dp"};int[] mins={80,-24,-24},maxs={150,24,24},defs={100,0,0};
+        for(int i=0;i<keys.length;i++){
+            final int j=i;TextView label=new TextView(this);int v=p.getInt(prefix+keys[i],defs[i]);label.setText(labels[i]+"："+v);layout.addView(label);
+            SeekBar bar=new SeekBar(this);bar.setMax(maxs[i]-mins[i]);bar.setProgress(v-mins[i]);layout.addView(bar);
+            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                public void onProgressChanged(SeekBar s,int progress,boolean fromUser){int value=progress+mins[j];label.setText(labels[j]+"："+value);if(fromUser)p.edit().putInt(prefix+keys[j],value).apply();}
+                public void onStartTrackingTouch(SeekBar s){}
+                public void onStopTrackingTouch(SeekBar s){}
+            });
+        }
+        new AlertDialog.Builder(this).setTitle((inner?"內":"外")+"螢幕手電筒圖示微調").setView(layout).setNeutralButton("恢復預設",(d,w)->{SharedPreferences.Editor e=p.edit();for(String k:keys)e.remove(prefix+k);e.apply();}).setPositiveButton("完成",null).show();
     }
     private void loadExpansion(){
         try(InputStream in=getAssets().open("glass_theme/expansion.json");ByteArrayOutputStream out=new ByteArrayOutputStream()){
@@ -129,7 +153,7 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         try(InputStream in=getAssets().open("artwork_build_status.txt");ByteArrayOutputStream out=new ByteArrayOutputStream()){copy(in,out);return out.toString("UTF-8").trim();}catch(Exception e){return "未匯入實機 PNG，保留舊版桌面圖示";}
     }
     private void copyArtworkReport(){
-        StringBuilder b=new StringBuilder("TEST150 原圖案診斷\n");
+        StringBuilder b=new StringBuilder("TEST151 原圖案診斷\n");
         for(String key:currentKeys())b.append(key).append(" | ").append(artworkStatus.getOrDefault(key,"尚未檢查")).append('\n');
         ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
         if(cm!=null){cm.setPrimaryClip(ClipData.newPlainText("圖案診斷",b.toString()));toast("已複製診斷，未上傳");}
