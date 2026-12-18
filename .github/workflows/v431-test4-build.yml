@@ -1,13 +1,16 @@
 
-name: V4.31 TEST149 原始品牌圖案 APK
+name: V4.31 TEST150 七彩手電筒快捷入口 APK
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - 'test149-brand-assets'
+      - 'test150-torch-shortcut'
     paths:
       - 'tools/original-icons.zip'
+      - 'tools/package_integrated_crystal.py'
+      - 'app/**'
+      - '.github/workflows/v431-test4-build.yml'
 
 jobs:
   build:
@@ -60,6 +63,15 @@ jobs:
           p='app/src/main/AndroidManifest.xml'
           old=E.fromstring(subprocess.check_output(['git','show','659bc918c413b913a32f9c22a3643abad977e6b9:'+p]))
           new=E.parse(p).getroot()
+          ns='{http://schemas.android.com/apk/res/android}'
+          added_permissions={'android.permission.CAMERA','android.permission.FOREGROUND_SERVICE','android.permission.FOREGROUND_SERVICE_CAMERA'}
+          assert {x.attrib[ns+'name'] for x in new.findall('uses-permission')}-{x.attrib[ns+'name'] for x in old.findall('uses-permission')}==added_permissions
+          for x in list(new.findall('uses-permission')):
+              if x.attrib[ns+'name'] in added_permissions:new.remove(x)
+          app=new.find('application')
+          torch=app.find("service[@"+ns+"name='.TorchShortcutService']")
+          assert torch is not None and torch.attrib[ns+'exported']=='false' and torch.attrib[ns+'foregroundServiceType']=='camera'
+          app.remove(torch)
           for tag in ('service','receiver','provider'):
               assert [E.tostring(x) for x in old.find('application').findall(tag)]==[E.tostring(x) for x in new.find('application').findall(tag)]
           assert [E.tostring(x) for x in old.findall('uses-permission')]==[E.tostring(x) for x in new.findall('uses-permission')]
@@ -68,27 +80,39 @@ jobs:
         run: |
           python3 - <<'PY'
           import subprocess
-          allowed={'app/build.gradle','app/src/main/AndroidManifest.xml','app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java','app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java'}
+          allowed={'app/build.gradle','app/src/main/AndroidManifest.xml','app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java','app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java','app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java','app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java'}
           changed=set(subprocess.check_output(['git','diff','--name-only','d16a2cbb10f87c0e32d57972d6d533a9065e5b10','HEAD','--','app'],text=True).splitlines())
           assert changed <= allowed, changed-allowed
           print('Existing navigation, overlays, wallpapers and services unchanged.')
           PY
       - name: Verify TEST144 navigation and asset logic retained
         run: |
-          git diff --exit-code e014e501717065846b31131b59aaa086ea72709f HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java'
+          git diff --exit-code e014e501717065846b31131b59aaa086ea72709f HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java'
       - name: Verify TEST145 navigation and services untouched
         run: |
-          git diff --exit-code 7705db9bf6269c2a2fc5b537881384fbc01d0783 HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java'
+          git diff --exit-code 7705db9bf6269c2a2fc5b537881384fbc01d0783 HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java'
       - name: Verify TEST146 service and navigation source unchanged
         run: |
-          git diff --exit-code 4a30510b72c46de3ab2f9766354e927373d0fbd1 HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' app/src/main/res/xml
+          git diff --exit-code 4a30510b72c46de3ab2f9766354e927373d0fbd1 HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java' app/src/main/res/xml
       - name: Verify TEST147 navigation and services untouched
         run: |
-          git diff --exit-code 54e27d726863759ce67bcb9cd50488449daab03a HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' app/src/main/res/xml
+          git diff --exit-code 54e27d726863759ce67bcb9cd50488449daab03a HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java' app/src/main/res/xml
       - name: Require actual device artwork and protect TEST148 services
         run: |
           test -s tools/original-icons.zip || { echo "::error::TEST148 device-exported original-icons.zip is required; no stale icon APK will be published."; exit 1; }
-          git diff --exit-code 125a0ecc2502f4f81f38d9feebe4083c2a99e1db HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' app/src/main/res/xml
+          git diff --exit-code 125a0ecc2502f4f81f38d9feebe4083c2a99e1db HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java' app/src/main/res/xml
+      - name: Verify TEST150 changes are isolated and source artwork is unchanged
+        run: |
+          git diff --exit-code 6f56b9e878c73b12a5c5e56da8fee4c9103a4d04 HEAD -- tools/original-icons.zip tools/crystal_expansion.json tools/generate_glass_theme.py tools/import_original_artwork.py app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as E
+          ns='{http://schemas.android.com/apk/res/android}'
+          app=E.parse('app/src/main/AndroidManifest.xml').getroot().find('application')
+          a=app.find("activity[@"+ns+"name='.TorchShortcutActivity']")
+          assert a is not None and a.attrib[ns+'icon']=='@drawable/crystal_flashlight'
+          assert a.attrib[ns+'label']=='七彩手電筒' and a.attrib[ns+'exported']=='true'
+          assert any(x.attrib[ns+'name']=='android.intent.category.LAUNCHER' for x in a.iter('category'))
+          PY
       - name: Generate wallpaper and icon assets
         run: |
           set -euo pipefail
@@ -153,19 +177,19 @@ jobs:
           unset STATUSBAR_SIGNING
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           SIGNER="$SDK/build-tools/35.0.0/apksigner"
-          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST149-permanent.apk app/build/outputs/apk/debug/app-debug.apk
-          "$SIGNER" verify --verbose --print-certs V431-TEST149-permanent.apk | tee certificate.txt
+          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST150-permanent.apk app/build/outputs/apk/debug/app-debug.apk
+          "$SIGNER" verify --verbose --print-certs V431-TEST150-permanent.apk | tee certificate.txt
           grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' certificate.txt
-          "$SDK/build-tools/35.0.0/aapt" dump badging V431-TEST149-permanent.apk > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='552' versionName='4.31-TEST149'" package.txt
-          "$SDK/build-tools/35.0.0/aapt2" dump resources V431-TEST149-permanent.apk > icon-resources.txt
+          "$SDK/build-tools/35.0.0/aapt" dump badging V431-TEST150-permanent.apk > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='553' versionName='4.31-TEST150'" package.txt
+          "$SDK/build-tools/35.0.0/aapt2" dump resources V431-TEST150-permanent.apk > icon-resources.txt
           python3 - <<'PY'
           import zipfile, json, os
           style=os.environ['ICON_STYLE']
           prefix=style+'_'
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          with zipfile.ZipFile('V431-TEST149-permanent.apk') as z:
+          with zipfile.ZipFile('V431-TEST150-permanent.apk') as z:
               names=set(z.namelist())
               assert z.testzip() is None
               expected={p.stem for p in Path('app/src/main/assets/glass_theme/crystal').glob('*.png')}
@@ -196,6 +220,7 @@ jobs:
               for component,key in [('jp.naver.line.android/jp.naver.line.android.design_neon_2','line'),('com.sec.android.app.myfiles/com.sec.android.app.myfiles.ui.MainActivity','folder'),('com.samsung.android.app.contacts/com.samsung.android.contacts.contactslist.PeopleActivity','contacts')]:
                   assert pairs.get('ComponentInfo{'+component+'}')==prefix+key
               assert pairs.get('ComponentInfo{com.google.android.apps.photos/com.google.android.apps.photos.home.HomeActivity}')==prefix+'googlephotos'
+              assert pairs.get('ComponentInfo{com.samsung.colorstatusbar.v431test/com.samsung.colorstatusbar.preview.TorchShortcutActivity}')==prefix+'flashlight'
               from PIL import Image
               from io import BytesIO
               for key in expected:
@@ -212,6 +237,6 @@ jobs:
       - name: Upload permanently signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: V431-TEST149-permanent-APK
-          path: V431-TEST149-permanent.apk
+          name: V431-TEST150-permanent-APK
+          path: V431-TEST150-permanent.apk
           if-no-files-found: error
