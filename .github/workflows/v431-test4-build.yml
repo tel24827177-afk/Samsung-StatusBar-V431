@@ -1,11 +1,11 @@
 
-name: V4.31 TEST139 內屏 FIX1 APK 編譯驗證
+name: V4.31 TEST141 七彩玻璃煙火 APK 編譯驗證
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - 'test139-inner-visible-fix1'
+      - 'test141-glass-fireworks-theme'
     paths:
       - 'app/**'
       - 'build.gradle'
@@ -21,6 +21,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -48,6 +50,27 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      - name: Ensure TEST139 FIX1 overlay and services unchanged
+        run: |
+          set -euo pipefail
+          git diff --exit-code 659bc918c413b913a32f9c22a3643abad977e6b9 HEAD -- app/src/main/java/com/samsung/colorstatusbar/OverlayService.java app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java app/src/main/java/com/samsung/colorstatusbar/BatterySpacing.java app/src/main/java/com/samsung/colorstatusbar/preview/EdgeService.java app/src/main/java/com/samsung/colorstatusbar/preview/EdgeAccessibilityService.java app/src/main/res/xml
+          python3 - <<'PY'
+          import pathlib
+          import subprocess
+          import xml.etree.ElementTree as E
+          p='app/src/main/AndroidManifest.xml'
+          old=E.fromstring(subprocess.check_output(['git','show','659bc918c413b913a32f9c22a3643abad977e6b9:'+p]))
+          new=E.parse(p).getroot()
+          for tag in ('service','receiver','provider'):
+              assert [E.tostring(x) for x in old.find('application').findall(tag)]==[E.tostring(x) for x in new.find('application').findall(tag)]
+          assert [E.tostring(x) for x in old.findall('uses-permission')]==[E.tostring(x) for x in new.findall('uses-permission')]
+          PY
+      - name: Generate wallpaper and icon assets
+        run: |
+          python3 -m pip install Pillow
+          command -v ffmpeg
+          python3 tools/generate_glass_theme.py
+          test "$(find app/src/main/assets/glass_theme -type f | wc -l)" -eq 16
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug --stacktrace
 
@@ -70,12 +93,12 @@ jobs:
           unset STATUSBAR_SIGNING
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           SIGNER="$SDK/build-tools/35.0.0/apksigner"
-          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST139-FIX1-permanent.apk app/build/outputs/apk/debug/app-debug.apk
-          "$SIGNER" verify --verbose --print-certs V431-TEST139-FIX1-permanent.apk | tee certificate.txt
+          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST141-GLASS-permanent.apk app/build/outputs/apk/debug/app-debug.apk
+          "$SIGNER" verify --verbose --print-certs V431-TEST141-GLASS-permanent.apk | tee certificate.txt
           grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' certificate.txt
       - name: Upload permanently signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: V431-TEST139-FIX1-permanent-APK
-          path: V431-TEST139-FIX1-permanent.apk
+          name: V431-TEST141-GLASS-permanent-APK
+          path: V431-TEST141-GLASS-permanent.apk
           if-no-files-found: error
