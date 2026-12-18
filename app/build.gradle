@@ -11,8 +11,8 @@ android {
         applicationId 'com.samsung.colorstatusbar.v431test'
         minSdk 26
         targetSdk 32
-        versionCode 545
-        versionName '4.31-TEST142'
+        versionCode 546
+        versionName '4.31-TEST143'
     }
 
     compileOptions {
@@ -35,3 +35,6 @@ android {
      }
  }
  tasks.named('preBuild').configure { dependsOn(generateLauncherIcon) }
+
+android.sourceSets.main.res.srcDir(layout.buildDirectory.dir('generated/crystalIconPack/res'))
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/crystalIconPack/assets'))
