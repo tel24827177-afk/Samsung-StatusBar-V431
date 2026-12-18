@@ -1,11 +1,11 @@
 
-name: V4.31 TEST150 七彩手電筒快捷入口 APK
+name: V4.31 TEST152 七彩手電筒 APP 圖示修正版
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - 'test150-torch-shortcut'
+      - 'test152-torch-app-icon'
     paths:
       - 'tools/original-icons.zip'
       - 'tools/package_integrated_crystal.py'
@@ -101,7 +101,7 @@ jobs:
         run: |
           test -s tools/original-icons.zip || { echo "::error::TEST148 device-exported original-icons.zip is required; no stale icon APK will be published."; exit 1; }
           git diff --exit-code 125a0ecc2502f4f81f38d9feebe4083c2a99e1db HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java' app/src/main/res/xml
-      - name: Verify TEST150 changes are isolated and source artwork is unchanged
+      - name: Verify TEST152 changes are isolated and source artwork is unchanged
         run: |
           git diff --exit-code 6f56b9e878c73b12a5c5e56da8fee4c9103a4d04 HEAD -- tools/original-icons.zip tools/crystal_expansion.json tools/generate_glass_theme.py tools/import_original_artwork.py app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java'
           python3 - <<'PY'
@@ -112,7 +112,12 @@ jobs:
           assert a is not None and a.attrib[ns+'icon']=='@drawable/crystal_flashlight'
           assert a.attrib[ns+'label']=='七彩手電筒' and a.attrib[ns+'exported']=='true'
           assert any(x.attrib[ns+'name']=='android.intent.category.LAUNCHER' for x in a.iter('category'))
+          assert a.find('intent-filter').attrib[ns+'icon']=='@drawable/crystal_flashlight'
+          assert app.find("service[@"+ns+"name='.NativeTorchIconService']") is None
           PY
+      - name: Ensure previous flashlight controls and all unrelated app code unchanged
+        run: |
+          git diff --exit-code 9e0dc22f0329705fcce034deac68206c6ea2f9cd HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' app/src/main/res/xml
       - name: Generate wallpaper and icon assets
         run: |
           set -euo pipefail
@@ -177,19 +182,19 @@ jobs:
           unset STATUSBAR_SIGNING
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           SIGNER="$SDK/build-tools/35.0.0/apksigner"
-          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST150-permanent.apk app/build/outputs/apk/debug/app-debug.apk
-          "$SIGNER" verify --verbose --print-certs V431-TEST150-permanent.apk | tee certificate.txt
+          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST152-permanent.apk app/build/outputs/apk/debug/app-debug.apk
+          "$SIGNER" verify --verbose --print-certs V431-TEST152-permanent.apk | tee certificate.txt
           grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' certificate.txt
-          "$SDK/build-tools/35.0.0/aapt" dump badging V431-TEST150-permanent.apk > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='553' versionName='4.31-TEST150'" package.txt
-          "$SDK/build-tools/35.0.0/aapt2" dump resources V431-TEST150-permanent.apk > icon-resources.txt
+          "$SDK/build-tools/35.0.0/aapt" dump badging V431-TEST152-permanent.apk > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='555' versionName='4.31-TEST152'" package.txt
+          "$SDK/build-tools/35.0.0/aapt2" dump resources V431-TEST152-permanent.apk > icon-resources.txt
           python3 - <<'PY'
           import zipfile, json, os
           style=os.environ['ICON_STYLE']
           prefix=style+'_'
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          with zipfile.ZipFile('V431-TEST150-permanent.apk') as z:
+          with zipfile.ZipFile('V431-TEST152-permanent.apk') as z:
               names=set(z.namelist())
               assert z.testzip() is None
               expected={p.stem for p in Path('app/src/main/assets/glass_theme/crystal').glob('*.png')}
@@ -221,6 +226,8 @@ jobs:
                   assert pairs.get('ComponentInfo{'+component+'}')==prefix+key
               assert pairs.get('ComponentInfo{com.google.android.apps.photos/com.google.android.apps.photos.home.HomeActivity}')==prefix+'googlephotos'
               assert pairs.get('ComponentInfo{com.samsung.colorstatusbar.v431test/com.samsung.colorstatusbar.preview.TorchShortcutActivity}')==prefix+'flashlight'
+              from hashlib import sha256
+              assert sha256(z.read('assets/glass_theme/crystal/flashlight.png')).hexdigest()=='90737d85d08a740a1b96f3be6503f3c318d067ba491483ad95dd16c98340e538'
               from PIL import Image
               from io import BytesIO
               for key in expected:
@@ -237,6 +244,6 @@ jobs:
       - name: Upload permanently signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: V431-TEST150-permanent-APK
-          path: V431-TEST150-permanent.apk
+          name: V431-TEST152-permanent-APK
+          path: V431-TEST152-permanent.apk
           if-no-files-found: error
