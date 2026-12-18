@@ -1,12 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-feature android:name="android.hardware.camera.flash" android:required="true"/>
-    <application android:label="七彩手電筒" android:icon="@drawable/torch_launcher" android:roundIcon="@drawable/torch_launcher" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
-        <activity android:name=".TorchShortcutActivity" android:exported="true" android:label="七彩手電筒" android:icon="@drawable/torch_launcher" android:excludeFromRecents="true" android:showWhenLocked="true">
-            <intent-filter android:icon="@drawable/torch_launcher" android:label="七彩手電筒">
+    <application android:label="七彩手電筒" android:icon="@drawable/torch_adaptive" android:roundIcon="@drawable/torch_adaptive" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name=".TorchShortcutActivity" android:exported="true" android:label="七彩手電筒" android:icon="@drawable/torch_adaptive" android:excludeFromRecents="true" android:showWhenLocked="true">
+            <intent-filter android:icon="@drawable/torch_adaptive" android:label="七彩手電筒">
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
