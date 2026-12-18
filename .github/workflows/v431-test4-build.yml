@@ -1,11 +1,11 @@
 
-name: V4.31 TEST152 七彩手電筒 APP 圖示修正版
+name: V4.31 TEST153 內外螢幕浮窗三鍵定位修正版
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - 'test152-torch-app-icon'
+      - 'test153-popup-nav'
     paths:
       - 'tools/original-icons.zip'
       - 'tools/package_integrated_crystal.py'
@@ -52,10 +52,10 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Ensure TEST139 FIX1 overlay and services unchanged
+      - name: Preserve TEST139 FIX1 non-navigation services (TEST153 explicitly changes navigation)
         run: |
           set -euo pipefail
-          git diff --exit-code 659bc918c413b913a32f9c22a3643abad977e6b9 HEAD -- app/src/main/java/com/samsung/colorstatusbar/OverlayService.java app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java app/src/main/java/com/samsung/colorstatusbar/BatterySpacing.java app/src/main/java/com/samsung/colorstatusbar/preview/EdgeService.java app/src/main/java/com/samsung/colorstatusbar/preview/EdgeAccessibilityService.java app/src/main/res/xml
+          git diff --exit-code 659bc918c413b913a32f9c22a3643abad977e6b9 HEAD -- app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java app/src/main/java/com/samsung/colorstatusbar/BatterySpacing.java app/src/main/java/com/samsung/colorstatusbar/preview/EdgeService.java app/src/main/java/com/samsung/colorstatusbar/preview/EdgeAccessibilityService.java app/src/main/res/xml
           python3 - <<'PY'
           import pathlib
           import subprocess
@@ -80,30 +80,30 @@ jobs:
         run: |
           python3 - <<'PY'
           import subprocess
-          allowed={'app/build.gradle','app/src/main/AndroidManifest.xml','app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java','app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java','app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java','app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java'}
+          allowed={'app/src/main/java/com/samsung/colorstatusbar/OverlayService.java','app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java','app/build.gradle','app/src/main/AndroidManifest.xml','app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java','app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java','app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java','app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java'}
           changed=set(subprocess.check_output(['git','diff','--name-only','d16a2cbb10f87c0e32d57972d6d533a9065e5b10','HEAD','--','app'],text=True).splitlines())
           assert changed <= allowed, changed-allowed
-          print('Existing navigation, overlays, wallpapers and services unchanged.')
+          print('Only explicitly allowed navigation and previous theme files changed.')
           PY
       - name: Verify TEST144 navigation and asset logic retained
         run: |
-          git diff --exit-code e014e501717065846b31131b59aaa086ea72709f HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java'
+          git diff --exit-code e014e501717065846b31131b59aaa086ea72709f HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java'
       - name: Verify TEST145 navigation and services untouched
         run: |
-          git diff --exit-code 7705db9bf6269c2a2fc5b537881384fbc01d0783 HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java'
+          git diff --exit-code 7705db9bf6269c2a2fc5b537881384fbc01d0783 HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java'
       - name: Verify TEST146 service and navigation source unchanged
         run: |
-          git diff --exit-code 4a30510b72c46de3ab2f9766354e927373d0fbd1 HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java' app/src/main/res/xml
+          git diff --exit-code 4a30510b72c46de3ab2f9766354e927373d0fbd1 HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java' app/src/main/res/xml
       - name: Verify TEST147 navigation and services untouched
         run: |
-          git diff --exit-code 54e27d726863759ce67bcb9cd50488449daab03a HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java' app/src/main/res/xml
+          git diff --exit-code 54e27d726863759ce67bcb9cd50488449daab03a HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java' app/src/main/res/xml
       - name: Require actual device artwork and protect TEST148 services
         run: |
           test -s tools/original-icons.zip || { echo "::error::TEST148 device-exported original-icons.zip is required; no stale icon APK will be published."; exit 1; }
-          git diff --exit-code 125a0ecc2502f4f81f38d9feebe4083c2a99e1db HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java' app/src/main/res/xml
-      - name: Verify TEST152 changes are isolated and source artwork is unchanged
+          git diff --exit-code 125a0ecc2502f4f81f38d9feebe4083c2a99e1db HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java' app/src/main/res/xml
+      - name: Verify TEST153 changes are isolated and source artwork is unchanged
         run: |
-          git diff --exit-code 6f56b9e878c73b12a5c5e56da8fee4c9103a4d04 HEAD -- tools/original-icons.zip tools/crystal_expansion.json tools/generate_glass_theme.py tools/import_original_artwork.py app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java'
+          git diff --exit-code 6f56b9e878c73b12a5c5e56da8fee4c9103a4d04 HEAD -- tools/original-icons.zip tools/crystal_expansion.json tools/generate_glass_theme.py tools/import_original_artwork.py app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/TorchShortcutService.java'
           python3 - <<'PY'
           import xml.etree.ElementTree as E
           ns='{http://schemas.android.com/apk/res/android}'
@@ -117,7 +117,31 @@ jobs:
           PY
       - name: Ensure previous flashlight controls and all unrelated app code unchanged
         run: |
-          git diff --exit-code 9e0dc22f0329705fcce034deac68206c6ea2f9cd HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' app/src/main/res/xml
+          git diff --exit-code 9e0dc22f0329705fcce034deac68206c6ea2f9cd HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' app/src/main/res/xml
+      - name: Verify TEST153 scoped popup-only navigation changes
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          from pathlib import Path
+          base='ae4e1812e906c5add8cb3c39da0d271cd02bf977'
+          allowed={'app/src/main/java/com/samsung/colorstatusbar/OverlayService.java','app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java','app/build.gradle','app/src/main/AndroidManifest.xml','app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java','app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java','.github/workflows/v431-test4-build.yml'}
+          changed=set(subprocess.check_output(['git','diff','--name-only',base,'HEAD'],text=True).splitlines())
+          assert changed <= allowed,changed-allowed
+          assert {'app/src/main/java/com/samsung/colorstatusbar/OverlayService.java','app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java'} <= changed
+          s=Path('app/src/main/java/com/samsung/colorstatusbar/OverlayService.java').read_text()
+          v=Path('app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java').read_text()
+          assert s.count('if(applyPopupNavigationCenters(')==2
+          assert 'boolean popupNative=applyPopupNavigationCenters(' in s
+          assert 'innerPopupPresent && scene!=null' in s
+          assert 'pixelCurrentKey=null;pixelPendingKey=null;pixelPendingView=null;' in s
+          assert 'popupNativeCenters=null' not in v
+          assert v.count('if (popupNativeCenters!=null && isLaidOut())')==6
+          # Preserve touch-through and existing screenshot API usage counts.
+          old=subprocess.check_output(['git','show',base+':app/src/main/java/com/samsung/colorstatusbar/OverlayService.java'],text=True)
+          for token in ('FLAG_NOT_TOUCHABLE','takeScreenshot(','takeScreenshotOfWindow(','requestDismissKeyguard('):
+              assert s.count(token)==old.count(token),token
+          print('Popup native-node branch isolated; all other app files retained.')
+          PY
       - name: Generate wallpaper and icon assets
         run: |
           set -euo pipefail
@@ -182,19 +206,19 @@ jobs:
           unset STATUSBAR_SIGNING
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           SIGNER="$SDK/build-tools/35.0.0/apksigner"
-          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST152-permanent.apk app/build/outputs/apk/debug/app-debug.apk
-          "$SIGNER" verify --verbose --print-certs V431-TEST152-permanent.apk | tee certificate.txt
+          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST153-permanent.apk app/build/outputs/apk/debug/app-debug.apk
+          "$SIGNER" verify --verbose --print-certs V431-TEST153-permanent.apk | tee certificate.txt
           grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' certificate.txt
-          "$SDK/build-tools/35.0.0/aapt" dump badging V431-TEST152-permanent.apk > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='555' versionName='4.31-TEST152'" package.txt
-          "$SDK/build-tools/35.0.0/aapt2" dump resources V431-TEST152-permanent.apk > icon-resources.txt
+          "$SDK/build-tools/35.0.0/aapt" dump badging V431-TEST153-permanent.apk > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='556' versionName='4.31-TEST153'" package.txt
+          "$SDK/build-tools/35.0.0/aapt2" dump resources V431-TEST153-permanent.apk > icon-resources.txt
           python3 - <<'PY'
           import zipfile, json, os
           style=os.environ['ICON_STYLE']
           prefix=style+'_'
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          with zipfile.ZipFile('V431-TEST152-permanent.apk') as z:
+          with zipfile.ZipFile('V431-TEST153-permanent.apk') as z:
               names=set(z.namelist())
               assert z.testzip() is None
               expected={p.stem for p in Path('app/src/main/assets/glass_theme/crystal').glob('*.png')}
@@ -244,6 +268,6 @@ jobs:
       - name: Upload permanently signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: V431-TEST152-permanent-APK
-          path: V431-TEST152-permanent.apk
+          name: V431-TEST153-permanent-APK
+          path: V431-TEST153-permanent.apk
           if-no-files-found: error
