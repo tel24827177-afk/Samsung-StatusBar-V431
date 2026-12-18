@@ -4,7 +4,12 @@ from shutil import copyfile
 import xml.etree.ElementTree as ET
 from PIL import Image
 
+import os
 source=Path("app/src/main/assets/glass_theme/crystal")
+glass=source.parent
+style=os.environ.get("ICON_STYLE","crystal")
+assert style in ("glass","crystal")
+prefix=style+"_"
 out=Path("app/build/generated/crystalIconPack")
 res=out/"res"
 assets=out/"assets"
@@ -23,6 +28,12 @@ for key in keys:
         assert im.mode=="RGBA" and im.size==(384,384)
         assert im.getpixel((0,0))[3]==0
     copyfile(src,res/"drawable-nodpi"/("crystal_"+key+".png"))
+    original=glass/(key+".png")
+    with Image.open(original) as im:
+        im.verify()
+    with Image.open(original) as im:
+        assert im.mode=="RGBA" and im.size==(384,384) and im.getpixel((0,0))[3]==0
+    copyfile(original,res/"drawable-nodpi"/("glass_"+key+".png"))
 
 # Exact launcher components, with known variants. Unknown activities remain unmodified.
 mapping={
@@ -70,22 +81,25 @@ for key,components in mapping.items():
     for component in components:
         assert component not in seen
         seen.add(component)
-        ET.SubElement(appfilter,"item",component="ComponentInfo{"+component+"}",drawable="crystal_"+key)
-expected_pairs={(c,"crystal_"+row["key"]) for row in catalog for c in row["components"]}
-expected_pairs.update((c,"crystal_"+k) for k,c in verified_base.items())
+        ET.SubElement(appfilter,"item",component="ComponentInfo{"+component+"}",drawable=prefix+key)
+expected_pairs={(c,prefix+row["key"]) for row in catalog for c in row["components"]}
+expected_pairs.update((c,prefix+k) for k,c in verified_base.items())
 actual_pairs={(item.attrib["component"][14:-1],item.attrib["drawable"]) for item in appfilter.iter("item")}
 assert expected_pairs <= actual_pairs, expected_pairs-actual_pairs
 assert all(row["components"] for row in catalog), "Unmapped catalog entry"
 write(appfilter,res/"xml"/"appfilter.xml")
 copyfile(res/"xml"/"appfilter.xml",assets/"appfilter.xml")
 drawables=ET.Element("resources")
-ET.SubElement(drawables,"category",title="Rainbow Crystal")
-for key in keys: ET.SubElement(drawables,"item",drawable="crystal_"+key)
+for kind,title in (("glass","Original Glass"),("crystal","Rainbow Crystal")):
+    ET.SubElement(drawables,"category",title=title)
+    for key in keys: ET.SubElement(drawables,"item",drawable=kind+"_"+key)
 write(drawables,res/"xml"/"drawable.xml")
 copyfile(res/"xml"/"drawable.xml",assets/"drawable.xml")
 values=ET.Element("resources")
 arr=ET.SubElement(values,"string-array",name="icon_pack")
-for key in keys: ET.SubElement(arr,"item").text="crystal_"+key
+for kind in ("glass","crystal"):
+    for key in keys: ET.SubElement(arr,"item").text=kind+"_"+key
+(assets/"icon_style.txt").write_text(style,encoding="utf-8")
 write(values,res/"values"/"icon_pack.xml")
 print(f"Packed {len(keys)} validated icons, {len(seen)} candidate launcher component mappings.")
 Path("app/src/main/assets/glass_theme/expansion.json").write_text(json.dumps(catalog,ensure_ascii=False),encoding="utf-8")
