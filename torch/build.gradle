@@ -1,0 +1,37 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'tw.rainbow.crystaltorch'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'tw.rainbow.crystaltorch'
+        minSdk 26
+        targetSdk 32
+        versionCode 1
+        versionName '1.0-TEST154'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+def iconZip = rootProject.file('tools/original-icons.zip')
+def iconRes = layout.buildDirectory.dir('generated/torchIcon/res')
+android.sourceSets.main.res.srcDir(iconRes)
+def generateTorchIcon = tasks.register('generateTorchIcon') {
+    inputs.file(iconZip)
+    outputs.dir(iconRes)
+    doLast {
+        def bytes
+        new java.util.zip.ZipFile(iconZip).withCloseable { zip ->
+            def entry = zip.getEntry('crystal/flashlight.png')
+            if (entry == null) throw new GradleException('Original torch PNG missing')
+            bytes = zip.getInputStream(entry).withCloseable { it.bytes }
+        }
+        def sha = java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString()
+        if (sha != '90737d85d08a740a1b96f3be6503f3c318d067ba491483ad95dd16c98340e538') throw new GradleException('Original torch artwork mismatch')
+        def dest = iconRes.get().file('drawable-nodpi/torch_launcher.png').asFile
+        dest.parentFile.mkdirs()
+        dest.bytes = bytes
+    }
+}
+tasks.named('preBuild').configure { dependsOn(generateTorchIcon) }
