@@ -110,3 +110,96 @@ for name in icons:
         for x in (143,192,241):
             for y in (143,192,241):d.ellipse((x-13,y-13,x+13,y+13),fill=fg)
     im.save(OUT/(name+".png"))
+
+# TEST142: separate crystal collection; existing 12 PNGs and all wallpapers unchanged.
+CRYSTAL=OUT/"crystal"
+CRYSTAL.mkdir(exist_ok=True)
+extras=["line","chatgpt","chrome","gmail","maps","youtube","calculator","playstore","bank","translate","wifi","notes"]
+def glyph_mask(name):
+    mask=Image.new("L",(384,384)); d=ImageDraw.Draw(mask)
+    def ln(points,w=15): d.line(points,fill=255,width=w,joint="curve")
+    def box(b,r=16,w=13): d.rounded_rectangle(b,r,outline=255,width=w)
+    if name in icons:
+        # Reuse the original vector shapes, not their dark glass backgrounds.
+        src=Image.open(OUT/(name+".png")).convert("RGBA")
+        for y in range(90,304):
+            for x in range(90,294):
+                R,G,B,A=src.getpixel((x,y))
+                if math.hypot(x-192,y-192)<130 and max(R,G,B)>145:
+                    mask.putpixel((x,y),A)
+    elif name=="line":
+        box((92,116,292,250),44); ln([(125,245),(121,275),(171,248)])
+        for x in (140,192,244): d.ellipse((x-9,174,x+9,192),fill=255)
+    elif name=="chatgpt":
+        for k in range(6):
+            a=k*math.pi/3;x=192+48*math.cos(a);y=192+48*math.sin(a)
+            d.ellipse((x-40,y-40,x+40,y+40),outline=255,width=12)
+    elif name=="chrome":
+        d.ellipse((105,105,279,279),outline=255,width=14);d.ellipse((157,157,227,227),outline=255,width=14)
+        for a in (0,2*math.pi/3,4*math.pi/3):
+            ln([(192+35*math.cos(a),192+35*math.sin(a)),(192+82*math.cos(a+.65),192+82*math.sin(a+.65))],14)
+    elif name=="gmail":
+        box((99,131,285,253),13);ln([(104,138),(192,204),(280,138)],15)
+    elif name=="maps":
+        d.ellipse((139,98,245,204),fill=255);d.polygon([(145,176),(239,176),(192,285)],fill=255);d.ellipse((172,130,212,170),fill=0)
+    elif name=="youtube":
+        box((94,132,290,252),35);d.polygon([(172,154),(172,230),(239,192)],fill=255)
+    elif name=="calculator":
+        box((125,93,259,291),20);d.rounded_rectangle((146,113,238,157),8,fill=255)
+        for x in (157,192,227):
+            for y in (184,218,252): d.ellipse((x-9,y-9,x+9,y+9),fill=255)
+    elif name=="playstore":
+        ln([(134,105),(269,192),(134,279),(134,105)],17)
+        ln([(134,105),(220,222)],12);ln([(134,279),(220,162)],12)
+    elif name=="bank":
+        d.polygon([(100,160),(192,105),(284,160)],fill=255);ln([(104,173),(280,173)],13)
+        for x in (130,192,254): ln([(x,184),(x,252)],19)
+        ln([(103,264),(281,264)],18)
+    elif name=="translate":
+        box((100,102,219,226));box((167,157,284,282))
+        ln([(122,138),(192,138)],10);ln([(158,120),(158,135)],10);ln([(134,148),(180,192)],11);ln([(180,148),(132,193)],11)
+        ln([(195,258),(225,185),(257,258)],12);ln([(208,230),(244,230)],11)
+    elif name=="wifi":
+        for r in (90,60,30):d.arc((192-r,218-r,192+r,218+r),220,320,fill=255,width=16)
+        d.ellipse((182,239,202,259),fill=255)
+    elif name=="notes":
+        box((125,99,259,285),17)
+        for y in (149,185,221):ln([(147,y),(237,y)],11)
+    return mask
+def crystal(name):
+    n=384
+    im=Image.new("RGBA",(n,n))
+    import colorsys
+    for y in range(n):
+        for x in range(n):
+            dx=(x-192)/172;dy=(y-192)/172;r=math.hypot(dx,dy)
+            if r>1:continue
+            angle=math.atan2(dy,dx)
+            hue=(angle/(2*math.pi)+.66+.12*(1-r))%1
+            rim=math.exp(-((r-.935)/.035)**2)
+            bevel=math.exp(-((r-.82)/.095)**2)
+            gloss=math.exp(-(((dx+.36)/.64)**2+((dy+.66)/.27)**2))
+            caustic=math.exp(-(((dx-.25)/.67)**2+((dy-.70)/.19)**2))
+            val=min(1,.30+.55*rim+.26*bevel+.55*gloss+.35*caustic)
+            rgb=colorsys.hsv_to_rgb(hue,.72*(1-.74*gloss),val)
+            alpha=min(255,int((195+58*rim+40*gloss)*min(1,(1-r)*85)))
+            im.putpixel((x,y),tuple(int(255*v) for v in rgb)+(alpha,))
+    shine=Image.new("RGBA",(n,n));d=ImageDraw.Draw(shine)
+    d.arc((32,32,352,352),205,302,fill=(255,255,255,215),width=5)
+    d.arc((43,43,341,341),25,110,fill=(180,239,255,180),width=4)
+    d.ellipse((68,55,100,67),fill=(255,255,255,190))
+    im=Image.alpha_composite(im,shine.filter(ImageFilter.GaussianBlur(.7)))
+    mask=glyph_mask(name)
+    shadow=Image.new("RGBA",(n,n),(18,10,50,0));shadow.putalpha(mask.filter(ImageFilter.GaussianBlur(5)))
+    im=Image.alpha_composite(im,shadow)
+    glyph=Image.new("RGBA",(n,n))
+    for y in range(90,304):
+        for x in range(90,294):
+            a=mask.getpixel((x,y))
+            if not a:continue
+            hue=(.54+(x-90)/204*.56+(y-90)/214*.22)%1
+            rgb=colorsys.hsv_to_rgb(hue,.38,.99)
+            glyph.putpixel((x,y),tuple(int(v*255) for v in rgb)+(a,))
+    im=Image.alpha_composite(im,glyph)
+    im.save(CRYSTAL/(name+".png"))
+for name in icons+extras: crystal(name)
