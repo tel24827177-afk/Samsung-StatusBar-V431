@@ -1,0 +1,392 @@
+[
+  {
+    "key": "home",
+    "label": "Home",
+    "glyph": "H",
+    "components": [
+      "com.google.android.apps.chromecast.app/com.google.android.apps.chromecast.app.DiscoveryActivity"
+    ]
+  },
+  {
+    "key": "dmss",
+    "label": "DMSS",
+    "glyph": "CAM",
+    "components": []
+  },
+  {
+    "key": "word",
+    "label": "Word",
+    "glyph": "W",
+    "components": [
+      "com.microsoft.office.word/com.microsoft.office.word.WordActivity"
+    ]
+  },
+  {
+    "key": "powerpoint",
+    "label": "PowerPoint",
+    "glyph": "P",
+    "components": [
+      "com.microsoft.office.powerpoint/com.microsoft.office.powerpoint.PowerPointActivity"
+    ]
+  },
+  {
+    "key": "excel",
+    "label": "Excel",
+    "glyph": "X",
+    "components": [
+      "com.microsoft.office.excel/com.microsoft.office.excel.ExcelActivity"
+    ]
+  },
+  {
+    "key": "sheets",
+    "label": "試算表",
+    "glyph": "▦",
+    "components": [
+      "com.google.android.apps.docs.editors.sheets/com.google.android.apps.docs.editors.sheets.app.SheetsActivity"
+    ]
+  },
+  {
+    "key": "fubon",
+    "label": "台北富邦",
+    "glyph": "FB",
+    "components": []
+  },
+  {
+    "key": "ctbc",
+    "label": "中國信託",
+    "glyph": "CT",
+    "components": []
+  },
+  {
+    "key": "linebank",
+    "label": "LINE Bank",
+    "glyph": "LB",
+    "components": []
+  },
+  {
+    "key": "linebankbiz",
+    "label": "LINE Bank Biz",
+    "glyph": "BIZ",
+    "components": []
+  },
+  {
+    "key": "galaxystore",
+    "label": "應用商店",
+    "glyph": "SHOP",
+    "components": [
+      "com.sec.android.app.samsungapps/com.sec.android.app.samsungapps.SamsungAppsMainActivity"
+    ]
+  },
+  {
+    "key": "goodlock",
+    "label": "Good Lock",
+    "glyph": "GL",
+    "components": [
+      "com.samsung.android.goodlock/com.samsung.android.goodlock.presentation.MainActivity"
+    ]
+  },
+  {
+    "key": "etag",
+    "label": "遠通電收ETC",
+    "glyph": "ETC",
+    "components": []
+  },
+  {
+    "key": "house591",
+    "label": "591房屋交易",
+    "glyph": "591",
+    "components": []
+  },
+  {
+    "key": "taxi55688",
+    "label": "55688",
+    "glyph": "TAXI",
+    "components": []
+  },
+  {
+    "key": "lottery",
+    "label": "台灣彩券",
+    "glyph": "LOT",
+    "components": []
+  },
+  {
+    "key": "taipower",
+    "label": "台灣電力",
+    "glyph": "⚡",
+    "components": []
+  },
+  {
+    "key": "invoice",
+    "label": "統一發票兌獎",
+    "glyph": "TAX",
+    "components": []
+  },
+  {
+    "key": "motor",
+    "label": "監理服務",
+    "glyph": "CAR",
+    "components": []
+  },
+  {
+    "key": "nhi",
+    "label": "健保快易通",
+    "glyph": "✚",
+    "components": []
+  },
+  {
+    "key": "foodpanda",
+    "label": "foodpanda",
+    "glyph": "FP",
+    "components": [
+      "com.global.foodpanda.android/com.deliveryhero.customer.ui.splash.SplashActivity"
+    ]
+  },
+  {
+    "key": "ubereats",
+    "label": "Uber Eats",
+    "glyph": "UE",
+    "components": [
+      "com.ubercab.eats/com.ubercab.eats.EatsMainActivity"
+    ]
+  },
+  {
+    "key": "yahoo",
+    "label": "拍賣",
+    "glyph": "Y!",
+    "components": []
+  },
+  {
+    "key": "shopee",
+    "label": "蝦皮購物",
+    "glyph": "S",
+    "components": [
+      "com.shopee.tw/com.shopee.app.ui.home.HomeActivity"
+    ]
+  },
+  {
+    "key": "alipay",
+    "label": "支付寶",
+    "glyph": "A",
+    "components": [
+      "com.eg.android.AlipayGphone/com.eg.android.AlipayGphone.AlipayLogin"
+    ]
+  },
+  {
+    "key": "jkopay",
+    "label": "街口支付",
+    "glyph": "JK",
+    "components": []
+  },
+  {
+    "key": "easywallet",
+    "label": "Easy Wallet",
+    "glyph": "EW",
+    "components": []
+  },
+  {
+    "key": "citizen",
+    "label": "行動自然人憑證",
+    "glyph": "ID",
+    "components": []
+  },
+  {
+    "key": "bb",
+    "label": "亮波紅月",
+    "glyph": "B&B",
+    "components": []
+  },
+  {
+    "key": "copykey",
+    "label": "Copykey NFC",
+    "glyph": "NFC",
+    "components": []
+  },
+  {
+    "key": "speedcam",
+    "label": "神盾測速照相",
+    "glyph": "100",
+    "components": []
+  },
+  {
+    "key": "translator",
+    "label": "翻譯助理",
+    "glyph": "A↔",
+    "components": []
+  },
+  {
+    "key": "tpmifi",
+    "label": "tpMiFi",
+    "glyph": "MiFi",
+    "components": []
+  },
+  {
+    "key": "deco",
+    "label": "Deco",
+    "glyph": "D",
+    "components": []
+  },
+  {
+    "key": "flickr",
+    "label": "Flickr",
+    "glyph": "••",
+    "components": [
+      "com.flickr.android/com.flickr.android.activity.MainActivity"
+    ]
+  },
+  {
+    "key": "wechat",
+    "label": "WeChat",
+    "glyph": "WC",
+    "components": [
+      "com.tencent.mm/com.tencent.mm.ui.LauncherUI"
+    ]
+  },
+  {
+    "key": "facebook",
+    "label": "Facebook",
+    "glyph": "f",
+    "components": [
+      "com.facebook.katana/com.facebook.katana.LoginActivity"
+    ]
+  },
+  {
+    "key": "tiktok",
+    "label": "TikTok",
+    "glyph": "♪",
+    "components": [
+      "com.zhiliaoapp.musically/com.ss.android.ugc.aweme.splash.SplashActivity"
+    ]
+  },
+  {
+    "key": "acrobat",
+    "label": "Adobe Acrobat",
+    "glyph": "PDF",
+    "components": [
+      "com.adobe.reader/com.adobe.reader.AdobeReader"
+    ]
+  },
+  {
+    "key": "camscanner",
+    "label": "掃描全能王",
+    "glyph": "CS",
+    "components": [
+      "com.intsig.camscanner/com.intsig.camscanner.WelcomeActivity"
+    ]
+  },
+  {
+    "key": "filmora",
+    "label": "Filmora",
+    "glyph": "F",
+    "components": []
+  },
+  {
+    "key": "pinterest",
+    "label": "Pinterest",
+    "glyph": "P",
+    "components": [
+      "com.pinterest/com.pinterest.activity.PinterestActivity"
+    ]
+  },
+  {
+    "key": "converter",
+    "label": "視頻音頻轉換器",
+    "glyph": "AV",
+    "components": []
+  },
+  {
+    "key": "ringtones",
+    "label": "鈴聲多多",
+    "glyph": "♫",
+    "components": []
+  },
+  {
+    "key": "baiducloud",
+    "label": "百度網盤",
+    "glyph": "BD",
+    "components": []
+  },
+  {
+    "key": "lle64",
+    "label": "L.L.E 64",
+    "glyph": "LLE",
+    "components": []
+  },
+  {
+    "key": "statusbar",
+    "label": "三星狀態列邊框",
+    "glyph": "RGB",
+    "components": [
+      "com.samsung.colorstatusbar.v431test/com.samsung.colorstatusbar.preview.MainActivity"
+    ]
+  },
+  {
+    "key": "accubattery",
+    "label": "AccuBattery",
+    "glyph": "⚡",
+    "components": [
+      "com.digibites.accubattery/com.digibites.accubattery.AccuBatteryActivity"
+    ]
+  },
+  {
+    "key": "filemanager",
+    "label": "File Manager +",
+    "glyph": "F+",
+    "components": [
+      "com.alphainventor.filemanager/com.alphainventor.filemanager.activity.MainActivity"
+    ]
+  },
+  {
+    "key": "termux",
+    "label": "Termux",
+    "glyph": ">_",
+    "components": [
+      "com.termux/com.termux.app.TermuxActivity"
+    ]
+  },
+  {
+    "key": "fdroid",
+    "label": "F-Droid",
+    "glyph": "FD",
+    "components": [
+      "org.fdroid.fdroid/org.fdroid.fdroid.views.main.MainActivity"
+    ]
+  },
+  {
+    "key": "spindisplay",
+    "label": "SpinDisplay",
+    "glyph": "SD",
+    "components": []
+  },
+  {
+    "key": "banlanx",
+    "label": "BanlanX",
+    "glyph": "X",
+    "components": []
+  },
+  {
+    "key": "currency",
+    "label": "匯率計算機",
+    "glyph": "$€",
+    "components": []
+  },
+  {
+    "key": "de",
+    "label": "德誼數位",
+    "glyph": "DE",
+    "components": []
+  },
+  {
+    "key": "bubble",
+    "label": "經典碰碰球",
+    "glyph": "☺",
+    "components": []
+  },
+  {
+    "key": "iconpack",
+    "label": "七彩水晶圖示包",
+    "glyph": "◆",
+    "components": [
+      "tw.rainbow.crystal.iconpack/tw.rainbow.crystal.iconpack.MainActivity"
+    ]
+  }
+]
