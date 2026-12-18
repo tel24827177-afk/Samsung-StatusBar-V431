@@ -67,6 +67,7 @@ for item in catalog:
 # Keep the standalone pack's own icon mapping, if it is still installed.
 mapping["iconpack"]=["tw.rainbow.crystal.iconpack/tw.rainbow.crystal.iconpack.MainActivity"]
 mapping["apps"]=[]
+mapping["flashlight"]=["com.samsung.colorstatusbar.v431test/com.samsung.colorstatusbar.preview.TorchShortcutActivity"]
 # Preserve verified base designs while adding actual device launcher aliases.
 verified_base={
     "line":"jp.naver.line.android/jp.naver.line.android.design_neon_2",
