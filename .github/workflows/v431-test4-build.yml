@@ -1,11 +1,11 @@
 
-name: V4.31 TEST143 整合七彩水晶圖示包 APK
+name: V4.31 TEST144 補齊七彩水晶圖示 APK
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - 'test143-integrated-iconpack'
+      - 'test144-crystal-completion'
     paths:
       - 'app/**'
       - 'tools/generate_glass_theme.py'
@@ -92,13 +92,13 @@ jobs:
           for clip in app/src/main/assets/glass_theme/*.mp4; do
             ffmpeg -v error -i "$clip" -f null -
           done
-          test "$(find app/src/main/assets/glass_theme -type f | wc -l)" -eq 97
+          test "$(find app/src/main/assets/glass_theme -type f | wc -l)" -eq 108
           python3 - <<'PY'
           from pathlib import Path
           from PIL import Image
           root=Path('app/src/main/assets/glass_theme')
           assert len(list(root.glob('*.png')))==12
-          assert len(list((root/'crystal').glob('*.png')))==81
+          assert len(list((root/'crystal').glob('*.png')))==92
           for f in root.rglob('*.png'):
               with Image.open(f) as im:
                   im.verify()
@@ -106,7 +106,8 @@ jobs:
                   assert im.mode=='RGBA' and im.size==(384,384),f
                   assert im.getpixel((0,0))[3]==0,f
                   im.load()
-          print('All 93 PNG icons verified, decoded and checked for transparent corners.')
+          print('All 104 PNG icons verified, decoded and checked for transparent corners.')
+          assert (root/'crystal'/'line.png').read_bytes() != (root/'crystal'/'messages.png').read_bytes()
           PY
       - name: Package integrated icon pack resources
         run: python3 tools/package_integrated_crystal.py
@@ -132,21 +133,21 @@ jobs:
           unset STATUSBAR_SIGNING
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           SIGNER="$SDK/build-tools/35.0.0/apksigner"
-          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST143-INTEGRATED-permanent.apk app/build/outputs/apk/debug/app-debug.apk
-          "$SIGNER" verify --verbose --print-certs V431-TEST143-INTEGRATED-permanent.apk | tee certificate.txt
+          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST144-CRYSTAL-permanent.apk app/build/outputs/apk/debug/app-debug.apk
+          "$SIGNER" verify --verbose --print-certs V431-TEST144-CRYSTAL-permanent.apk | tee certificate.txt
           grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' certificate.txt
-          "$SDK/build-tools/35.0.0/aapt" dump badging V431-TEST143-INTEGRATED-permanent.apk > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='546' versionName='4.31-TEST143'" package.txt
-          "$SDK/build-tools/35.0.0/aapt2" dump resources V431-TEST143-INTEGRATED-permanent.apk > icon-resources.txt
+          "$SDK/build-tools/35.0.0/aapt" dump badging V431-TEST144-CRYSTAL-permanent.apk > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='547' versionName='4.31-TEST144'" package.txt
+          "$SDK/build-tools/35.0.0/aapt2" dump resources V431-TEST144-CRYSTAL-permanent.apk > icon-resources.txt
           python3 - <<'PY'
           import zipfile, json
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          with zipfile.ZipFile('V431-TEST143-INTEGRATED-permanent.apk') as z:
+          with zipfile.ZipFile('V431-TEST144-CRYSTAL-permanent.apk') as z:
               names=set(z.namelist())
               assert z.testzip() is None
               expected={p.stem for p in Path('app/src/main/assets/glass_theme/crystal').glob('*.png')}
-              assert len(expected)==81
+              assert len(expected)==92
               assert {'assets/appfilter.xml','assets/drawable.xml','assets/glass_theme/expansion.json'} <= names
               declared={item.attrib['drawable'] for item in ET.fromstring(z.read('assets/drawable.xml')).iter('item')}
               assert declared=={'crystal_'+k for k in expected}
@@ -156,12 +157,12 @@ jobs:
                   assert 'drawable/crystal_'+key in table,key
               for item in ET.fromstring(z.read('assets/appfilter.xml')).iter('item'):
                   assert item.attrib['drawable'] in declared,item.attrib
-              assert len(json.loads(z.read('assets/glass_theme/expansion.json')))==57
-              print('All 81 icon assets, compiled resources and mappings validated.')
+              assert len(json.loads(z.read('assets/glass_theme/expansion.json')))==68
+              print('All 92 icon assets, compiled resources and mappings validated.')
           PY
       - name: Upload permanently signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: V431-TEST143-INTEGRATED-permanent-APK
-          path: V431-TEST143-INTEGRATED-permanent.apk
+          name: V431-TEST144-CRYSTAL-permanent-APK
+          path: V431-TEST144-CRYSTAL-permanent.apk
           if-no-files-found: error
