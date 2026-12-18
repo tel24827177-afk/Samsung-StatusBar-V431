@@ -14,7 +14,7 @@ keys=["phone","camera","gallery","messages","contacts","settings","clock","calen
 import json
 catalog=json.loads(Path("tools/crystal_expansion.json").read_text(encoding="utf-8"))
 keys += [item["key"] for item in catalog]
-assert len(keys)==81 and {p.stem for p in source.glob("*.png")}==set(keys)
+assert len(keys)==92 and {p.stem for p in source.glob("*.png")}==set(keys)
 for key in keys:
     src=source/(key+".png")
     with Image.open(src) as im:
