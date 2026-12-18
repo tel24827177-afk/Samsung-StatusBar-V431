@@ -208,7 +208,7 @@ for name in icons+extras: crystal(name)
 import json
 from PIL import ImageFont
 catalog=json.loads(pathlib.Path("tools/crystal_expansion.json").read_text(encoding="utf-8"))
-assert len(catalog)==57 and len({x["key"] for x in catalog})==57
+assert len(catalog)==68 and len({x["key"] for x in catalog})==68
 assert not ({x["key"] for x in catalog}&set(icons+extras))
 expansion={x["key"]:x["glyph"] for x in catalog}
 base_glyph_mask=glyph_mask
@@ -225,4 +225,24 @@ def glyph_mask(name):
     assert mask.getbbox(),name
     return mask
 for name in expansion:crystal(name)
-print("Expanded crystal collection: 81 icons")
+print("Expanded crystal collection: 92 icons")
+
+# TEST144: differentiate LINE (filled speech bubble with wordmark) and SMS (envelope).
+previous_glyph_mask=glyph_mask
+def glyph_mask(name):
+    if name not in ("line","messages"):return previous_glyph_mask(name)
+    mask=Image.new("L",(384,384));d=ImageDraw.Draw(mask)
+    if name=="line":
+        d.rounded_rectangle((94,121,290,251),radius=44,fill=255)
+        d.polygon([(142,238),(133,278),(183,246)],fill=255)
+        font=ImageFont.truetype("DejaVuSans-Bold.ttf",53)
+        l,t,r,b=d.textbbox((0,0),"LINE",font=font)
+        d.text((192-(l+r)/2,184-(t+b)/2),"LINE",font=font,fill=0)
+    else:
+        d.rounded_rectangle((103,128,281,256),radius=17,outline=255,width=15)
+        d.line([(110,138),(192,202),(274,138)],fill=255,width=15,joint="curve")
+        d.line([(111,246),(165,190)],fill=255,width=11)
+        d.line([(273,246),(219,190)],fill=255,width=11)
+    return mask
+for name in ("line","messages"):crystal(name)
+assert (CRYSTAL/"line.png").read_bytes()!=(CRYSTAL/"messages.png").read_bytes()
