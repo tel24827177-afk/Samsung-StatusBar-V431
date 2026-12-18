@@ -1,14 +1,16 @@
 
-name: V4.31 TEST142 FIX1 七彩水晶圖示 APK 編譯驗證
+name: V4.31 TEST143 整合七彩水晶圖示包 APK
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - 'test142-glass-icons'
+      - 'test143-integrated-iconpack'
     paths:
       - 'app/**'
       - 'tools/generate_glass_theme.py'
+      - 'tools/crystal_expansion.json'
+      - 'tools/package_integrated_crystal.py'
       - 'build.gradle'
       - 'settings.gradle'
       - '.github/workflows/v431-test4-build.yml'
@@ -66,6 +68,15 @@ jobs:
               assert [E.tostring(x) for x in old.find('application').findall(tag)]==[E.tostring(x) for x in new.find('application').findall(tag)]
           assert [E.tostring(x) for x in old.findall('uses-permission')]==[E.tostring(x) for x in new.findall('uses-permission')]
           PY
+      - name: Verify only allowed app files changed since tested TEST142 FIX1
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          allowed={'app/build.gradle','app/src/main/AndroidManifest.xml','app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java','app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java'}
+          changed=set(subprocess.check_output(['git','diff','--name-only','d16a2cbb10f87c0e32d57972d6d533a9065e5b10','HEAD','--','app'],text=True).splitlines())
+          assert changed <= allowed, changed-allowed
+          print('Existing navigation, overlays, wallpapers and services unchanged.')
+          PY
       - name: Generate wallpaper and icon assets
         run: |
           set -euo pipefail
@@ -81,13 +92,13 @@ jobs:
           for clip in app/src/main/assets/glass_theme/*.mp4; do
             ffmpeg -v error -i "$clip" -f null -
           done
-          test "$(find app/src/main/assets/glass_theme -type f | wc -l)" -eq 40
+          test "$(find app/src/main/assets/glass_theme -type f | wc -l)" -eq 97
           python3 - <<'PY'
           from pathlib import Path
           from PIL import Image
           root=Path('app/src/main/assets/glass_theme')
           assert len(list(root.glob('*.png')))==12
-          assert len(list((root/'crystal').glob('*.png')))==24
+          assert len(list((root/'crystal').glob('*.png')))==81
           for f in root.rglob('*.png'):
               with Image.open(f) as im:
                   im.verify()
@@ -95,8 +106,10 @@ jobs:
                   assert im.mode=='RGBA' and im.size==(384,384),f
                   assert im.getpixel((0,0))[3]==0,f
                   im.load()
-          print('All 36 PNG icons verified, decoded and checked for transparent corners.')
+          print('All 93 PNG icons verified, decoded and checked for transparent corners.')
           PY
+      - name: Package integrated icon pack resources
+        run: python3 tools/package_integrated_crystal.py
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug --stacktrace
 
@@ -119,12 +132,36 @@ jobs:
           unset STATUSBAR_SIGNING
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           SIGNER="$SDK/build-tools/35.0.0/apksigner"
-          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST142-CRYSTAL-permanent.apk app/build/outputs/apk/debug/app-debug.apk
-          "$SIGNER" verify --verbose --print-certs V431-TEST142-CRYSTAL-permanent.apk | tee certificate.txt
+          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST143-INTEGRATED-permanent.apk app/build/outputs/apk/debug/app-debug.apk
+          "$SIGNER" verify --verbose --print-certs V431-TEST143-INTEGRATED-permanent.apk | tee certificate.txt
           grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' certificate.txt
+          "$SDK/build-tools/35.0.0/aapt" dump badging V431-TEST143-INTEGRATED-permanent.apk > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='546' versionName='4.31-TEST143'" package.txt
+          "$SDK/build-tools/35.0.0/aapt2" dump resources V431-TEST143-INTEGRATED-permanent.apk > icon-resources.txt
+          python3 - <<'PY'
+          import zipfile, json
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          with zipfile.ZipFile('V431-TEST143-INTEGRATED-permanent.apk') as z:
+              names=set(z.namelist())
+              assert z.testzip() is None
+              expected={p.stem for p in Path('app/src/main/assets/glass_theme/crystal').glob('*.png')}
+              assert len(expected)==81
+              assert {'assets/appfilter.xml','assets/drawable.xml','assets/glass_theme/expansion.json'} <= names
+              declared={item.attrib['drawable'] for item in ET.fromstring(z.read('assets/drawable.xml')).iter('item')}
+              assert declared=={'crystal_'+k for k in expected}
+              table=Path('icon-resources.txt').read_text()
+              for key in expected:
+                  assert 'assets/glass_theme/crystal/'+key+'.png' in names,key
+                  assert 'drawable/crystal_'+key in table,key
+              for item in ET.fromstring(z.read('assets/appfilter.xml')).iter('item'):
+                  assert item.attrib['drawable'] in declared,item.attrib
+              assert len(json.loads(z.read('assets/glass_theme/expansion.json')))==57
+              print('All 81 icon assets, compiled resources and mappings validated.')
+          PY
       - name: Upload permanently signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: V431-TEST142-CRYSTAL-permanent-APK
-          path: V431-TEST142-CRYSTAL-permanent.apk
+          name: V431-TEST143-INTEGRATED-permanent-APK
+          path: V431-TEST143-INTEGRATED-permanent.apk
           if-no-files-found: error
