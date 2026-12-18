@@ -208,7 +208,7 @@ for name in icons+extras: crystal(name)
 import json
 from PIL import ImageFont
 catalog=json.loads(pathlib.Path("tools/crystal_expansion.json").read_text(encoding="utf-8"))
-assert len(catalog)==68 and len({x["key"] for x in catalog})==68
+assert len(catalog)==102 and len({x["key"] for x in catalog})==102
 assert not ({x["key"] for x in catalog}&set(icons+extras))
 expansion={x["key"]:x["glyph"] for x in catalog}
 base_glyph_mask=glyph_mask
@@ -225,7 +225,7 @@ def glyph_mask(name):
     assert mask.getbbox(),name
     return mask
 for name in expansion:crystal(name)
-print("Expanded crystal collection: 92 icons")
+print("Expanded crystal collection: 126 icons")
 
 # TEST144: differentiate LINE (filled speech bubble with wordmark) and SMS (envelope).
 previous_glyph_mask=glyph_mask
