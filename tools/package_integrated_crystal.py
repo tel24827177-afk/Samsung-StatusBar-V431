@@ -23,6 +23,14 @@ assert len(keys)==127 and {p.stem for p in source.glob("*.png")}==set(keys)
 from import_original_artwork import install_artwork
 status=install_artwork(Path("tools/original-icons.zip"),glass,keys)
 (assets/"artwork_build_status.txt").write_text(status,encoding="utf-8")
+# Use the user's exact supplied 384x384 transparent crystal flashlight artwork.
+from zipfile import ZipFile
+from hashlib import sha256
+with ZipFile("tools/original-icons.zip") as z:
+    torch_png=z.read("crystal/flashlight.png")
+assert sha256(torch_png).hexdigest()=="90737d85d08a740a1b96f3be6503f3c318d067ba491483ad95dd16c98340e538", "Specified torch PNG differs"
+(source/"flashlight.png").write_bytes(torch_png)
+
 for key in keys:
     src=source/(key+".png")
     with Image.open(src) as im:
