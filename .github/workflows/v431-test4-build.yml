@@ -1,13 +1,14 @@
 
-name: V4.31 TEST142 FIX1 七彩水晶圖示 APK 編譯驗證
+name: 七彩水晶圖示包 V1.0 TEST01 獨立 APK
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - 'test142-glass-icons'
+      - 'crystal-iconpack-test01'
     paths:
-      - 'app/**'
+      - 'iconpack/**'
+      - 'tools/package_crystal_icons.py'
       - 'tools/generate_glass_theme.py'
       - 'build.gradle'
       - 'settings.gradle'
@@ -51,21 +52,9 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Ensure TEST139 FIX1 overlay and services unchanged
+      - name: Verify status bar application completely unchanged
         run: |
-          set -euo pipefail
-          git diff --exit-code 659bc918c413b913a32f9c22a3643abad977e6b9 HEAD -- app/src/main/java/com/samsung/colorstatusbar/OverlayService.java app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java app/src/main/java/com/samsung/colorstatusbar/BatterySpacing.java app/src/main/java/com/samsung/colorstatusbar/preview/EdgeService.java app/src/main/java/com/samsung/colorstatusbar/preview/EdgeAccessibilityService.java app/src/main/res/xml
-          python3 - <<'PY'
-          import pathlib
-          import subprocess
-          import xml.etree.ElementTree as E
-          p='app/src/main/AndroidManifest.xml'
-          old=E.fromstring(subprocess.check_output(['git','show','659bc918c413b913a32f9c22a3643abad977e6b9:'+p]))
-          new=E.parse(p).getroot()
-          for tag in ('service','receiver','provider'):
-              assert [E.tostring(x) for x in old.find('application').findall(tag)]==[E.tostring(x) for x in new.find('application').findall(tag)]
-          assert [E.tostring(x) for x in old.findall('uses-permission')]==[E.tostring(x) for x in new.findall('uses-permission')]
-          PY
+          git diff --exit-code d16a2cbb10f87c0e32d57972d6d533a9065e5b10 HEAD -- app tools/generate_glass_theme.py
       - name: Generate wallpaper and icon assets
         run: |
           set -euo pipefail
@@ -97,8 +86,10 @@ jobs:
                   im.load()
           print('All 36 PNG icons verified, decoded and checked for transparent corners.')
           PY
-      - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug --stacktrace
+      - name: Package standalone icon pack resources
+        run: python3 tools/package_crystal_icons.py
+      - name: Build standalone icon pack only
+        run: gradle --no-daemon :iconpack:assembleRelease --stacktrace
 
       - name: Sign and verify with permanent key
         shell: bash
@@ -119,12 +110,21 @@ jobs:
           unset STATUSBAR_SIGNING
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           SIGNER="$SDK/build-tools/35.0.0/apksigner"
-          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST142-CRYSTAL-permanent.apk app/build/outputs/apk/debug/app-debug.apk
-          "$SIGNER" verify --verbose --print-certs V431-TEST142-CRYSTAL-permanent.apk | tee certificate.txt
+          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out RainbowCrystal-IconPack-V1.0-TEST01.apk iconpack/build/outputs/apk/release/iconpack-release-unsigned.apk
+          "$SIGNER" verify --verbose --print-certs RainbowCrystal-IconPack-V1.0-TEST01.apk | tee certificate.txt
           grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' certificate.txt
+          "$SDK/build-tools/35.0.0/aapt" dump badging RainbowCrystal-IconPack-V1.0-TEST01.apk > package.txt
+          grep -F "name='tw.rainbow.crystal.iconpack' versionCode='1' versionName='1.0-TEST01'" package.txt
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('RainbowCrystal-IconPack-V1.0-TEST01.apk') as z:
+              names=set(z.namelist())
+              assert 'assets/appfilter.xml' in names and 'assets/drawable.xml' in names
+              assert len([n for n in names if n.endswith('.png') and 'crystal_' in n])==24
+          PY
       - name: Upload permanently signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: V431-TEST142-CRYSTAL-permanent-APK
-          path: V431-TEST142-CRYSTAL-permanent.apk
+          name: RainbowCrystal-IconPack-V1.0-TEST01-APK
+          path: RainbowCrystal-IconPack-V1.0-TEST01.apk
           if-no-files-found: error
