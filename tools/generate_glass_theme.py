@@ -203,3 +203,26 @@ def crystal(name):
     im=Image.alpha_composite(im,glyph)
     im.save(CRYSTAL/(name+".png"))
 for name in icons+extras: crystal(name)
+
+# TEST143: preserve the existing 24 designs, add individually identified app glyphs.
+import json
+from PIL import ImageFont
+catalog=json.loads(pathlib.Path("tools/crystal_expansion.json").read_text(encoding="utf-8"))
+assert len(catalog)==57 and len({x["key"] for x in catalog})==57
+assert not ({x["key"] for x in catalog}&set(icons+extras))
+expansion={x["key"]:x["glyph"] for x in catalog}
+base_glyph_mask=glyph_mask
+def glyph_mask(name):
+    if name not in expansion:return base_glyph_mask(name)
+    mask=Image.new("L",(384,384))
+    d=ImageDraw.Draw(mask)
+    label=expansion[name]
+    for size in range(112,29,-2):
+        font=ImageFont.truetype("DejaVuSans-Bold.ttf",size)
+        l,t,r,b=d.textbbox((0,0),label,font=font)
+        if r-l<=180 and b-t<=154:break
+    d.text((192-(r+l)/2,192-(b+t)/2),label,font=font,fill=255)
+    assert mask.getbbox(),name
+    return mask
+for name in expansion:crystal(name)
+print("Expanded crystal collection: 81 icons")
