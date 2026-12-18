@@ -1,16 +1,18 @@
 
-name: V4.31 TEST147 原圖案本機合成 APK
+name: V4.31 TEST148 原始品牌圖案 APK
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - 'test147-original-icons'
+      - 'test148-brand-artwork'
     paths:
       - 'app/**'
       - 'tools/generate_glass_theme.py'
       - 'tools/crystal_expansion.json'
       - 'tools/package_integrated_crystal.py'
+      - 'tools/import_original_artwork.py'
+      - 'tools/original-icons.zip'
       - 'build.gradle'
       - 'settings.gradle'
       - '.github/workflows/v431-test4-build.yml'
@@ -88,6 +90,9 @@ jobs:
       - name: Verify TEST146 service and navigation source unchanged
         run: |
           git diff --exit-code 4a30510b72c46de3ab2f9766354e927373d0fbd1 HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' app/src/main/res/xml
+      - name: Verify TEST147 navigation and services untouched
+        run: |
+          git diff --exit-code 54e27d726863759ce67bcb9cd50488449daab03a HEAD -- app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' app/src/main/res/xml
       - name: Generate wallpaper and icon assets
         run: |
           set -euo pipefail
@@ -103,13 +108,13 @@ jobs:
           for clip in app/src/main/assets/glass_theme/*.mp4; do
             ffmpeg -v error -i "$clip" -f null -
           done
-          test "$(find app/src/main/assets/glass_theme -type f | wc -l)" -eq 256
+          test "$(find app/src/main/assets/glass_theme -type f | wc -l)" -eq 258
           python3 - <<'PY'
           from pathlib import Path
           from PIL import Image
           root=Path('app/src/main/assets/glass_theme')
-          assert len(list(root.glob('*.png')))==126
-          assert len(list((root/'crystal').glob('*.png')))==126
+          assert len(list(root.glob('*.png')))==127
+          assert len(list((root/'crystal').glob('*.png')))==127
           for f in root.rglob('*.png'):
               with Image.open(f) as im:
                   im.verify()
@@ -121,11 +126,15 @@ jobs:
               with Image.open(root.parent/'icon_plates'/(style+'.png')) as im:
                   im.load()
                   assert im.mode=='RGBA' and im.size==(384,384) and im.getpixel((0,0))[3]==0
-          print('All 252 PNG icons and two empty glass plates verified.')
+          print('All 254 PNG icons and two empty glass plates verified.')
           assert (root/'crystal'/'line.png').read_bytes() != (root/'crystal'/'messages.png').read_bytes()
           PY
       - name: Package integrated icon pack resources
         run: python3 tools/package_integrated_crystal.py
+      - name: Record actual desktop artwork status
+        run: |
+          cat app/build/generated/crystalIconPack/assets/artwork_build_status.txt
+          cat app/build/generated/crystalIconPack/assets/artwork_build_status.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug --stacktrace
 
@@ -148,27 +157,28 @@ jobs:
           unset STATUSBAR_SIGNING
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           SIGNER="$SDK/build-tools/35.0.0/apksigner"
-          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST147-permanent.apk app/build/outputs/apk/debug/app-debug.apk
-          "$SIGNER" verify --verbose --print-certs V431-TEST147-permanent.apk | tee certificate.txt
+          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out V431-TEST148-permanent.apk app/build/outputs/apk/debug/app-debug.apk
+          "$SIGNER" verify --verbose --print-certs V431-TEST148-permanent.apk | tee certificate.txt
           grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' certificate.txt
-          "$SDK/build-tools/35.0.0/aapt" dump badging V431-TEST147-permanent.apk > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='550' versionName='4.31-TEST147'" package.txt
-          "$SDK/build-tools/35.0.0/aapt2" dump resources V431-TEST147-permanent.apk > icon-resources.txt
+          "$SDK/build-tools/35.0.0/aapt" dump badging V431-TEST148-permanent.apk > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='551' versionName='4.31-TEST148'" package.txt
+          "$SDK/build-tools/35.0.0/aapt2" dump resources V431-TEST148-permanent.apk > icon-resources.txt
           python3 - <<'PY'
           import zipfile, json, os
           style=os.environ['ICON_STYLE']
           prefix=style+'_'
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          with zipfile.ZipFile('V431-TEST147-permanent.apk') as z:
+          with zipfile.ZipFile('V431-TEST148-permanent.apk') as z:
               names=set(z.namelist())
               assert z.testzip() is None
               expected={p.stem for p in Path('app/src/main/assets/glass_theme/crystal').glob('*.png')}
-              assert len(expected)==126
+              assert len(expected)==127
               assert {'assets/appfilter.xml','assets/drawable.xml','assets/glass_theme/expansion.json'} <= names
               declared={item.attrib['drawable'] for item in ET.fromstring(z.read('assets/drawable.xml')).iter('item')}
               assert declared=={kind+'_'+k for k in expected for kind in ('glass','crystal')}
               assert z.read('assets/icon_style.txt').decode().strip()==style
+              assert z.read('assets/artwork_build_status.txt').decode().strip()
               assert {'assets/icon_plates/glass.png','assets/icon_plates/crystal.png'} <= names
               table=Path('icon-resources.txt').read_text()
               for key in expected:
@@ -182,19 +192,20 @@ jobs:
               for item in items:
                   assert item.attrib['drawable'] in declared,item.attrib
               catalog=json.loads(z.read('assets/glass_theme/expansion.json'))
-              assert len(catalog)==102
+              assert len(catalog)==103
               for row in catalog:
                   assert row['components'],row['key']
                   for component in row['components']:
                       assert pairs.get('ComponentInfo{'+component+'}')==prefix+row['key'], (row['key'],component)
               for component,key in [('jp.naver.line.android/jp.naver.line.android.design_neon_2','line'),('com.sec.android.app.myfiles/com.sec.android.app.myfiles.ui.MainActivity','folder'),('com.samsung.android.app.contacts/com.samsung.android.contacts.contactslist.PeopleActivity','contacts')]:
                   assert pairs.get('ComponentInfo{'+component+'}')==prefix+key
+              assert pairs.get('ComponentInfo{com.google.android.apps.photos/com.google.android.apps.photos.home.HomeActivity}')==prefix+'googlephotos'
               print('Exact catalog and launcher alias mappings verified in signed APK.')
-              print('Both 126-icon collections, compiled resources and active mapping validated.')
+              print('Both 127-icon collections, compiled resources and active mapping validated.')
           PY
       - name: Upload permanently signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: V431-TEST147-permanent-APK
-          path: V431-TEST147-permanent.apk
+          name: V431-TEST148-permanent-APK
+          path: V431-TEST148-permanent.apk
           if-no-files-found: error
