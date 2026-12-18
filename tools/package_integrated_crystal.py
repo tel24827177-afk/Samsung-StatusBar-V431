@@ -19,7 +19,10 @@ keys=["phone","camera","gallery","messages","contacts","settings","clock","calen
 import json
 catalog=json.loads(Path("tools/crystal_expansion.json").read_text(encoding="utf-8"))
 keys += [item["key"] for item in catalog]
-assert len(keys)==126 and {p.stem for p in source.glob("*.png")}==set(keys)
+assert len(keys)==127 and {p.stem for p in source.glob("*.png")}==set(keys)
+from import_original_artwork import install_artwork
+status=install_artwork(Path("tools/original-icons.zip"),glass,keys)
+(assets/"artwork_build_status.txt").write_text(status,encoding="utf-8")
 for key in keys:
     src=source/(key+".png")
     with Image.open(src) as im:
@@ -39,7 +42,7 @@ for key in keys:
 mapping={
 "phone":["com.samsung.android.dialer/com.samsung.android.dialer.DialtactsActivity","com.samsung.android.dialer/com.samsung.android.dialer.DialtactsActivityAlias","com.samsung.android.contacts/com.samsung.android.dialer.DialtactsActivity","com.google.android.dialer/com.google.android.dialer.extensions.GoogleDialtactsActivity"],
 "camera":["com.sec.android.app.camera/com.sec.android.app.camera.Camera"],
-"gallery":["com.sec.android.gallery3d/com.samsung.android.gallery.app.activity.GalleryActivity","com.sec.android.gallery3d/com.sec.android.gallery3d.app.Gallery","com.google.android.apps.photos/com.google.android.apps.photos.home.HomeActivity"],
+"gallery":["com.sec.android.gallery3d/com.samsung.android.gallery.app.activity.GalleryActivity","com.sec.android.gallery3d/com.sec.android.gallery3d.app.Gallery"],
 "messages":["com.samsung.android.messaging/com.samsung.android.messaging.ui.view.main.WithActivity","com.samsung.android.messaging/com.samsung.android.messaging.ui.view.main.MainActivity","com.google.android.apps.messaging/com.google.android.apps.messaging.ui.ConversationListActivity"],
 "contacts":["com.samsung.android.contacts/com.samsung.android.contacts.ContactsActivity","com.samsung.android.app.contacts/com.samsung.android.contacts.ContactsActivity","com.google.android.contacts/com.android.contacts.activities.PeopleActivity"],
 "settings":["com.android.settings/com.android.settings.Settings"],
