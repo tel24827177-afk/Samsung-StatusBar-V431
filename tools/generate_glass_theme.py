@@ -274,3 +274,18 @@ for name in extras+list(expansion):
 assert {p.stem for p in OUT.glob("*.png")}=={p.stem for p in CRYSTAL.glob("*.png")}
 assert (OUT/"line.png").read_bytes()!=(OUT/"messages.png").read_bytes()
 print("Both original glass and crystal collections: 126 icons each")
+
+# TEST147: empty plates for local rendering from installed app artwork.
+plates=OUT.parent/"icon_plates"
+plates.mkdir(exist_ok=True)
+glass_base.save(plates/"glass.png")
+saved_mask=glyph_mask
+try:
+    glyph_mask=lambda name:Image.new("L",(384,384))
+    crystal("plate")
+    (CRYSTAL/"plate.png").replace(plates/"crystal.png")
+finally:
+    glyph_mask=saved_mask
+for f in plates.glob("*.png"):
+    with Image.open(f) as im:
+        assert im.mode=="RGBA" and im.size==(384,384) and im.getpixel((0,0))[3]==0
