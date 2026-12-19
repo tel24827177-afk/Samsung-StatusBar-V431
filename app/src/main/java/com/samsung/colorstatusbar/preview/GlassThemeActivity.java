@@ -25,6 +25,8 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
     private final ArrayList<String> expansionKeys=new ArrayList<>(), expansionNames=new ArrayList<>();
     private static final String PARK="com.samsung.android.themedesigner", THEMES="com.samsung.android.themestore", GOOD="com.samsung.android.goodlock";
     private LinearLayout root, iconGrid;
+    private TextView smartCount;
+    private static final String SMART_PREF="smart_icon_exports_v1";
     private RadioGroup iconStyle;
     private CheckBox originalArtwork;
     private static final int EXPORT_BOTH=1471;
@@ -48,7 +50,7 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         loadOriginalComponents();
         ScrollView scroll=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
         button("‹ 返回",()->finish());
-        info("七彩玻璃煙火主題｜TEST165",24);
+        info("七彩玻璃煙火主題｜TEST166",24);
         info("原圖案資源匯入版：七種風格各 127 款。可在本機讀取已安裝 APP 圖示並合成不同外框。原有煙火桌布不變。主題素材與原有狀態列、三鍵導覽及七彩邊框分離；不會自動套用或改寫任何原有設定。",15);
         info("桌布素材比例",18);
         ratio=options("外螢幕長版","內螢幕寬版",101,102);
@@ -66,6 +68,10 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         button("恢復原廠圖示",()->new AlertDialog.Builder(this).setTitle("只恢復原廠圖示").setMessage("在主題公園選預設圖示，或 Galaxy Themes → 我的項目 → 圖示 → 預設 → 套用。此入口不清除桌布或七彩三鍵設定。").setPositiveButton("主題公園",(d,w)->openPark()).setNeutralButton("Galaxy Themes",(d,w)->openThemes()).setNegativeButton("取消",null).show());
         button("恢復三星原廠完整主題",()->new AlertDialog.Builder(this).setTitle("恢復完整原廠主題？").setMessage("Galaxy Themes → 我的項目 → 主題 → 預設 → 套用。可能更換桌布、鎖屏、時鐘和系統顏色；不由本程式清除七彩三鍵資料。").setPositiveButton("開啟 Galaxy Themes",(d,w)->openThemes()).setNegativeButton("取消",null).show());
         button("複製尚未配對的 APP 清單（選用）",()->new AlertDialog.Builder(this).setTitle("取得圖示配對資料").setMessage("只在本機讀取可啟動 APP 的名稱及元件名稱，將未配對清單複製到剪貼簿。不會自動上傳，也不讀取 APP 內容。你可選擇貼上清單，以便補齊自動配對。").setPositiveButton("複製",(d,w)->copyUnmatched()).setNegativeButton("取消",null).show());
+        info("智慧圖示管理｜新安裝 APP",20);
+        smartCount=new TextView(this);smartCount.setTextSize(14);root.addView(smartCount);
+        button("智慧掃描／搜尋 APP・七種風格",()->openSmartManager());
+        info("每次回到此頁自動掃描可啟動的 APP；新 APP 可直接產生七彩 PNG，不用重編圖示包。主題公園仍需手動指定單張圖示。新 APP 使用手機原始圖案，不會憑空產生不存在的內建設計。",14);
         info("三星桌面九宮格（應用程式列表）",18);
         info("這是 One UI Home 的系統按鈕，不是一般 APP。已備有水晶九宮格 PNG；若主題公園的圖示編輯清單提供 Apps／應用程式列表，才可直接指定。無此選項時保留原廠按鈕，不以懸浮層覆蓋。",14);
         button("匯出七彩九宮格圖示",()->exportIcons(new String[]{"apps"},selectedStyle()));
@@ -79,7 +85,7 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         button("複製原始圖案診斷結果",()->copyArtworkReport());
         button("匯出兩種風格原圖案 ZIP（供整組圖示包編譯）",()->{
             if(busy.get()){toast("素材處理中");return;}
-            Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/zip");i.putExtra(Intent.EXTRA_TITLE,"Rainbow-TEST165-original-icons.zip");startActivityForResult(i,EXPORT_BOTH);
+            Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/zip");i.putExtra(Intent.EXTRA_TITLE,"Rainbow-TEST166-original-icons.zip");startActivityForResult(i,EXPORT_BOTH);
         });
         iconGrid=new LinearLayout(this);iconGrid.setOrientation(LinearLayout.VERTICAL);root.addView(iconGrid);
         iconStyle.setOnCheckedChangeListener((g,id)->{getPreferences(MODE_PRIVATE).edit().putInt("icon_style",id).apply();renderIcons();});
@@ -88,6 +94,159 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         button("匯出目前整組透明 PNG 至三星相簿",()->exportIcons(currentKeys(),selectedStyle()));
         info("整組套用請安裝對應的獨立風格圖示包，需 Theme Park 辨識，尚未配對的 APP 可用匯出的 PNG 個別設定。尚未製作 Galaxy Themes 官方整套主題包；鎖屏時鐘、AOD、系統撥號及設定背景目前不會被修改。",14);
         styleSettings(root);
+    }
+    private static final class SmartApp {
+        final ComponentName component;
+        final String label;
+        final boolean mapped;
+        SmartApp(ComponentName c,String l,boolean m){component=c;label=l;mapped=m;}
+        String id(){return component.flattenToString();}
+    }
+    private ArrayList<SmartApp> scanSmartApps(){
+        ArrayList<SmartApp> rows=new ArrayList<>();
+        Set<String> exact=new HashSet<>();
+        try(InputStream in=getAssets().open("appfilter.xml")){
+            org.xmlpull.v1.XmlPullParser p=android.util.Xml.newPullParser();p.setInput(in,"UTF-8");
+            for(int e=p.getEventType();e!=org.xmlpull.v1.XmlPullParser.END_DOCUMENT;e=p.next())
+                if(e==org.xmlpull.v1.XmlPullParser.START_TAG&&"item".equals(p.getName())){
+                    String c=p.getAttributeValue(null,"component");
+                    if(c!=null&&c.startsWith("ComponentInfo{")&&c.endsWith("}"))exact.add(c.substring(14,c.length()-1));
+                }
+        }catch(Exception e){throw new IllegalStateException("mapping",e);}
+        Intent i=new Intent(Intent.ACTION_MAIN);i.addCategory(Intent.CATEGORY_LAUNCHER);
+        PackageManager pm=getPackageManager();Set<String> seen=new HashSet<>();
+        for(ResolveInfo ri:pm.queryIntentActivities(i,0)){
+            if(ri.activityInfo==null)continue;
+            ComponentName c=new ComponentName(ri.activityInfo.packageName,ri.activityInfo.name);
+            if(!seen.add(c.flattenToString()))continue;
+            CharSequence l=ri.loadLabel(pm);
+            rows.add(new SmartApp(c,l==null?c.getPackageName():l.toString(),exact.contains(c.flattenToString())));
+        }
+        java.text.Collator collator=java.text.Collator.getInstance(java.util.Locale.TRADITIONAL_CHINESE);
+        rows.sort((a,b)->{int n=collator.compare(a.label,b.label);return n!=0?n:a.id().compareTo(b.id());});
+        return rows;
+    }
+    @Override protected void onResume(){
+        super.onResume();
+        if(smartCount!=null)refreshSmartCount();
+    }
+    private void refreshSmartCount(){
+        try{
+            ArrayList<SmartApp> apps=scanSmartApps();int missing=0;
+            for(SmartApp a:apps)if(!a.mapped)missing++;
+            smartCount.setText("可啟動元件 "+apps.size()+" 個｜未列入整組圖示包 "+missing+" 個");
+        }catch(Exception e){smartCount.setText("掃描未完成，請開啟智慧圖示管理重試");}
+    }
+    private String recordKey(SmartApp a,String style){return a.id()+"|"+style;}
+    private int recordedStyles(SmartApp a){
+        int n=0;SharedPreferences p=getSharedPreferences(SMART_PREF,MODE_PRIVATE);
+        for(String style:STYLES)if(p.contains(recordKey(a,style)))n++;
+        return n;
+    }
+    private void openSmartManager(){
+        final ArrayList<SmartApp> all=new ArrayList<>(),shown=new ArrayList<>();
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(16),dp(4),dp(16),dp(8));
+        EditText search=new EditText(this);search.setSingleLine(true);search.setHint("搜尋 APP 名稱或套件名稱");panel.addView(search);
+        CheckBox only=new CheckBox(this);only.setText("只顯示未配對 APP");only.setChecked(true);panel.addView(only);
+        TextView count=new TextView(this);panel.addView(count);
+        Button refresh=new Button(this);refresh.setText("重新掃描");panel.addView(refresh);
+        ListView list=new ListView(this);panel.addView(list,new LinearLayout.LayoutParams(-1,dp(320)));
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,new ArrayList<String>());list.setAdapter(adapter);
+        Runnable filter=()->{
+            shown.clear();adapter.clear();String q=search.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+            for(SmartApp a:all){
+                if(only.isChecked()&&a.mapped)continue;
+                if(!a.label.toLowerCase(java.util.Locale.ROOT).contains(q)&&!a.id().toLowerCase(java.util.Locale.ROOT).contains(q))continue;
+                shown.add(a);int n=recordedStyles(a);
+                adapter.add(a.label+"  "+(a.mapped?"已配對":"未配對")+(n>0?"｜匯出紀錄 "+n+"/7":"")+"\n"+a.id());
+            }
+            count.setText("顯示 "+shown.size()+"／"+all.size()+" 個可啟動元件");
+        };
+        Runnable scan=()->{try{all.clear();all.addAll(scanSmartApps());filter.run();refreshSmartCount();}catch(Exception ex){toast("APP 掃描失敗");}};
+        search.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int st,int c,int a){}
+            public void onTextChanged(CharSequence s,int st,int b,int c){filter.run();}
+            public void afterTextChanged(android.text.Editable e){}
+        });
+        only.setOnCheckedChangeListener((b,on)->filter.run());
+        refresh.setOnClickListener(v->scan.run());
+        list.setOnItemClickListener((parent,v,pos,id)->{if(pos>=0&&pos<shown.size())showSmartApp(shown.get(pos),filter);});
+        scan.run();
+        new AlertDialog.Builder(this).setTitle("智慧圖示管理").setView(panel).setNegativeButton("關閉",null).show();
+    }
+    private Bitmap smartBitmap(SmartApp app,String style,int size)throws IOException{
+        Drawable raw=readOriginal(app.component);
+        if(raw==null)throw new IOException("no drawable");
+        Bitmap art=null,plate=null;
+        try{
+            boolean separated=false;Rect bounds;
+            if(raw instanceof AdaptiveIconDrawable&&((AdaptiveIconDrawable)raw).getForeground()!=null){
+                art=drawArtwork(((AdaptiveIconDrawable)raw).getForeground(),true);
+                separated=usableForeground(art,alphaBounds(art));
+                if(!separated){art.recycle();art=null;}
+            }
+            if(art==null)art=drawArtwork(raw,false);
+            bounds=alphaBounds(art);if(bounds.isEmpty())throw new IOException("empty artwork");
+            try(InputStream in=getAssets().open("icon_plates/"+style+".png")){plate=BitmapFactory.decodeStream(in);}
+            if(plate==null)throw new IOException("missing plate");
+            Bitmap result=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);
+            Canvas canvas=new Canvas(result);canvas.scale(size/384f,size/384f);
+            Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+            canvas.drawBitmap(plate,null,new Rect(0,0,384,384),paint);
+            float scale=(separated?214f:190f)/Math.max(bounds.width(),bounds.height());
+            float w=bounds.width()*scale,h=bounds.height()*scale;
+            canvas.drawBitmap(art,bounds,new RectF(192-w/2,192-h/2,192+w/2,192+h/2),paint);
+            return result;
+        }finally{if(art!=null)art.recycle();if(plate!=null)plate.recycle();}
+    }
+    private void showSmartApp(SmartApp app,Runnable refresh){
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(16),dp(4),dp(16),dp(8));
+        Spinner spinner=new Spinner(this);ArrayAdapter<String> choices=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,TITLES);
+        choices.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);spinner.setAdapter(choices);
+        spinner.setSelection(Math.max(0,Arrays.asList(STYLES).indexOf(selectedStyle())));panel.addView(spinner);
+        ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);panel.addView(image,new LinearLayout.LayoutParams(-1,dp(144)));
+        TextView note=new TextView(this);note.setText("使用原始 APP 圖案；匯出後到主題公園個別選取 PNG。");panel.addView(note);
+        final Bitmap[] previous={null};
+        Runnable previewSmart=()->{try{Bitmap next=smartBitmap(app,STYLES[spinner.getSelectedItemPosition()],192);image.setImageBitmap(next);if(previous[0]!=null)previous[0].recycle();previous[0]=next;}catch(Exception ex){image.setImageDrawable(null);if(previous[0]!=null){previous[0].recycle();previous[0]=null;}note.setText("無法讀取此 APP 圖案，可能已移除。");}};
+        spinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(android.widget.AdapterView<?> p,android.view.View v,int pos,long id){previewSmart.run();}
+            public void onNothingSelected(android.widget.AdapterView<?> p){}
+        });
+        Button one=new Button(this);one.setText("匯出目前風格 PNG");panel.addView(one);
+        Button seven=new Button(this);seven.setText("一鍵匯出全部七種風格");panel.addView(seven);
+        one.setOnClickListener(v->exportSmart(app,new String[]{STYLES[spinner.getSelectedItemPosition()]},refresh));
+        seven.setOnClickListener(v->exportSmart(app,STYLES.clone(),refresh));
+        AlertDialog d=new AlertDialog.Builder(this).setTitle(app.label).setView(panel).setNeutralButton("開啟主題公園",(a,b)->openPark()).setNegativeButton("返回",null).create();
+        d.setOnDismissListener(v->{image.setImageDrawable(null);if(previous[0]!=null){previous[0].recycle();previous[0]=null;}});
+        d.show();
+    }
+    private void exportSmart(SmartApp app,String[] styles,Runnable refresh){
+        if(android.os.Build.VERSION.SDK_INT<29){toast("圖示相簿匯出需要 Android 10 以上");return;}
+        if(!busy.compareAndSet(false,true)){toast("素材處理中");return;}
+        new Thread(()->{
+            int saved=0;
+            String id=java.util.UUID.nameUUIDFromBytes(app.id().getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+            for(String style:styles){
+                Uri uri=null;Bitmap bitmap=null;
+                try{
+                    bitmap=smartBitmap(app,style,384);
+                    ContentValues values=new ContentValues();
+                    String label=app.label.replaceAll("[^\\p{L}\\p{N} _.-]","_");if(label.length()>48)label=label.substring(0,48);
+                    values.put(MediaStore.Images.Media.DISPLAY_NAME,label+"_"+id+"_"+style+".png");
+                    values.put(MediaStore.Images.Media.MIME_TYPE,"image/png");
+                    values.put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/智慧七彩圖示/"+styleTitle(style));
+                    values.put(MediaStore.Images.Media.IS_PENDING,1);
+                    uri=getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);
+                    if(uri==null)throw new IOException("insert");
+                    try(OutputStream out=getContentResolver().openOutputStream(uri)){if(out==null||!bitmap.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException("write");}
+                    ContentValues done=new ContentValues();done.put(MediaStore.Images.Media.IS_PENDING,0);
+                    if(getContentResolver().update(uri,done,null,null)!=1)throw new IOException("publish");
+                    getSharedPreferences(SMART_PREF,MODE_PRIVATE).edit().putString(recordKey(app,style),uri.toString()).apply();saved++;
+                }catch(Exception ex){if(uri!=null)try{getContentResolver().delete(uri,null,null);}catch(Exception ignored){}}
+                finally{if(bitmap!=null)bitmap.recycle();}
+            }
+            final int count=saved;busy.set(false);runOnUiThread(()->{if(!isFinishing()){refresh.run();toast("已匯出 "+count+"／"+styles.length+" 張至「智慧七彩圖示」相簿");}});
+        },"SmartIconExport").start();
     }
     private void loadExpansion(){
         try(InputStream in=getAssets().open("glass_theme/expansion.json");ByteArrayOutputStream out=new ByteArrayOutputStream()){
