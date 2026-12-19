@@ -388,13 +388,9 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         note("只改電池百分比數字（含 %），原有電池外框、填充、充電圖案、大小及位置不變。原本變色方式保留原設定；跟隨狀態列時沿用其新漸層設定，若狀態列仍使用原本方式則保留原電池數字色。");
         addGradientSettings(RainbowGradient.BATTERY,"電池數字");
         root = batteryGradientParent;
-        heading("底部七彩導覽列", 18);
-        LinearLayout navGradientParent = beginSettingsSection("底部三鍵｜時鐘式漸層色彩");
-        note("須開啟原本底部三鍵顯示總開關。此處僅改顏色，不會修改已校正的位置。");
-        addGradientSettings(RainbowGradient.NAV,"三鍵");
-        root = navGradientParent;
+        heading("下拉面板與通知", 18);
         LinearLayout shadeParent=beginSettingsSection("下拉面板／通知｜字體漸層（實驗）");
-        note("TEST179：透明底色優先，原廠白字可能仍可見；可調整局部背景透明度及字體大小。鎖屏只允許已辨識的快速設定標頭，不修改解鎖機制或讀取通知內容。");
+        note("TEST180：透明底色優先，原廠白字可能仍可見；可調整局部背景透明度及字體大小。鎖屏只允許已辨識的快速設定標頭，不修改解鎖機制或讀取通知內容。");
         addCheckBox(ShadeTextGradient.ENABLE,"啟用下拉面板字體實驗",false);
         addCheckBox("shade_text_lock_quick","鎖屏下拉快速設定也顯示七彩",false);
         addGradientSettings(ShadeTextGradient.QUICK,"快速設定面板");
@@ -405,6 +401,11 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addSlider("shade_text_date_scale","下拉日期及固定文字大小",76,50,100,"%");
         Button shadeDiag=new Button(this);shadeDiag.setText("查看最近下拉面板診斷");root.addView(shadeDiag);shadeDiag.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("下拉面板診斷").setMessage(ShadeTextGradient.report).setPositiveButton("確定",null).show());
         root=shadeParent;
+        heading("底部七彩導覽列", 18);
+        LinearLayout navGradientParent = beginSettingsSection("底部三鍵｜時鐘式漸層色彩");
+        note("須開啟原本底部三鍵顯示總開關。此處僅改顏色，不會修改已校正的位置。");
+        addGradientSettings(RainbowGradient.NAV,"三鍵");
+        root = navGradientParent;
         navigationSummary = label("", 15);
         root.addView(navigationSummary);
         refreshNavigationSummary();
