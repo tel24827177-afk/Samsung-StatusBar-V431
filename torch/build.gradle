@@ -6,8 +6,8 @@ android {
         applicationId 'tw.rainbow.crystaltorch'
         minSdk 26
         targetSdk 33
-        versionCode 2
-        versionName '1.0-TEST155'
+        versionCode 3
+        versionName '1.0-TEST156'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -17,21 +17,10 @@ android {
 def iconZip = rootProject.file('tools/original-icons.zip')
 def iconRes = layout.buildDirectory.dir('generated/torchIcon/res')
 android.sourceSets.main.res.srcDir(iconRes)
-def generateTorchIcon = tasks.register('generateTorchIcon') {
+def generateTorchIcon = tasks.register('generateTorchIcon', Exec) {
     inputs.file(iconZip)
+    inputs.file(project.file('normalize_icon.py'))
     outputs.dir(iconRes)
-    doLast {
-        def bytes
-        new java.util.zip.ZipFile(iconZip).withCloseable { zip ->
-            def entry = zip.getEntry('crystal/flashlight.png')
-            if (entry == null) throw new GradleException('Original torch PNG missing')
-            bytes = zip.getInputStream(entry).withCloseable { it.bytes }
-        }
-        def sha = java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString()
-        if (sha != '90737d85d08a740a1b96f3be6503f3c318d067ba491483ad95dd16c98340e538') throw new GradleException('Original torch artwork mismatch')
-        def dest = iconRes.get().file('drawable-nodpi/torch_launcher.png').asFile
-        dest.parentFile.mkdirs()
-        dest.bytes = bytes
-    }
+    commandLine 'python3', project.file('normalize_icon.py').absolutePath, iconZip.absolutePath, iconRes.get().asFile.absolutePath
 }
 tasks.named('preBuild').configure { dependsOn(generateTorchIcon) }
