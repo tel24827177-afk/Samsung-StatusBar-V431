@@ -1,0 +1,116 @@
+name: 七彩手電筒 V1.0 TEST156 圓形圖示及大小修正
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'test156-torch-round-icon'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK 35
+        shell: bash
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          test -n "$SDK"
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Verify standalone flashlight only
+        run: |
+          git diff --exit-code b2fc737ac5e30cbdc2ec8ca5f51d9c4908a0d9ab HEAD -- app tools settings.gradle torch/src/main/java torch/src/main/AndroidManifest.xml
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as E
+          ns='{http://schemas.android.com/apk/res/android}'
+          m=E.parse('torch/src/main/AndroidManifest.xml').getroot()
+          a=m.find('application')
+          assert a.attrib[ns+'icon']==a.attrib[ns+'roundIcon']=='@drawable/torch_adaptive'
+          assert a.find('activity').attrib[ns+'icon']=='@drawable/torch_adaptive'
+          assert a.find('activity/intent-filter').attrib[ns+'icon']=='@drawable/torch_adaptive'
+          d=E.parse('torch/src/main/res/drawable/torch_adaptive.xml').getroot()
+          assert d.find('background').attrib[ns+'drawable']=='@android:color/transparent'
+          assert d.find('foreground/inset').attrib[ns+'drawable']=='@drawable/torch_normalized'
+          assert d.find('foreground/inset').attrib[ns+'inset']=='18%'
+          assert 'targetSdk 33' in Path('torch/build.gradle').read_text()
+          assert any(x.attrib[ns+'name']=='android.permission.POST_NOTIFICATIONS' for x in m.findall('uses-permission'))
+          for p in Path('torch/src/main/java').rglob('*.java'):
+              assert 'POST_NOTIFICATIONS' not in p.read_text()
+          PY
+      - name: Build independent flashlight
+        run: |
+          python3 -m pip install Pillow
+          gradle --no-daemon :torch:assembleDebug --stacktrace
+      - name: Sign and verify with permanent key
+        shell: bash
+        env:
+          STATUSBAR_SIGNING: ${{ secrets.STATUSBAR_SIGNING }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KEYFILE="$(mktemp)"
+          trap 'rm -f "$KEYFILE"; unset STATUSBAR_PASS' EXIT
+          if [[ "$STATUSBAR_SIGNING" != *:* ]]; then
+            echo "::error::Missing or malformed STATUSBAR_SIGNING"
+            exit 1
+          fi
+          export STATUSBAR_PASS="${STATUSBAR_SIGNING%%:*}"
+          printf '::add-mask::%s\n' "$STATUSBAR_PASS"
+          printf '%s' "${STATUSBAR_SIGNING#*:}" | base64 --decode > "$KEYFILE"
+          unset STATUSBAR_SIGNING
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SIGNER="$SDK/build-tools/35.0.0/apksigner"
+          "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out RainbowTorch-1.0-TEST156-permanent.apk torch/build/outputs/apk/debug/torch-debug.apk
+          "$SIGNER" verify --verbose --print-certs RainbowTorch-1.0-TEST156-permanent.apk | tee torch-certificate.txt
+          grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' torch-certificate.txt
+          "$SDK/build-tools/35.0.0/aapt" dump badging RainbowTorch-1.0-TEST156-permanent.apk > torch-package.txt
+          grep -F "name='tw.rainbow.crystaltorch' versionCode='3' versionName='1.0-TEST156'" torch-package.txt
+          grep -F "launchable-activity: name='tw.rainbow.crystaltorch.TorchShortcutActivity'" torch-package.txt
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          from PIL import Image
+          from io import BytesIO
+          from hashlib import sha256
+          with ZipFile('tools/original-icons.zip') as src, ZipFile('RainbowTorch-1.0-TEST156-permanent.apk') as apk:
+              original=src.read('crystal/flashlight.png')
+              assert sha256(original).hexdigest()=='90737d85d08a740a1b96f3be6503f3c318d067ba491483ad95dd16c98340e538'
+              candidates=[n for n in apk.namelist() if n.startswith('res/') and n.endswith('/torch_launcher.png')]
+              assert len(candidates)==1,candidates
+              with Image.open(BytesIO(original)) as a, Image.open(BytesIO(apk.read(candidates[0]))) as b:
+                  assert a.size==b.size and a.convert('RGBA').tobytes()==b.convert('RGBA').tobytes()
+              normalized=[n for n in apk.namelist() if n.startswith('res/') and n.endswith('/torch_normalized.png')]
+              assert len(normalized)==1,normalized
+              from pathlib import Path
+              with Image.open(Path('torch/build/generated/torchIcon/res/drawable-nodpi/torch_normalized.png')) as a, Image.open(BytesIO(apk.read(normalized[0]))) as b:
+                  assert a.size==b.size==(384,384)
+                  assert a.convert('RGBA').tobytes()==b.convert('RGBA').tobytes()
+                  a=a.convert('RGBA')
+                  assert all(a.getpixel(p)==(0,0,0,0) for p in [(0,0),(383,0),(0,383),(383,383)])
+                  assert a.getpixel((192,192))[3]>0
+              assert apk.testzip() is None
+          PY
+      - name: Upload standalone flashlight APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RainbowTorch-1.0-TEST156-permanent-APK
+          path: RainbowTorch-1.0-TEST156-permanent.apk
+          if-no-files-found: error
