@@ -375,6 +375,10 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         note("原本變色方式保留原有個別顏色與七彩開關。新漸層模式只影響時間、日期、星期、訊號及一般圖標，不修改電池原有圖案或背景。");
         addGradientSettings(RainbowGradient.STATUS,"狀態列");
         root = statusGradientParent;
+        LinearLayout batteryGradientParent = beginSettingsSection("電池數字｜時鐘式漸層色彩");
+        note("只改電池百分比數字（含 %），原有電池外框、填充、充電圖案、大小及位置不變。原本變色方式保留原設定；跟隨狀態列時沿用其新漸層設定，若狀態列仍使用原本方式則保留原電池數字色。");
+        addGradientSettings(RainbowGradient.BATTERY,"電池數字");
+        root = batteryGradientParent;
         heading("底部七彩導覽列", 18);
         LinearLayout navGradientParent = beginSettingsSection("底部三鍵｜時鐘式漸層色彩");
         note("須開啟原本底部三鍵顯示總開關。此處僅改顏色，不會修改已校正的位置。");
@@ -533,7 +537,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
     }
 
     private void addGradientSettings(String prefix,String title){
-        gradientChoice(prefix+"mode",title+"色彩模式",RainbowGradient.MODES);
+        gradientChoice(prefix+"mode",title+"色彩模式",RainbowGradient.BATTERY.equals(prefix)?new String[]{"原本變色方式","動態漸層","固定漸層","固定單色","跟隨狀態列漸層"}:RainbowGradient.MODES);
         gradientChoice(prefix+"palette",title+"漸層色盤",RainbowGradient.PALETTES);
         addGradientColor(prefix+"fixed_color",title+"固定單色",Color.WHITE);
         for(int i=0;i<3;i++)addGradientColor(prefix+"custom"+(i+1),title+"自訂色 "+(i+1),RainbowGradient.CUSTOM_DEFAULTS[i]);

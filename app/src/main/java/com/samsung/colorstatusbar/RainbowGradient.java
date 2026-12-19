@@ -14,7 +14,7 @@ import android.widget.TextView;
 
 /** Color-only rendering; no window geometry or touch changes. */
 final class RainbowGradient {
- static final String STATUS="fx_status_",NAV="fx_nav_";
+ static final String STATUS="fx_status_",NAV="fx_nav_",BATTERY="fx_battery_number_";
  static final String[] MODES={"原本變色方式","動態漸層","固定漸層","固定單色"};
  static final String[] PALETTES={"沿用狀態列七色","黃金","冰藍","鈦銀","粉藍","自訂三色"};
  static final int[] CUSTOM_DEFAULTS={0xffff5050,0xff38e6ff,0xfff06bff};

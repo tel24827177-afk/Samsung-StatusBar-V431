@@ -114,9 +114,14 @@ public class OverlayService extends AccessibilityService {
     // TEST54: independent opt-out for the second-stage optimizations.
     private boolean stage2Enabled;
     private boolean colorsDirty = true;
-    private RainbowGradient statusGradient,navGradient;
-    private void updateGradients(){statusGradient=new RainbowGradient(prefs,RainbowGradient.STATUS);navGradient=new RainbowGradient(prefs,RainbowGradient.NAV);}
-    private boolean gradientAnimation(){return (statusGradient!=null&&statusGradient.animated())||(navGradient!=null&&navGradient.animated());}
+    private RainbowGradient statusGradient,navGradient,batteryNumberGradient;
+    private void updateGradients(){
+        statusGradient=new RainbowGradient(prefs,RainbowGradient.STATUS);
+        navGradient=new RainbowGradient(prefs,RainbowGradient.NAV);
+        batteryNumberGradient=prefs.getInt(RainbowGradient.BATTERY+"mode",0)==4
+            ?statusGradient:new RainbowGradient(prefs,RainbowGradient.BATTERY);
+    }
+    private boolean gradientAnimation(){return (statusGradient!=null&&statusGradient.animated())||(navGradient!=null&&navGradient.animated())||(batteryNumberGradient!=null&&batteryNumberGradient.animated());}
     private boolean cachedRainbowActive, cachedGlobalRainbow, cachedBackgroundRainbow, cachedBatteryFollow;
     private long cachedCycle;
     private int cachedOpacity;
@@ -1115,6 +1120,7 @@ public class OverlayService extends AccessibilityService {
             batteryIcon.setFollowRainbow(follow);
             batteryIcon.setColor(follow ? resolve(7, 7) : savedColor(7));
             batteryIcon.setNumberColor(follow ? resolve(10, 8) : savedColor(10));
+            batteryIcon.setNumberGradient(batteryNumberGradient);
             batteryIcon.setFillColor(follow ? resolve(11, 9) : savedColor(11));
         }
         if (shouldColor(airplaneIcon, animationOnly)) {airplaneIcon.setColor(resolve(12, 0));airplaneIcon.setGradient(statusGradient,0*.10f);}
@@ -2581,6 +2587,25 @@ public class OverlayService extends AccessibilityService {
         private int level = -1;
         private int color = 0xFFFF8A80;
         private int numberColor = Color.WHITE;
+        private RainbowGradient numberGradient;
+        void setNumberGradient(RainbowGradient spec){
+            if(numberGradient==spec&&(spec==null||!spec.animated()))return;
+            numberGradient=spec;invalidate();
+        }
+        // Apply only while drawing the percentage glyphs; preserve all art,
+        // charging effects, sizing, text alignment and existing shadow.
+        private void drawPercentage(Canvas c,String value,float x,float baseline){
+            RainbowGradient spec=numberGradient;
+            if(spec==null||!spec.enabled()){c.drawText(value,x,baseline,paint);return;}
+            float width=Math.max(1f,paint.measureText(value));
+            float left=x;
+            if(paint.getTextAlign()==Paint.Align.CENTER)left-=width/2f;
+            else if(paint.getTextAlign()==Paint.Align.RIGHT)left-=width;
+            Paint.FontMetrics fm=paint.getFontMetrics();
+            spec.paint(paint,numberColor,left,baseline+fm.ascent,width,fm.descent-fm.ascent,0f);
+            try{c.drawText(value,x,baseline,paint);}
+            finally{paint.setShader(null);paint.setColor(numberColor);}
+        }
         private int fillColor = 0xFFFF8A80;
         private boolean charging;
         private int fontSp = 18;
@@ -3223,7 +3248,7 @@ if (style == 37) {
             float baseline = h * (upright && !isTest51MetalCan() ? 0.62f : 0.50f)
                 - (fm.ascent + fm.descent) / 2f;
             paint.setShadowLayer(1f, 0, 1f, Color.BLACK);
-            canvas.drawText(value, textX, baseline, paint);
+            drawPercentage(canvas,value,textX,baseline);
             paint.clearShadowLayer();
             if (charging && style != 1 && getVisibility() == View.VISIBLE) postInvalidateDelayed(60);
         }
@@ -3297,7 +3322,7 @@ if (style == 37) {
             paint.setColor(numberColor);
             Paint.FontMetrics fm=paint.getFontMetrics();
             paint.setShadowLayer(1f,0f,1f,Color.BLACK);
-            c.drawText(value,left+imageW+gap,h*.5f-(fm.ascent+fm.descent)*.5f,paint);
+            drawPercentage(c,value,left+imageW+gap,h*.5f-(fm.ascent+fm.descent)*.5f);
             paint.clearShadowLayer();
         }
         // TEST48: transparent kitten artwork, no background or fixed percentage.
@@ -3447,7 +3472,7 @@ if (style == 37) {
             paint.setShadowLayer(1f,0f,1f,Color.BLACK);
             Rect glyph=new Rect();
             paint.getTextBounds(value,0,value.length(),glyph);
-            c.drawText(value,x,y-(glyph.top+glyph.bottom)*.5f,paint);
+            drawPercentage(c,value,x,y-(glyph.top+glyph.bottom)*.5f);
             paint.clearShadowLayer();
         }
         private boolean followRainbow = false;
@@ -3512,7 +3537,7 @@ if (style == 37) {
             paint.setTextAlign(Paint.Align.CENTER);
             Paint.FontMetrics fm = paint.getFontMetrics();
             float textY = (y + bottom) / 2f - (fm.ascent + fm.descent) / 2f;
-            canvas.drawText(number, (x + right) / 2f + (charging ? w * 0.075f : 0f), textY, paint);
+            drawPercentage(canvas,number,(x+right)/2f+(charging?w*.075f:0f),textY);
         }
     }
 
