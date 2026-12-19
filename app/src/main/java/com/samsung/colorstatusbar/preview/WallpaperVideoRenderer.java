@@ -2,6 +2,8 @@ package com.samsung.colorstatusbar.preview;
 
 import android.content.SharedPreferences;
 import android.graphics.SurfaceTexture;
+import android.os.SystemClock;
+import java.util.function.BooleanSupplier;
 import android.opengl.*;
 import android.os.Handler;
 import android.os.Looper;
@@ -15,6 +17,12 @@ final class WallpaperVideoRenderer implements AutoCloseable {
     private static final String VERT="attribute vec2 aPos; attribute vec2 aTex; uniform vec4 uGeometry; uniform mediump mat4 uTex; varying mediump vec2 vTex; varying mediump vec2 vRaw; void main(){gl_Position=vec4(aPos*uGeometry.xy+uGeometry.zw,0.0,1.0);vRaw=aTex;vTex=(uTex*vec4(aTex,0.0,1.0)).xy;}";
     private static final String FRAG="#extension GL_OES_EGL_image_external : require\nprecision mediump float;\nuniform samplerExternalOES uVideo;\nuniform mediump mat4 uTex;\nuniform int uFill;\nuniform vec4 uForeground;\nuniform vec2 uBlurScale;\nuniform vec2 uOverlap;\nvarying mediump vec2 vTex;\nvarying mediump vec2 vRaw;\nvec3 src(vec2 uv){\n    vec2 safe=clamp(uv,vec2(0.003),vec2(0.997));\n    return texture2D(uVideo,(uTex*vec4(safe,0.0,1.0)).xy).rgb;\n}\nvec3 corner(vec2 p){\n    return src(p);\n}\nvoid main(){\n    if(uFill==0){gl_FragColor=texture2D(uVideo,vTex);return;}\n    vec2 screen=vRaw*2.0-1.0;\n    // Background overlaps foreground edges by four physical pixels.\n    // Never leave a hole between the rasterized quad and this discard test.\n    if(all(lessThan(abs(screen-uForeground.zw)+uOverlap,uForeground.xy)))discard;\n    if(uFill==2){\n        vec2 p=(vRaw-0.5)/uBlurScale+0.5;\n        vec2 d=vec2(0.09,0.09);\n        vec3 c=src(p)*0.20;\n        c+=(src(p+vec2(d.x,0.0))+src(p-vec2(d.x,0.0))+src(p+vec2(0.0,d.y))+src(p-vec2(0.0,d.y)))*0.12;\n        c+=(src(p+d)+src(p-d)+src(p+vec2(d.x,-d.y))+src(p+vec2(-d.x,d.y)))*0.08;\n        gl_FragColor=vec4(c,1.0);return;\n    }\n    vec2 q=((vRaw*2.0-1.0-uForeground.zw)/uForeground.xy+1.0)*0.5;\n    vec2 edge=clamp(q,vec2(0.003),vec2(0.997));\n    vec2 delta=q-edge;\n    float dist=max(abs(delta.x),abs(delta.y));\n    vec2 tangent=abs(delta.x)>abs(delta.y)?vec2(0.0,0.025):vec2(0.025,0.0);\n    vec3 rim=src(edge)*0.5+(src(edge+tangent)+src(edge-tangent))*0.25;\n    vec3 bottom=mix(corner(vec2(0.025,0.025)),corner(vec2(0.975,0.025)),edge.x);\n    vec3 top=mix(corner(vec2(0.025,0.975)),corner(vec2(0.975,0.975)),edge.x);\n    vec3 extended=mix(bottom,top,edge.y);\n    gl_FragColor=vec4(mix(rim,extended,smoothstep(0.0,0.18,dist)),1.0);\n}";
     private static int displayUsers;
+    private SharedPreferences clockPrefs;
+    private BooleanSupplier clockVisible,clockInner;
+    private WallpaperClockLayer clockLayer;
+    private long lastVideoFrame;
+    void setLockClock(SharedPreferences p,BooleanSupplier visible,BooleanSupplier inner){clockPrefs=p;clockVisible=visible;clockInner=inner;}
+    void clockPulse(){if(clockVisible!=null&&SystemClock.uptimeMillis()-lastVideoFrame>=95)redraw();}
     private EGLDisplay display=EGL14.EGL_NO_DISPLAY;
     private EGLContext context=EGL14.EGL_NO_CONTEXT;
     private EGLSurface window=EGL14.EGL_NO_SURFACE;
@@ -97,7 +105,7 @@ final class WallpaperVideoRenderer implements AutoCloseable {
         try{
             bind();
             try{
-                if(update){frames.updateTexImage();frames.getTransformMatrix(matrix);hasFrame=true;}
+                if(update){frames.updateTexImage();frames.getTransformMatrix(matrix);hasFrame=true;lastVideoFrame=SystemClock.uptimeMillis();}
                 if(!hasFrame)return;
                 int[] size=surfaceSize;
                 if(EGL14.eglQuerySurface(display,window,EGL14.EGL_WIDTH,size,0)&&EGL14.eglQuerySurface(display,window,EGL14.EGL_HEIGHT,size,1)&&size[0]>0&&size[1]>0){width=size[0];height=size[1];}
@@ -136,6 +144,10 @@ final class WallpaperVideoRenderer implements AutoCloseable {
                 GLES20.glUniform1i(uFill,0);
                 GLES20.glUniform4f(uGeometry,sx,sy,tx,ty);
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);
+                if(clockVisible!=null&&clockVisible.getAsBoolean()){
+                    try{if(clockLayer==null)clockLayer=new WallpaperClockLayer();clockLayer.draw(width,height,clockPrefs,clockInner!=null&&clockInner.getAsBoolean());}
+                    catch(RuntimeException err){LocalVideoWallpaperService.clockReport="時鐘圖層失敗："+err.getClass().getSimpleName();if(clockLayer!=null){clockLayer.close();clockLayer=null;}}
+                }
                 check(EGL14.eglSwapBuffers(display,window),"swap");
             }finally{unbind();}
         }catch(RuntimeException ex){failed=true;handler.post(()->{if(!closed)failure.run();});}
@@ -148,6 +160,7 @@ final class WallpaperVideoRenderer implements AutoCloseable {
         if(acquired){
             if(context!=EGL14.EGL_NO_CONTEXT&&window!=EGL14.EGL_NO_SURFACE){
                 if(EGL14.eglMakeCurrent(display,window,window,context)){
+                    if(clockLayer!=null){clockLayer.close();clockLayer=null;}
                     if(program!=0)GLES20.glDeleteProgram(program);
                     if(texture!=0)GLES20.glDeleteTextures(1,new int[]{texture},0);
                     unbind();

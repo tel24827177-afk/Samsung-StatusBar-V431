@@ -17,10 +17,18 @@ import android.view.SurfaceHolder;
 
 /** Native wallpaper engine; independent of accessibility overlays and edge animation. */
 public class LocalVideoWallpaperService extends WallpaperService {
+    public static volatile String clockReport="尚未啟動本 App 的鎖屏桌布引擎";
     protected String preferenceName(){return VideoWallpaperActivity.PREF;}
     @Override public Engine onCreateEngine(){return new VideoEngine();}
     private final class VideoEngine extends Engine implements SharedPreferences.OnSharedPreferenceChangeListener {
-        private SharedPreferences prefs;
+        private SharedPreferences prefs,clockPrefs;
+        private android.app.KeyguardManager clockKeyguard;
+        private boolean lockEngine;
+        private final Runnable clockPulse=new Runnable(){public void run(){if(!shouldPlay()||!clockEnabled()||renderer==null)return;renderer.clockPulse();handler.postDelayed(this,100);}};
+        private boolean clockEnabled(){return lockEngine&&clockPrefs!=null&&clockPrefs.getBoolean("enabled",false);}
+        private boolean clockVisible(){return clockEnabled()&&shouldPlay()&&(isPreview()||(clockKeyguard!=null&&clockKeyguard.isKeyguardLocked()));}
+        private boolean innerClock(){return getResources().getConfiguration().smallestScreenWidthDp>=600;}
+        private void setupClock(){if(renderer!=null&&lockEngine){renderer.setLockClock(clockPrefs,this::clockVisible,this::innerClock);handler.removeCallbacks(clockPulse);if(clockEnabled())handler.post(clockPulse);}}
         private MediaPlayer player;
         private WallpaperVideoRenderer renderer;
         private WallpaperStillSource still;
@@ -40,15 +48,17 @@ public class LocalVideoWallpaperService extends WallpaperService {
         private final BroadcastReceiver screen=new BroadcastReceiver(){
             @Override public void onReceive(Context c,Intent i){
                 if(Intent.ACTION_SCREEN_OFF.equals(i.getAction()))hide();
-                else sync();
+                else {sync();if(renderer!=null)renderer.redraw();}
             }
         };
         @Override public void onCreate(SurfaceHolder h){
             super.onCreate(h);
             prefs=getSharedPreferences(preferenceName(),MODE_PRIVATE);
+            lockEngine=VideoWallpaperActivity.LOCK_PREF.equals(preferenceName());
+            if(lockEngine){clockPrefs=getSharedPreferences(com.samsung.colorstatusbar.LockClockArtwork.PREF,MODE_PRIVATE);clockPrefs.registerOnSharedPreferenceChangeListener(this);clockKeyguard=getSystemService(android.app.KeyguardManager.class);clockReport="鎖屏桌布引擎已啟動";}
             prefs.registerOnSharedPreferenceChangeListener(this);
             touchSettings();setOffsetNotificationsEnabled(false);
-            IntentFilter f=new IntentFilter(Intent.ACTION_SCREEN_OFF);f.addAction(Intent.ACTION_SCREEN_ON);
+            IntentFilter f=new IntentFilter(Intent.ACTION_SCREEN_OFF);f.addAction(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_USER_PRESENT);
             try{
                 if(Build.VERSION.SDK_INT>=33)registerReceiver(screen,f,Context.RECEIVER_NOT_EXPORTED);
                 else registerReceiver(screen,f);
@@ -79,6 +89,7 @@ public class LocalVideoWallpaperService extends WallpaperService {
         }
         @Override public void onSharedPreferenceChanged(SharedPreferences p,String key){
             if(destroyed)return;
+            if(p==clockPrefs){if("enabled".equals(key)){release(true);renderFallback=false;sync();}else if(renderer!=null)renderer.redraw();return;}
             if(VideoWallpaperActivity.URI.equals(key)){selection="";cursor="";release(false);position=0;loaded="";renderFallback=false;paused=false;sync();}
             else if(WallpaperMedia.LIST.equals(key)){
                 WallpaperMedia.Item item=current();
@@ -138,7 +149,7 @@ public class LocalVideoWallpaperService extends WallpaperService {
                 }
             }
         }
-        private boolean needsRenderer(){return !prefs.getBoolean(VideoWallpaperActivity.CROP,true)||WallpaperVideoRenderer.hasAdjustment(prefs);}
+        private boolean needsRenderer(){return clockEnabled()||!prefs.getBoolean(VideoWallpaperActivity.CROP,true)||WallpaperVideoRenderer.hasAdjustment(prefs);}
         private void scale(){
             if(renderer!=null){if(still==null)renderer.videoSize(videoWidth,videoHeight);renderer.redraw();return;}
             if(player!=null&&prepared)try{
@@ -162,6 +173,7 @@ public class LocalVideoWallpaperService extends WallpaperService {
                 try{
                     final android.graphics.Rect frame=surface.getSurfaceFrame();
                     renderer=new WallpaperVideoRenderer(surface.getSurface(),frame.width(),frame.height(),prefs,()->{release(false);});
+                    setupClock();
                     still=new WallpaperStillSource(LocalVideoWallpaperService.this,item,renderer,()->slideTimer(),()->{release(false);android.util.Log.w("WallpaperMedia","Image or GIF unavailable");});
                 }catch(RuntimeException ex){release(false);}
                 return;
@@ -177,6 +189,7 @@ public class LocalVideoWallpaperService extends WallpaperService {
                             if(player!=m)return;
                             renderFallback=true;release(true);sync();
                         });
+                        setupClock();
                         m.setSurface(renderer.inputSurface());
                     }catch(RuntimeException ex){
                         if(renderer!=null){renderer.close();renderer=null;}
@@ -202,7 +215,7 @@ public class LocalVideoWallpaperService extends WallpaperService {
             }catch(Exception ex){release(false);black();}
         }
         private void release(boolean remember){
-            handler.removeCallbacks(slide);
+            handler.removeCallbacks(slide);handler.removeCallbacks(clockPulse);
             if(still!=null){still.close();still=null;}
             MediaPlayer old=player;player=null;
             AudioManager am=(AudioManager)getSystemService(AUDIO_SERVICE);if(am!=null)am.abandonAudioFocus(audioListener);audioGranted=false;
@@ -217,6 +230,7 @@ public class LocalVideoWallpaperService extends WallpaperService {
         @Override public void onDestroy(){
             destroyed=true;visible=false;release(false);
             if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(this);
+            if(clockPrefs!=null)clockPrefs.unregisterOnSharedPreferenceChangeListener(this);
             if(registered)try{unregisterReceiver(screen);}catch(RuntimeException ignored){}
             surface=null;super.onDestroy();
         }
