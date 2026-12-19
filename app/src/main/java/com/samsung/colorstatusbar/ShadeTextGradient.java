@@ -15,7 +15,7 @@ import java.util.*;
 /**
  * Opt-in experiment: only redraw known, non-sensitive SystemUI header labels.
  * No notification messages, notification titles, event text, screenshots, or
- * actions. All windows are non-touchable and disappear on lock or panel close.
+ * actions. All windows are non-touchable. Locked quick settings requires explicit opt-in.
  */
 final class ShadeTextGradient {
  static final String ENABLE="shade_text_experiment";
@@ -38,7 +38,8 @@ final class ShadeTextGradient {
  void hide(){handler.removeCallbacks(checkTask);clear();}
  void close(){closed=true;hide();}
  private int dp(float n){return Math.round(n*service.getResources().getDisplayMetrics().density);}
- private boolean allowed(){return !closed&&prefs.getBoolean(ENABLE,false)&&wm!=null&&power!=null&&power.isInteractive()&&keyguard!=null&&!keyguard.isKeyguardLocked();}
+ private boolean locked(){return keyguard==null||keyguard.isKeyguardLocked();}
+ private boolean allowed(){return !closed&&prefs.getBoolean(ENABLE,false)&&wm!=null&&power!=null&&power.isInteractive()&&keyguard!=null&&(!locked()||prefs.getBoolean("shade_text_lock_quick",false));}
  private static boolean sys(AccessibilityNodeInfo n){return n!=null&&"com.android.systemui".contentEquals(n.getPackageName()==null?"":n.getPackageName());}
  private static String id(AccessibilityNodeInfo n){String s=n.getViewIdResourceName();return s!=null&&s.startsWith("com.android.systemui:id/")?s.substring(s.lastIndexOf('/')+1):"";}
  private static boolean one(String s,String... names){for(String n:names)if(n.equals(s))return true;return false;}
@@ -51,6 +52,7 @@ final class ShadeTextGradient {
   final ArrayList<Rect> quickMarkers=new ArrayList<>(),noticeMarkers=new ArrayList<>();
   final LinkedHashSet<String> ids=new LinkedHashSet<>();
   int visited;
+  boolean credential;
  }
  private void scan(AccessibilityNodeInfo n,Rect panel,Rect screen,Scan result,int depth){
   if(n==null||!sys(n)||depth>22||result.visited++>=260)return;
@@ -59,18 +61,19 @@ final class ShadeTextGradient {
   if(one(id,"expandable_notification_row","notification_row","notification_content","notification_template","notification_children_container","notification_main_column"))return;
   Rect r=new Rect();n.getBoundsInScreen(r);
   if(n.isVisibleToUser()&&Rect.intersects(r,panel)){
-   if(one(id,"qs_panel","quick_qs_panel","quick_settings_panel","qs_container","qs_container_impl","qs_header","quick_status_bar_header","sec_qs_panel","qs_paged_tile_layout"))result.quickMarkers.add(new Rect(r));
-   if(one(id,"notification_stack_scroller","notification_list","notification_container","notification_panel","notification_shade_panel","empty_shade_view","no_notifications","empty_shade_text","notification_settings_text"))result.noticeMarkers.add(new Rect(r));
+   String clsName=String.valueOf(n.getClassName()).toLowerCase(Locale.ROOT);
+   if(n.isPassword()||id.contains("bouncer")||id.contains("pin_entry")||id.contains("password_entry")||id.contains("keyguard_security")||id.contains("security_container")||id.contains("lock_pattern")||clsName.contains("bouncer")||clsName.contains("keyguardpin")||clsName.contains("keyguardpassword")||clsName.contains("lockpatternview"))result.credential=true;
+   if(one(id,"qs_panel","quick_qs_panel","quick_settings_panel","qs_container","qs_container_impl","qs_header","quick_status_bar_header","sec_qs_panel","qs_paged_tile_layout","quick_settings_container","qs_tile_layout","sec_quick_qs_panel","qs_tile_page")&&r.width()>=dp(60))result.quickMarkers.add(new Rect(r));
+   if(one(id,"notification_stack_scroller","notification_list","notification_container","notification_stack_scroll_layout","notification_stack_scroller_container","notification_list_container","notification_content_container","notification_scroll_view","notification_panel_view","empty_shade_view","no_notifications","empty_shade_text","no_notifications_text","notification_settings_text","notification_settings_button","notification_setting_text","manage_notifications","manage_notification","notification_settings")&&r.width()>=dp(20))result.noticeMarkers.add(new Rect(r));
    CharSequence cls=n.getClassName();String cl=cls==null?"":cls.toString();
    boolean text=cl.endsWith("TextView")||cl.endsWith("TextClock")||cl.endsWith("Button");
    boolean header=r.top>=Math.max(panel.top,screen.top+dp(28))&&r.top<=panel.top+dp(180);
-   if(text&&header&&!id.isEmpty()&&result.ids.size()<24&&
-      (id.contains("clock")||id.contains("date")||id.contains("header")))result.ids.add(id);
+   if(!id.isEmpty()&&result.ids.size()<40&&(id.contains("clock")||id.contains("date")||id.contains("header")||id.contains("notification")||id.contains("shade")||id.startsWith("qs_")))result.ids.add(id);
    int kind=-1;
-   if(text&&header&&one(id,"clock","qs_clock","header_clock","qs_header_clock","shade_header_clock","notification_panel_clock","clock_text","date_time_clock"))kind=0;
-   if(text&&header&&one(id,"date","qs_date","header_date","qs_header_date","shade_header_date","date_view","date_text","date_time_date"))kind=1;
+   if(text&&header&&one(id,"clock","qs_clock","header_clock","qs_header_clock","shade_header_clock","notification_panel_clock","clock_text","date_time_clock","notification_clock","notification_header_clock","notification_shade_clock","notification_panel_header_clock"))kind=0;
+   if(text&&header&&one(id,"date","qs_date","header_date","qs_header_date","shade_header_date","date_view","date_text","date_time_date","notification_date","notification_header_date","notification_shade_date","notification_panel_header_date"))kind=1;
    if(text&&one(id,"no_notifications","empty_shade_text","no_notifications_text"))kind=2;
-   if(text&&one(id,"notification_settings_text","notification_settings_button","notification_setting_text"))kind=3;
+   if(text&&one(id,"notification_settings_text","notification_settings_button","notification_setting_text","manage_notifications","manage_notification"))kind=3;
    if(kind>=0&&r.width()>=dp(12)&&r.height()>=dp(10)&&r.height()<=dp(72)&&r.width()<=Math.min(panel.width(),dp(300))&&panel.contains(r)&&screen.contains(r)){
     boolean duplicate=false;for(Target t:result.targets)if(t.kind==kind&&Rect.intersects(t.box,r))duplicate=true;
     if(!duplicate&&result.targets.size()<12)result.targets.add(new Target(kind,r));
@@ -91,7 +94,7 @@ final class ShadeTextGradient {
    else{android.util.DisplayMetrics dm=service.getResources().getDisplayMetrics();screen=new Rect(0,0,dm.widthPixels,dm.heightPixels);}
    ArrayList<Target> selected=new ArrayList<>();
    LinkedHashSet<String> ids=new LinkedHashSet<>();
-   int q=0,n=0;
+   int q=0,n=0;boolean credential=false;boolean lockedNow=locked();
    // Only inspect the active, top-level SystemUI panel; never another app.
    List<AccessibilityWindowInfo> windows=service.getWindows();
    int activeOther=Integer.MIN_VALUE;
@@ -107,26 +110,34 @@ final class ShadeTextGradient {
     AccessibilityNodeInfo node=win.getRoot();if(node==null)continue;
     Scan result=new Scan();
     try{if(!sys(node))continue;scan(node,panel,screen,result,0);}finally{node.recycle();}
-    if(result.quickMarkers.isEmpty()&&result.noticeMarkers.isEmpty())continue;
+    if(result.credential){credential=true;continue;}
+    if(result.quickMarkers.isEmpty()&&result.noticeMarkers.isEmpty()&&result.targets.isEmpty())continue;
     activePanel=true;ids.addAll(result.ids);
     for(Target t:result.targets){
      boolean quick=nearby(result.quickMarkers,t),notice=nearby(result.noticeMarkers,t);
-     if(t.kind>=2){if(!notice)continue;t.quick=false;}
+     if(t.kind>=2){if(!notice||lockedNow)continue;t.quick=false;}
      else if(quick&&!notice)t.quick=true;
      else if(notice&&!quick)t.quick=false;
      else if(quick&&notice&&Math.min(screen.width(),screen.height())>=dp(600)){
       t.quick=t.box.centerX()>screen.centerX();
-     }else continue; // ambiguous panel on the cover display: leave it unchanged.
+     }else if(quick&&notice){
+      // A visible quick-settings container is positive evidence; use its header.
+      t.quick=true;
+     }else continue;
+     // On the keyguard allow only confirmed quick-settings header labels, never
+     // notification, settings-button or credential surfaces.
+     if(lockedNow&&(!t.quick||t.kind>=2||!quick))continue;
      if(t.quick)q++;else n++;
      if(selected.size()<8)selected.add(t);
     }
    }
+   if(credential){clear();report="驗證畫面：已隱藏實驗圖層";return;}
    RainbowGradient quick=new RainbowGradient(prefs,QUICK);
    RainbowGradient notice=prefs.getInt(NOTIFY+"mode",0)==4?quick:new RainbowGradient(prefs,NOTIFY);
    ArrayList<Target> render=new ArrayList<>();
    for(Target t:selected)if((t.quick?quick:notice).enabled())render.add(t);
    reconcile(render,quick,notice);
-   if(activePanel)report="快速設定標籤："+q+"｜通知標籤："+n+"｜繪製圖層："+views.size()+"\n標頭資源名稱："+(ids.isEmpty()?"未提供":ids.toString())+"\n只辨識系統元件位置，未讀取通知內容。";
+   if(activePanel)report=(lockedNow?"鎖屏":"已解鎖")+"｜快速設定標籤："+q+"｜通知標籤："+n+"｜繪製圖層："+views.size()+"\n系統資源名稱："+(ids.isEmpty()?"未提供":ids.toString())+"\n只辨識系統元件位置，未讀取通知內容。";
    if(activePanel)handler.postDelayed(checkTask,350);
   }catch(RuntimeException ex){clear();report="面板辨識失敗："+ex.getClass().getSimpleName();}
  }
@@ -153,20 +164,23 @@ final class ShadeTextGradient {
   Label(Context c,Target t){super(c);box=new Rect(t.box);kind=t.kind;quick=t.quick;}
   @Override protected void onDraw(Canvas canvas){
    super.onDraw(canvas);
-   if(!allowed()||spec==null||!spec.enabled())return;
+   if(!allowed()||spec==null||!spec.enabled()||(locked()&&(!quick||kind>=2)))return;
    String value;
    if(kind==0)value=DateFormat.format(DateFormat.is24HourFormat(getContext())?"HH:mm":"h:mm",new Date()).toString();
-   else if(kind==1)value=DateFormat.format("M月d日 EEE",new Date()).toString();
+   else if(kind==1)value=DateFormat.format("M月d日EEE",new Date()).toString();
    else value=kind==2?"無通知":"通知設定";
    int w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
-   p.setShader(null);p.setColor(prefs.getInt("shade_text_backdrop",0xff505050));p.setStyle(Paint.Style.FILL);
-   // Opaque local background prevents double text, not a native theme change.
-   canvas.drawRect(0,0,w,h,p);
-   p.setTypeface(Typeface.create("sans-serif",kind==0?Typeface.BOLD:Typeface.NORMAL));p.setTextAlign(Paint.Align.CENTER);
-   p.setTextSize(h*.76f);float tw=p.measureText(value);if(tw>w*.98f)p.setTextSize(p.getTextSize()*w*.98f/tw);
+   p.setShader(null);p.setStyle(Paint.Style.FILL);
+   int opacity=Math.max(0,Math.min(100,prefs.getInt("shade_text_backdrop_opacity",0)));
+   if(opacity>0){p.setColor(prefs.getInt("shade_text_backdrop",0xff505050));p.setAlpha(Math.round(opacity*255/100f));canvas.drawRect(0,0,w,h,p);}
+   p.setAlpha(255);
+   p.setTypeface(Typeface.create("sans-serif",kind<=1?Typeface.BOLD:Typeface.NORMAL));p.setTextAlign(Paint.Align.LEFT);
+   float factor=prefs.getInt(kind==0?"shade_text_clock_scale":"shade_text_date_scale",kind==0?80:76)/100f;
+   p.setTextSize(h*factor);float tw=p.measureText(value);if(tw>w*.99f)p.setTextSize(p.getTextSize()*w*.99f/tw);
    tw=p.measureText(value);float y=h*.5f-(p.ascent()+p.descent())*.5f;
-   spec.paint(p,Color.WHITE,(w-tw)*.5f,y+p.ascent(),tw,p.descent()-p.ascent(),0);
-   canvas.drawText(value,w*.5f,y,p);p.setShader(null);
+   float x=kind<=1?0:Math.max(0,(w-tw)*.5f);
+   spec.paint(p,Color.WHITE,x,y+p.ascent(),tw,p.descent()-p.ascent(),0);
+   canvas.drawText(value,x,y,p);p.setShader(null);
    if(isShown()&&getWindowVisibility()==View.VISIBLE)postInvalidateDelayed(spec.animated()?80L:1000L);
   }
  }

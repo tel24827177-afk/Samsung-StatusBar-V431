@@ -394,11 +394,15 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addGradientSettings(RainbowGradient.NAV,"三鍵");
         root = navGradientParent;
         LinearLayout shadeParent=beginSettingsSection("下拉面板／通知｜字體漸層（實驗）");
-        note("三星原廠文字不能直接換色。本測試僅在已解鎖、辨識到原廠面板標籤時繪製小型非觸控圖層；局部不透明底色可能與原面板不同。預設關閉，不讀取通知內容或密碼。");
+        note("TEST179：透明底色優先，原廠白字可能仍可見；可調整局部背景透明度及字體大小。鎖屏只允許已辨識的快速設定標頭，不修改解鎖機制或讀取通知內容。");
         addCheckBox(ShadeTextGradient.ENABLE,"啟用下拉面板字體實驗",false);
+        addCheckBox("shade_text_lock_quick","鎖屏下拉快速設定也顯示七彩",false);
         addGradientSettings(ShadeTextGradient.QUICK,"快速設定面板");
         addGradientSettings(ShadeTextGradient.NOTIFY,"通知面板");
         addGradientColor("shade_text_backdrop","實驗文字局部底色",0xff505050);
+        addSlider("shade_text_backdrop_opacity","局部底色不透明度（0＝透明）",0,0,100,"%");
+        addSlider("shade_text_clock_scale","下拉時間字體大小",80,50,100,"%");
+        addSlider("shade_text_date_scale","下拉日期及固定文字大小",76,50,100,"%");
         Button shadeDiag=new Button(this);shadeDiag.setText("查看最近下拉面板診斷");root.addView(shadeDiag);shadeDiag.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("下拉面板診斷").setMessage(ShadeTextGradient.report).setPositiveButton("確定",null).show());
         root=shadeParent;
         navigationSummary = label("", 15);
