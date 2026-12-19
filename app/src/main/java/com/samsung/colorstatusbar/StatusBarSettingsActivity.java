@@ -371,7 +371,15 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
 
         note("以下七色依原本順序循環。點選各色按鈕開啟 36 色色盤，選色或微調 RGB 後按套用立即儲存。");
         for (int i = 0; i < 7; i++) addRainbowEditor(i);
+        LinearLayout statusGradientParent = beginSettingsSection("狀態列｜時鐘式漸層色彩");
+        note("原本變色方式保留原有個別顏色與七彩開關。新漸層模式只影響時間、日期、星期、訊號及一般圖標，不修改電池原有圖案或背景。");
+        addGradientSettings(RainbowGradient.STATUS,"狀態列");
+        root = statusGradientParent;
         heading("底部七彩導覽列", 18);
+        LinearLayout navGradientParent = beginSettingsSection("底部三鍵｜時鐘式漸層色彩");
+        note("須開啟原本底部三鍵顯示總開關。此處僅改顏色，不會修改已校正的位置。");
+        addGradientSettings(RainbowGradient.NAV,"三鍵");
+        root = navGradientParent;
         navigationSummary = label("", 15);
         root.addView(navigationSummary);
         refreshNavigationSummary();
@@ -522,6 +530,28 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         state = label("狀態：等待啟動。若訊號或藍牙資料未顯示，請確認權限與系統限制。", 14);
         root.addView(state);
         setContentView(scroll);styleSettings(root);
+    }
+
+    private void addGradientSettings(String prefix,String title){
+        gradientChoice(prefix+"mode",title+"色彩模式",RainbowGradient.MODES);
+        gradientChoice(prefix+"palette",title+"漸層色盤",RainbowGradient.PALETTES);
+        addGradientColor(prefix+"fixed_color",title+"固定單色",Color.WHITE);
+        for(int i=0;i<3;i++)addGradientColor(prefix+"custom"+(i+1),title+"自訂色 "+(i+1),RainbowGradient.CUSTOM_DEFAULTS[i]);
+        addSlider(prefix+"speed",title+"流動速度",4,1,10,"");
+        gradientChoice(prefix+"direction",title+"流動方向",new String[]{"向右","向左","向下","向上"});
+    }
+    private void addGradientColor(String key,String name,int def){
+        Button b=new Button(this);colorButton(b,name,settings.getInt(key,def));root.addView(b);
+        b.setOnClickListener(v->showColorPicker(key,name,def,b));
+    }
+    private void gradientChoice(String key,String name,String[] values){
+        root.addView(label(name,15));Spinner spinner=new Spinner(this);
+        spinner.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,values));
+        spinner.setSelection(Math.max(0,Math.min(values.length-1,settings.getInt(key,0))));root.addView(spinner);
+        spinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(android.widget.AdapterView<?> p){}
+            public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){if(settings.getInt(key,0)!=pos)settings.edit().putInt(key,pos).apply();}
+        });
     }
 
     private void addRainbowEditor(int index) {

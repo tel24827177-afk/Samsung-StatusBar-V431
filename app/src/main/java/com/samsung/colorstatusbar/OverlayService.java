@@ -114,6 +114,9 @@ public class OverlayService extends AccessibilityService {
     // TEST54: independent opt-out for the second-stage optimizations.
     private boolean stage2Enabled;
     private boolean colorsDirty = true;
+    private RainbowGradient statusGradient,navGradient;
+    private void updateGradients(){statusGradient=new RainbowGradient(prefs,RainbowGradient.STATUS);navGradient=new RainbowGradient(prefs,RainbowGradient.NAV);}
+    private boolean gradientAnimation(){return (statusGradient!=null&&statusGradient.animated())||(navGradient!=null&&navGradient.animated());}
     private boolean cachedRainbowActive, cachedGlobalRainbow, cachedBackgroundRainbow, cachedBatteryFollow;
     private long cachedCycle;
     private int cachedOpacity;
@@ -127,6 +130,7 @@ public class OverlayService extends AccessibilityService {
     };
     private void refreshColorCache() {
         if (!colorsDirty) return;
+        updateGradients();
         cachedGlobalRainbow = show("rainbow_enabled", false);
         cachedBackgroundRainbow = show("rainbow_bg", false);
         cachedBatteryFollow = show("battery_follow_rainbow", false);
@@ -147,6 +151,11 @@ public class OverlayService extends AccessibilityService {
     }
     private void colorText(TextView view, int color) {
         if (!stage2Enabled || view.getCurrentTextColor() != color) view.setTextColor(color);
+    }
+    private void gradientText(TextView v,int legacy,int slot){
+        RainbowGradient s=statusGradient;boolean use=s!=null&&s.enabled();
+        colorText(v,use?(s.mode==3?s.fixed:Color.WHITE):legacy);
+        if(v instanceof RainbowGradient.TextTarget)((RainbowGradient.TextTarget)v).gradient(use?s:null,slot*.10f);
     }
     private boolean canRender() {
         if (prefs == null || !prefs.getBoolean("smart_power", true)) return true;
@@ -414,7 +423,7 @@ public class OverlayService extends AccessibilityService {
         @Override public void run() {
             if (overlay == null || !canRender()) return;
             applyColors(true);
-            if (isRainbowActive()) handler.postDelayed(this, RAINBOW_REFRESH_MS);
+            if (isRainbowActive()) handler.postDelayed(this, gradientAnimation()?80L:RAINBOW_REFRESH_MS);
         }
     };
 
@@ -500,6 +509,11 @@ public class OverlayService extends AccessibilityService {
     private void onSettingsChanged(String key) {
         if (!connected || prefs == null) return;
         colorsDirty = true;
+        if(key!=null&&key.startsWith("fx_")){
+            if(!canRender())return;
+            if(overlay!=null){applyColors();handler.removeCallbacks(rainbowTask);if(isRainbowActive())handler.post(rainbowTask);}
+            return;
+        }
         if (key != null && key.startsWith("navigation_")) {
             if ("navigation_native_probe".equals(key) || "navigation_inner_enabled".equals(key) || "navigation_outer_pixel_align".equals(key)) configureNativeNavigationProbe();
             if (key.startsWith("navigation_outer_pixel_")) pixelCorrectionCache.keySet().removeIf(k -> k.startsWith("outer:"));
@@ -572,7 +586,7 @@ public class OverlayService extends AccessibilityService {
         return StatusBarSettingsActivity.getIndividualColor(prefs, index);
     }
     private TextClock clock(String format, int size, int color) {
-        TextClock t = new TextClock(this);
+        TextClock t = new RainbowGradient.Clock(this);
         t.setFormat24Hour(format);
         t.setFormat12Hour(format);
         t.setIncludeFontPadding(false);
@@ -679,7 +693,7 @@ public class OverlayService extends AccessibilityService {
         LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(dp(cellSize), dp(cellSize));
         cellLp.setMargins(gap / 2, 0, 0, 0);
         indicators.addView(cellBars, cellLp);
-        networkType = new TextView(this);
+        networkType = new RainbowGradient.Label(this);
         networkType.setTextSize(opt("network_text_size", 12, 8, 22));
         networkType.setIncludeFontPadding(false);
         networkType.setSingleLine(true);
@@ -1044,7 +1058,8 @@ public class OverlayService extends AccessibilityService {
     }
 
     private boolean isRainbowActive() {
-        if (stage2Enabled) { refreshColorCache(); return cachedRainbowActive; }
+        if (stage2Enabled) { refreshColorCache(); return cachedRainbowActive||gradientAnimation(); }
+        if(gradientAnimation())return true;
         if (show("rainbow_enabled", false) || show("rainbow_bg", false)) return true;
         for (String key : StatusBarSettingsActivity.COLOR_KEYS)
             if (show("rainbow_item_" + key, false)) return true;
@@ -1076,6 +1091,7 @@ public class OverlayService extends AccessibilityService {
     private void applyColors(boolean animationOnly) {
         if (overlay == null || overlayBackground == null) return;
         if (stage2Enabled) refreshColorCache();
+        else if(colorsDirty||statusGradient==null){updateGradients();colorsDirty=false;}
         int opacity = stage2Enabled ? cachedOpacity : opt("background_opacity", 76, 0, 100);
         boolean bgRainbow = stage2Enabled ? (cachedBackgroundRainbow || cachedItemRainbow[0])
             : (show("rainbow_bg", false) || show("rainbow_item_" + StatusBarSettingsActivity.COLOR_KEYS[0], false));
@@ -1086,13 +1102,13 @@ public class OverlayService extends AccessibilityService {
             lastBackgroundColor = background;
             overlayBackground.setColor(background);
         }
-        if (shouldColor(hourMinute, animationOnly)) colorText(hourMinute, resolve(1, 0));
-        if (shouldColor(secondsView, animationOnly)) colorText(secondsView, resolve(2, 1));
-        if (shouldColor(dateView, animationOnly)) colorText(dateView, resolve(3, 2));
-        if (shouldColor(weekdayView, animationOnly)) colorText(weekdayView, resolve(9, 3));
-        if (shouldColor(wifiBars, animationOnly)) wifiBars.setColor(resolve(4, 4));
-        if (shouldColor(cellBars, animationOnly)) cellBars.setColor(resolve(5, 5));
-        if (shouldColor(networkType, animationOnly)) colorText(networkType, resolve(6, 6));
+        if (shouldColor(hourMinute, animationOnly)) gradientText(hourMinute, resolve(1, 0), 0);
+        if (shouldColor(secondsView, animationOnly)) gradientText(secondsView, resolve(2, 1), 1);
+        if (shouldColor(dateView, animationOnly)) gradientText(dateView, resolve(3, 2), 2);
+        if (shouldColor(weekdayView, animationOnly)) gradientText(weekdayView, resolve(9, 3), 3);
+        if (shouldColor(wifiBars, animationOnly)) {wifiBars.setColor(resolve(4, 4));wifiBars.setGradient(statusGradient,4*.10f);}
+        if (shouldColor(cellBars, animationOnly)) {cellBars.setColor(resolve(5, 5));cellBars.setGradient(statusGradient,5*.10f);}
+        if (shouldColor(networkType, animationOnly)) gradientText(networkType, resolve(6, 6), 6);
         if (shouldColor(batteryIcon, animationOnly)) {
             // The battery follows rainbow only when explicitly opted in.
             boolean follow = stage2Enabled ? cachedBatteryFollow : show("battery_follow_rainbow", false);
@@ -1101,17 +1117,17 @@ public class OverlayService extends AccessibilityService {
             batteryIcon.setNumberColor(follow ? resolve(10, 8) : savedColor(10));
             batteryIcon.setFillColor(follow ? resolve(11, 9) : savedColor(11));
         }
-        if (shouldColor(airplaneIcon, animationOnly)) airplaneIcon.setColor(resolve(12, 0));
-        if (shouldColor(alarmIcon, animationOnly)) alarmIcon.setColor(resolve(13, 1));
-        if (shouldColor(bluetoothIcon, animationOnly)) bluetoothIcon.setColor(resolve(14, 2));
-        if (shouldColor(soundIcon, animationOnly)) soundIcon.setColor(soundIcon.isShape(SymbolIcon.MUTE)
-            ? resolve(16, 4) : resolve(15, 3));
+        if (shouldColor(airplaneIcon, animationOnly)) {airplaneIcon.setColor(resolve(12, 0));airplaneIcon.setGradient(statusGradient,0*.10f);}
+        if (shouldColor(alarmIcon, animationOnly)) {alarmIcon.setColor(resolve(13, 1));alarmIcon.setGradient(statusGradient,1*.10f);}
+        if (shouldColor(bluetoothIcon, animationOnly)) {bluetoothIcon.setColor(resolve(14, 2));bluetoothIcon.setGradient(statusGradient,2*.10f);}
+        if (shouldColor(soundIcon, animationOnly)) {soundIcon.setColor(soundIcon.isShape(SymbolIcon.MUTE)
+            ? resolve(16, 4) : resolve(15, 3));soundIcon.setGradient(statusGradient, .3f);}
         // TEST41: NFC and cellular signal keep separate saved colors and rainbow toggles.
         // Their former shared slot 5 made both rainbow colors identical at every instant.
         // Slot 10 offsets NFC by ~half a seven-color cycle, without changing other icons.
-        if (shouldColor(nfcIcon, animationOnly)) nfcIcon.setColor(resolve(17, 10));
-        if (shouldColor(vpnIcon, animationOnly)) vpnIcon.setColor(resolve(18, 6));
-        if (shouldColor(dndIcon, animationOnly)) dndIcon.setColor(resolve(19, 7));
+        if (shouldColor(nfcIcon, animationOnly)) {nfcIcon.setColor(resolve(17, 10));nfcIcon.setGradient(statusGradient,10*.10f);}
+        if (shouldColor(vpnIcon, animationOnly)) {vpnIcon.setColor(resolve(18, 6));vpnIcon.setGradient(statusGradient,6*.10f);}
+        if (shouldColor(dndIcon, animationOnly)) {dndIcon.setColor(resolve(19, 7));dndIcon.setGradient(statusGradient,7*.10f);}
         colorNavigationOverlay();
     }
 
@@ -1152,6 +1168,8 @@ public class OverlayService extends AccessibilityService {
     }
 
     private void applyNavigationColors(NavigationColorView view) {
+        if(navGradient==null)updateGradients();
+        view.setGradient(navGradient,show("navigation_individual_colors",true));
         int recent = resolve(1, 0);
         if (show("navigation_individual_colors", true)) {
             // Same palette and cycle; separate phases approximately a third apart.
@@ -2508,6 +2526,8 @@ public class OverlayService extends AccessibilityService {
         private final boolean wifi;
         private int color = 0xFFFFFFFF;
         private int level;
+        private RainbowGradient gradient;private float phase;
+        void setGradient(RainbowGradient value,float offset){if(gradient==value&&phase==offset&&(value==null||!value.animated()))return;gradient=value;phase=offset;invalidate();}
         SignalBars(Context context, boolean wifi) { super(context); this.wifi = wifi; }
         void setLevel(int value) {
             int next = Math.max(0, Math.min(4, value));
@@ -2524,7 +2544,7 @@ public class OverlayService extends AccessibilityService {
             if (!wifi) {
                 paint.setStyle(Paint.Style.FILL);
                 for (int i = 0; i < 4; i++) {
-                    paint.setColor(color);
+                    if(gradient!=null)gradient.paint(paint,color,0,0,24,24,phase);else {paint.setShader(null);paint.setColor(color);}
                     paint.setAlpha(i < level ? 255 : 58);
                     float x = 2f + i * 5.2f;
                     float y = 18f - i * 4f;
@@ -2534,19 +2554,19 @@ public class OverlayService extends AccessibilityService {
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(2.7f);
                 for (int ring = 3; ring >= 1; ring--) {
-                    paint.setColor(color);
+                    if(gradient!=null)gradient.paint(paint,color,0,0,24,24,phase);else {paint.setShader(null);paint.setColor(color);}
                     paint.setAlpha(level >= ring + 1 ? 255 : 58);
                     float r = ring * 4.8f;
                     canvas.drawArc(new RectF(12f - r, 20f - r, 12f + r, 20f + r),
                         220f, 100f, false, paint);
                 }
                 paint.setStyle(Paint.Style.FILL);
-                paint.setColor(color);
+                if(gradient!=null)gradient.paint(paint,color,0,0,24,24,phase);else {paint.setShader(null);paint.setColor(color);}
                 paint.setAlpha(level > 0 ? 255 : 58);
                 canvas.drawCircle(12f, 20f, 2f, paint);
             }
             paint.setStyle(Paint.Style.FILL);
-            paint.setAlpha(255);
+            paint.setAlpha(255);paint.setShader(null);
             canvas.restore();
         }
     }
@@ -3502,6 +3522,8 @@ if (style == 37) {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private int shape;
         private int color = 0xFFCE93D8;
+        private RainbowGradient gradient;private float phase;
+        void setGradient(RainbowGradient value,float offset){if(gradient==value&&phase==offset&&(value==null||!value.animated()))return;gradient=value;phase=offset;invalidate();}
         SymbolIcon(Context context, int s) { super(context); shape=s; }
         void setShape(int s) { if (shape != s) { shape=s; invalidate(); } }
         boolean isShape(int s) { return shape == s; }
@@ -3519,7 +3541,7 @@ if (style == 37) {
             super.onDraw(c);
             if (getWidth() <= 0 || getHeight() <= 0) return;
             c.save(); c.scale(getWidth()/24f, getHeight()/24f);
-            paint.setColor(color); paint.setStyle(Paint.Style.STROKE);
+            if(gradient!=null)gradient.paint(paint,color,0,0,24,24,phase);else {paint.setShader(null);paint.setColor(color);} paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(2f); paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
             switch (shape) {
@@ -3558,7 +3580,7 @@ if (style == 37) {
                     c.drawCircle(12,12,9,paint); segment(c,7,12,17,12);
                     break;
             }
-            c.restore();
+            paint.setShader(null);c.restore();
         }
     }
 }

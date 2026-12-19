@@ -11,6 +11,9 @@ final class NavigationColorView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path back = new Path();
     private final int[] colors = new int[3];
+    private RainbowGradient gradient;private boolean separatePhase;
+    void setGradient(RainbowGradient s,boolean separate){if(gradient==s&&separatePhase==separate&&(s==null||!s.animated()))return;gradient=s;separatePhase=separate;invalidate();}
+    private void paintColor(int index,float x,float y){if(gradient!=null)gradient.paint(paint,colors[index],x-size/2,y-size/2,size,size,separatePhase?index/3f:0);else{paint.setShader(null);paint.setColor(colors[index]);}}
     private float size, spread, vertical;
     // TEST104: retain TEST103 stroke widths; move home and back 2 physical pixels left/up.
     private float referenceScale = 1f;
@@ -202,21 +205,21 @@ final class NavigationColorView extends View {
         float backX = backCenterX();
         float homeX = homeCenterX();
         paint.setStrokeWidth(recentStroke());
-        paint.setColor(colors[0]);
+        paintColor(0,recentX,y);
         float gap = recentGap();
         float recentHalfHeight = Math.max(2f,size*.44f - 2f * referenceScale + fine[0][3]/2f);
         for (int i=-1; i<=1; i++) {
             float x = recentX + i * gap;
             canvas.drawLine(x, y-recentHalfHeight, x, y+recentHalfHeight, paint);
         }
-        paint.setColor(colors[1]);
+        paintColor(1,homeX,homeCenterY());
         paint.setStrokeWidth(homeStroke());
         float r = Math.max(2f, size*.43f - 2f * referenceScale);
         float hw = Math.max(2f,r + fine[1][2]/2f), hh = Math.max(2f,r + fine[1][3]/2f);
         float corner = Math.max(0f,Math.min(Math.min(hw,hh),r*.65f+homeCorner));
         y = homeCenterY();
         canvas.drawRoundRect(homeX-hw,y-hh,homeX+hw,y+hh,corner,corner,paint);
-        paint.setColor(colors[2]);
+        paintColor(2,backX,backCenterY());
         paint.setStrokeWidth(Math.max(1f,size*.105f - 3f * referenceScale + fine[2][4] + 1f));
         y = backCenterY();
         float bw = Math.max(2f,size*.22f - 2f * referenceScale + fine[2][2]/2f);
@@ -225,6 +228,6 @@ final class NavigationColorView extends View {
         back.moveTo(backX+bw,y-bh);
         back.lineTo(backX-bw,y);
         back.lineTo(backX+bw,y+bh);
-        canvas.drawPath(back,paint);
+        canvas.drawPath(back,paint);paint.setShader(null);
     }
 }
