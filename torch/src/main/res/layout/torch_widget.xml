@@ -2,8 +2,8 @@
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="@android:color/transparent">
     <ImageView android:id="@+id/torch_widget_button"
-        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:layout_width="@dimen/torch_widget_icon_size" android:layout_height="@dimen/torch_widget_icon_size"
         android:layout_gravity="center" android:scaleType="fitCenter"
-        android:padding="2dp" android:src="@drawable/torch_launcher"
+        android:padding="0dp" android:src="@drawable/torch_launcher"
         android:contentDescription="七彩手電筒開關"/>
 </FrameLayout>
