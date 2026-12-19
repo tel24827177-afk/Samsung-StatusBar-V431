@@ -165,7 +165,7 @@ public class OverlayService extends AccessibilityService {
         if (info == null) return;
         int flags = android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
             | android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
-        int next = (show("navigation_native_probe", false) || show("navigation_inner_enabled", false) || show("navigation_outer_pixel_align",false)) ? info.flags | flags : info.flags & ~flags;
+        int next = (show("navigation_native_probe", false) || show("navigation_inner_enabled", false) || show("navigation_outer_pixel_align",false) || getSharedPreferences(RainbowLockClock.PREF,MODE_PRIVATE).getBoolean("enabled",false)) ? info.flags | flags : info.flags & ~flags;
         if (next != info.flags) { info.flags = next; setServiceInfo(info); }
         nativeNavigationBucket = -2;
         if (!show("navigation_native_probe", false)) nativeNavigationReport = "原廠座標診斷未啟用";
@@ -421,6 +421,7 @@ public class OverlayService extends AccessibilityService {
     };
 
     private RainbowLockClock lockClock;
+    private final SharedPreferences.OnSharedPreferenceChangeListener clockProbeListener=(p,k)->{if("enabled".equals(k))configureNativeNavigationProbe();};
     @Override public void onCreate() {
         super.onCreate();
         prefs = getSharedPreferences(StatusBarSettingsActivity.class.getName(), MODE_PRIVATE);
@@ -433,6 +434,7 @@ public class OverlayService extends AccessibilityService {
         connected = true;
         if(lockClock==null) lockClock=new RainbowLockClock(this);
         lockClock.wake();
+        getSharedPreferences(RainbowLockClock.PREF,MODE_PRIVATE).registerOnSharedPreferenceChangeListener(clockProbeListener);
         stage2Enabled = prefs.getBoolean("smart_power_stage2", true);
         colorsDirty = true;
         prefs.registerOnSharedPreferenceChangeListener(settingsListener);
@@ -2495,7 +2497,7 @@ public class OverlayService extends AccessibilityService {
     }
     @Override public void onDestroy() { cleanup(); super.onDestroy(); }
     private void cleanup() {
-        if(lockClock!=null){lockClock.close();lockClock=null;}
+        if(lockClock!=null){getSharedPreferences(RainbowLockClock.PREF,MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(clockProbeListener);lockClock.close();lockClock=null;}
         if (powerReceiverRegistered) {
             try { unregisterReceiver(powerReceiver); } catch (IllegalArgumentException ignored) {}
             powerReceiverRegistered = false;
