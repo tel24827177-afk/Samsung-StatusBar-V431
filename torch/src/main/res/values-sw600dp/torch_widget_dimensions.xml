@@ -1,5 +1,5 @@
 <resources>
-    <dimen name="torch_widget_icon_size">70dp</dimen>
+    <dimen name="torch_widget_icon_size">56dp</dimen>
     <dimen name="torch_widget_offset_left">0dp</dimen>
     <dimen name="torch_widget_offset_right">0dp</dimen>
     <dimen name="torch_widget_offset_top">2dp</dimen>
