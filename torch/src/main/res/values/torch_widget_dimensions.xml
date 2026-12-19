@@ -4,5 +4,5 @@
     <dimen name="torch_widget_offset_left">0dp</dimen>
     <dimen name="torch_widget_offset_right">10dp</dimen>
     <dimen name="torch_widget_offset_top">0dp</dimen>
-    <dimen name="torch_widget_offset_bottom">5dp</dimen>
+    <dimen name="torch_widget_offset_bottom">10dp</dimen>
 </resources>
