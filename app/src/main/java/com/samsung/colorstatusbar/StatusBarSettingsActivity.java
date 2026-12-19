@@ -215,10 +215,19 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addCheckBox("smart_power_stage3", "七彩邊框高效率繪圖", true);
         note("以快取漸層取代逐段繪圖，維持原本40毫秒更新及流動速度。固定色不持續重繪；若色彩或方向不符合原本效果，可關閉此選項切回舊引擎。");
         heading("位置、大小與間距", 18);
-        addSlider("left", "左側邊距", 12, 0, 80, " dp");
-        addSlider("right", "右側邊距", 12, 0, 80, " dp");
+        LinearLayout outerMarginParent=beginSettingsSection("外螢幕｜狀態列邊距");
+        addStatusMarginSliders("outer");
+        root=outerMarginParent;
+        LinearLayout innerMarginParent=beginSettingsSection("內螢幕｜狀態列邊距");
+        addStatusMarginSliders("inner");
+        root=innerMarginParent;
+        note("內外螢幕分開儲存。左側數值增加，整組時間日期向右；右側增加，訊號與電池向左；上方增加，整排向下。未調整的項目沿用舊版共同邊距。");
+        LinearLayout commonMarginParent=beginSettingsSection("原本共同邊距（未設定獨立值時使用）");
+        addSlider("left", "共同左側邊距", 12, 0, 80, " dp");
+        addSlider("right", "共同右側邊距", 12, 0, 80, " dp");
+        addSlider("top_edge_gap", "共同上方間距", 4, 0, 16, " dp");
+        root=commonMarginParent;
         addSlider("height", "狀態列高度", 44, 24, 90, " dp");
-        addSlider("top_edge_gap", "頂部七彩燈保留空間", 4, 0, 16, " dp");
         addSlider("icon_spacing", "各圖標間距", 3, 0, 15, " dp");
         addSlider("battery_spacing", "訊號和電池的額外間距", 10, 0, 30, " dp");
         addSlider("other_icon_size", "藍牙／鬧鐘／震動等圖標大小", 19, 12, 34, " dp");
@@ -536,6 +545,14 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         setContentView(scroll);styleSettings(root);
     }
 
+    private void addStatusMarginSliders(String profile){
+        String prefix="status_margin_"+profile+"_";
+        addSlider(prefix+"left","左側間距（時間／日期／星期）",settings.getInt("left",12),0,80," dp");
+        addSlider(prefix+"right","右側間距（訊號／電池）",settings.getInt("right",12),0,80," dp");
+        addSlider(prefix+"top_edge_gap","上方間距（整排上下）",settings.getInt("top_edge_gap",4),0,16," dp");
+        Button reset=new Button(this);reset.setText("恢復原本共同邊距");root.addView(reset);
+        reset.setOnClickListener(v->{settings.edit().remove(prefix+"left").remove(prefix+"right").remove(prefix+"top_edge_gap").apply();recreate();});
+    }
     private void addGradientSettings(String prefix,String title){
         gradientChoice(prefix+"mode",title+"色彩模式",RainbowGradient.BATTERY.equals(prefix)?new String[]{"原本變色方式","動態漸層","固定漸層","固定單色","跟隨狀態列漸層"}:RainbowGradient.MODES);
         gradientChoice(prefix+"palette",title+"漸層色盤",RainbowGradient.PALETTES);

@@ -514,6 +514,9 @@ public class OverlayService extends AccessibilityService {
     private void onSettingsChanged(String key) {
         if (!connected || prefs == null) return;
         colorsDirty = true;
+        if(key!=null&&(key.startsWith("status_margin_")||key.equals("left")||key.equals("right")||key.equals("top_edge_gap"))){
+            updateStatusMargins();return;
+        }
         if(key!=null&&key.startsWith("fx_")){
             if(!canRender())return;
             if(overlay!=null){applyColors();handler.removeCallbacks(rainbowTask);if(isRainbowActive())handler.post(rainbowTask);}
@@ -622,12 +625,39 @@ public class OverlayService extends AccessibilityService {
         }
     }
 
+    // TEST177: margins are independently saved for the two physical displays.
+    // Unset profile values inherit the original common settings.
+    private String statusMarginProfile(int[] screen) {
+        return Math.min(screen[0],screen[1]) >= dp(600) ? "inner" : "outer";
+    }
+    private int statusMargin(String side,String profile,int def,int max) {
+        return opt("status_margin_"+profile+"_"+side,opt(side,def,0,max),0,max);
+    }
+    private void applyStatusMargins(WindowManager.LayoutParams params,int[] screen) {
+        String profile=statusMarginProfile(screen);
+        int left=statusMargin("left",profile,12,80);
+        int right=statusMargin("right",profile,12,80);
+        int top=statusMargin("top_edge_gap",profile,4,16);
+        int minWidth=Math.min(screen[0],dp(110));
+        int leftPx=Math.min(dp(left),Math.max(0,screen[0]-minWidth));
+        int rightPx=Math.min(dp(right),Math.max(0,screen[0]-minWidth-leftPx));
+        params.width=Math.max(minWidth,screen[0]-leftPx-rightPx);
+        params.x=leftPx;
+        params.y=dp(top);
+    }
+    private void updateStatusMargins(){
+        if(overlay==null||wm==null||!canRender())return;
+        if(!(overlay.getLayoutParams() instanceof WindowManager.LayoutParams))return;
+        WindowManager.LayoutParams params=(WindowManager.LayoutParams)overlay.getLayoutParams();
+        int width=params.width,x=params.x,y=params.y;
+        applyStatusMargins(params,getScreenSize());
+        if(width==params.width&&x==params.x&&y==params.y)return;
+        try{wm.updateViewLayout(overlay,params);if(dateAndTime!=null)dateAndTime.post(this::fitDateToSpace);}
+        catch(RuntimeException ignored){params.width=width;params.x=x;params.y=y;}
+    }
     private void showOverlay() {
         removeOverlay();
-        int left = opt("left", 12, 0, 80);
-        int right = opt("right", 12, 0, 80);
         int height = opt("height", 44, 24, 90);
-        int topEdgeGap = opt("top_edge_gap", 4, 0, 16);
 
         overlay = new LinearLayout(this);
         overlay.setOrientation(LinearLayout.HORIZONTAL);
@@ -769,22 +799,15 @@ public class OverlayService extends AccessibilityService {
         int screenWidth = screen[0];
         lastDisplayWidth = screenWidth;
         lastDisplayHeight = screen[1];
-        int widthPx = Math.max(dp(110), screenWidth - dp(left + right));
-        widthPx = Math.min(screenWidth, widthPx);
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
-            widthPx, dp(height), WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            screenWidth, dp(height), WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                 | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                 | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.LEFT;
-        params.x = dp(left);
-        // Accessibility overlay coordinates start at the top edge; try drawing
-        // over the visible stock status bar while still letting touch pass through.
-        // The first few pixels are left uncovered for third-party edge lighting.
-        // Android still decides which overlay is actually on top.
-        params.y = dp(topEdgeGap);
+        applyStatusMargins(params,screen);
         try {
             overlay.setOnApplyWindowInsetsListener((view, insets) -> {
                 if (connected && overlay == view && !geometryCheckPending && isScreenInteractive()) {
