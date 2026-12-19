@@ -390,13 +390,12 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         root = batteryGradientParent;
         heading("下拉面板與通知", 18);
         LinearLayout shadeParent=beginSettingsSection("下拉面板／通知｜字體漸層（實驗）");
-        note("TEST180：透明底色優先，原廠白字可能仍可見；可調整局部背景透明度及字體大小。鎖屏只允許已辨識的快速設定標頭，不修改解鎖機制或讀取通知內容。");
+        note("TEST181：透明底色優先，原廠白字可能仍可見；可調整局部背景透明度及字體大小。鎖屏只允許已辨識的快速設定標頭，不修改解鎖機制或讀取通知內容。");
         addCheckBox(ShadeTextGradient.ENABLE,"啟用下拉面板字體實驗",false);
         addCheckBox("shade_text_lock_quick","鎖屏下拉快速設定也顯示七彩",false);
         addGradientSettings(ShadeTextGradient.QUICK,"快速設定面板");
         addGradientSettings(ShadeTextGradient.NOTIFY,"通知面板");
-        addGradientColor("shade_text_backdrop","實驗文字局部底色",0xff505050);
-        addSlider("shade_text_backdrop_opacity","局部底色不透明度（0＝透明）",0,0,100,"%");
+        addGradientColor("shade_text_backdrop","實驗文字局部底色／透明度",0xff505050);
         addSlider("shade_text_clock_scale","下拉時間字體大小",80,50,100,"%");
         addSlider("shade_text_date_scale","下拉日期及固定文字大小",76,50,100,"%");
         Button shadeDiag=new Button(this);shadeDiag.setText("查看最近下拉面板診斷");root.addView(shadeDiag);shadeDiag.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("下拉面板診斷").setMessage(ShadeTextGradient.report).setPositiveButton("確定",null).show());
@@ -575,7 +574,9 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         gradientChoice(prefix+"direction",title+"流動方向",new String[]{"向右","向左","向下","向上"});
     }
     private void addGradientColor(String key,String name,int def){
-        Button b=new Button(this);colorButton(b,name,settings.getInt(key,def));root.addView(b);
+        Button b=new Button(this);colorButton(b,name,settings.getInt(key,def));
+        if("shade_text_backdrop".equals(key)) backdropButton(b,name,settings.getInt(key,def),settings.getInt("shade_text_backdrop_opacity",0));
+        root.addView(b);
         b.setOnClickListener(v->showColorPicker(key,name,def,b));
     }
     private void gradientChoice(String key,String name,String[] values){
@@ -604,7 +605,28 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
   chip.setColor(color);chip.setCornerRadius(dp(4));chip.setStroke(dp(1),0xff888888);chip.setBounds(0,0,dp(26),dp(26));
   b.setCompoundDrawables(chip,null,null,null);b.setCompoundDrawablePadding(dp(8));
  }
+ private android.graphics.drawable.Drawable alphaSwatch(int color,int opacity){
+  final int alpha=Math.round(Math.max(0,Math.min(100,opacity))*255f/100f);
+  return new android.graphics.drawable.Drawable(){
+   private final android.graphics.Paint p=new android.graphics.Paint();
+   @Override public void draw(android.graphics.Canvas c){android.graphics.Rect r=getBounds();int step=Math.max(1,dp(7));int save=c.save();c.clipRect(r);
+    for(int y=r.top;y<r.bottom;y+=step)for(int x=r.left;x<r.right;x+=step){p.setColor((((x-r.left)/step+(y-r.top)/step)&1)==0?0xffeeeeee:0xffa0a0a0);c.drawRect(x,y,x+step,y+step,p);}
+    p.setColor((color&0xffffff)|(alpha<<24));c.drawRect(r,p);c.restoreToCount(save);
+   }
+   @Override public void setAlpha(int a){} @Override public void setColorFilter(android.graphics.ColorFilter f){}
+   @Override public int getOpacity(){return android.graphics.PixelFormat.OPAQUE;}
+  };
+ }
+ private void backdropButton(Button b,String label,int color,int opacity){
+  opacity=Math.max(0,Math.min(100,opacity));
+  b.setText(label+"  "+hexColor(color)+"｜透明 "+(100-opacity)+"%");
+  android.graphics.drawable.Drawable chip=alphaSwatch(color,opacity);chip.setBounds(0,0,dp(26),dp(26));
+  b.setCompoundDrawables(chip,null,null,null);b.setCompoundDrawablePadding(dp(8));
+ }
  private void showColorPicker(String key,String label,int def,Button target){
+  final boolean backdrop="shade_text_backdrop".equals(key);
+  final int originalOpacity=backdrop?Math.max(0,Math.min(100,settings.getInt("shade_text_backdrop_opacity",0))):100;
+  final int[] opacity={originalOpacity};
   final int original=settings.getInt(key,def);
   final int[] selected={original};
   final boolean[] updating={false};
@@ -614,6 +636,9 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
   TextView before=new TextView(this),after=new TextView(this);
   for(TextView sw:new TextView[]{before,after}){sw.setGravity(android.view.Gravity.CENTER);sw.setTextSize(14);sw.setMinHeight(dp(52));samples.addView(sw,new LinearLayout.LayoutParams(0,dp(58),1));}
   before.setText("目前 "+hexColor(original));before.setBackgroundColor(original);before.setTextColor(contrast(original));
+  if(backdrop){before.setText("目前 "+hexColor(original)+"\n透明 "+(100-originalOpacity)+"%");before.setBackground(alphaSwatch(original,originalOpacity));before.setTextColor(contrast(blendPreview(original,originalOpacity)));}
+  final TextView alphaLabel=new TextView(this);
+  final SeekBar alphaBar=new SeekBar(this);alphaBar.setMax(100);
   TextView tip=new TextView(this);tip.setText("點選色塊，或使用下方拉桿微調任意顏色");panel.addView(tip);
   int[] colors={
    0xffffebee,0xffffe0b2,0xfffff9c4,0xffdcedc8,0xffb2ebf2,0xffe1bee7,
@@ -630,6 +655,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
   final Runnable sync=()->{
    updating[0]=true;
    int c=selected[0];after.setText("選擇 "+hexColor(c));after.setBackgroundColor(c);after.setTextColor(contrast(c));
+   if(backdrop){after.setText("選擇 "+hexColor(c)+"\n透明 "+(100-opacity[0])+"%");after.setBackground(alphaSwatch(c,opacity[0]));after.setTextColor(contrast(blendPreview(c,opacity[0])));alphaBar.setProgress(100-opacity[0]);alphaLabel.setText("透明度："+(100-opacity[0])+"%（100%＝完全透明）");}
    int[] values={android.graphics.Color.red(c),android.graphics.Color.green(c),android.graphics.Color.blue(c)};
    String[] names={"紅 R","綠 G","藍 B"};
    for(int i=0;i<3;i++){bars[i].setProgress(values[i]);labels[i].setText(names[i]+"："+values[i]);}
@@ -659,6 +685,10 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
     public void onProgressChanged(SeekBar b,int progress,boolean user){if(!user||updating[0])return;int[] rgb={android.graphics.Color.red(selected[0]),android.graphics.Color.green(selected[0]),android.graphics.Color.blue(selected[0])};rgb[index]=progress;selected[0]=android.graphics.Color.rgb(rgb[0],rgb[1],rgb[2]);sync.run();}
    });
   }
+  if(backdrop){panel.addView(alphaLabel);panel.addView(alphaBar);alphaBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+   public void onStartTrackingTouch(SeekBar b){} public void onStopTrackingTouch(SeekBar b){}
+   public void onProgressChanged(SeekBar b,int progress,boolean user){if(user&&!updating[0]){opacity[0]=100-progress;sync.run();}}
+  });}
   TextView code=new TextView(this);code.setText("色碼（可選填）");panel.addView(code);panel.addView(hex);
   hex.addTextChangedListener(new android.text.TextWatcher(){
    public void beforeTextChanged(CharSequence s,int st,int count,int after){}
@@ -671,15 +701,17 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
   android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle(label+"｜自訂色盤").setView(scroll)
    .setNegativeButton("取消",null).setNeutralButton("還原原色",null).setPositiveButton("套用",null).create();
   dialog.setOnShowListener(d->{
-   dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{selected[0]=original;sync.run();});
+   dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{selected[0]=original;opacity[0]=originalOpacity;sync.run();});
    dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
     String t=hex.getText().toString().trim();if(!t.matches("#?[0-9a-fA-F]{6}")){hex.setError("請選色或輸入 6 位色碼");return;}
-    settings.edit().putInt(key,selected[0]).apply();colorButton(target,label,selected[0]);refreshPreview();dialog.dismiss();
+    android.content.SharedPreferences.Editor edit=settings.edit().putInt(key,selected[0]);if(backdrop)edit.putInt("shade_text_backdrop_opacity",opacity[0]);edit.apply();
+    if(backdrop)backdropButton(target,label,selected[0],opacity[0]);else colorButton(target,label,selected[0]);refreshPreview();dialog.dismiss();
    });
   });
   dialog.show();
   if(dialog.getWindow()!=null)dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
  }
+ private int blendPreview(int c,int opacity){float a=opacity/100f;return android.graphics.Color.rgb(Math.round(android.graphics.Color.red(c)*a+199*(1-a)),Math.round(android.graphics.Color.green(c)*a+199*(1-a)),Math.round(android.graphics.Color.blue(c)*a+199*(1-a)));}
  private int contrast(int c){return (android.graphics.Color.red(c)*299+android.graphics.Color.green(c)*587+android.graphics.Color.blue(c)*114)>145000?0xff111111:0xffffffff;}
 
     private void applyChosenColor(int color) {
