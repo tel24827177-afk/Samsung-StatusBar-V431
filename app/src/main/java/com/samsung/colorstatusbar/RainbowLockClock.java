@@ -9,6 +9,6 @@ final class RainbowLockClock {
   private final SharedPreferences prefs;private final LockClockArtwork painter=new LockClockArtwork();private String prefix="outer_";
   ClockView(Context c,SharedPreferences p){super(c);prefs=p;}
   void profile(String p){prefix=p;invalidate();}
-  @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);painter.draw(canvas,getWidth(),getHeight(),prefs,prefix);if(isShown())postInvalidateDelayed(prefs.getInt("mode",0)==0?50:1000);}
+  @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);painter.draw(canvas,getWidth(),getHeight(),prefs,prefix);if(isShown())postInvalidateDelayed(LockClockArtwork.animated(prefs)?50:1000);}
  }
 }
