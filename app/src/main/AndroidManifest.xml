@@ -17,12 +17,19 @@
 <queries>
  <package android:name="tw.rainbow.torch"/>
  <package android:name="tw.rainbow.crystaltorch"/>
+ <package android:name="tw.rainbow.iconpack.glass"/>
+ <package android:name="tw.rainbow.iconpack.crystal"/>
+ <package android:name="tw.rainbow.iconpack.luxe"/>
+ <package android:name="tw.rainbow.iconpack.aurora"/>
+ <package android:name="tw.rainbow.iconpack.diamond"/>
+ <package android:name="tw.rainbow.iconpack.neon"/>
+ <package android:name="tw.rainbow.iconpack.pearl"/>
  <package android:name="com.samsung.android.themedesigner"/>
  <package android:name="com.samsung.android.themestore"/>
  <package android:name="com.samsung.android.goodlock"/>
  <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
 </queries>
-<application android:icon="@drawable/rainbow_android_launcher" android:roundIcon="@drawable/rainbow_android_launcher" android:label="三星狀態列.邊框.電池圖標.智慧省電.影片動態桌布.下載器V431-154" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="false">
+<application android:icon="@drawable/rainbow_android_launcher" android:roundIcon="@drawable/rainbow_android_launcher" android:label="三星狀態列.邊框.電池圖標.智慧省電.影片動態桌布.下載器V431-164" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="false">
 <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
 <service android:name=".EdgeService" android:exported="false" />
 <service android:name=".EdgeNotificationListener" android:label="八色邊框通知偵測" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true"><intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter></service>

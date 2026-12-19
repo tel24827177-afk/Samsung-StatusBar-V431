@@ -1,0 +1,27 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'tw.rainbow.iconpack'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'tw.rainbow.iconpack'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0-TEST164'
+    }
+    flavorDimensions += 'style'
+    productFlavors {
+        glass { dimension 'style'; applicationIdSuffix '.glass'; manifestPlaceholders = [packLabel:'原版玻璃'] }
+        crystal { dimension 'style'; applicationIdSuffix '.crystal'; manifestPlaceholders = [packLabel:'立體水晶'] }
+        luxe { dimension 'style'; applicationIdSuffix '.luxe'; manifestPlaceholders = [packLabel:'七彩水晶玻璃'] }
+        aurora { dimension 'style'; applicationIdSuffix '.aurora'; manifestPlaceholders = [packLabel:'七彩極光漸層'] }
+        diamond { dimension 'style'; applicationIdSuffix '.diamond'; manifestPlaceholders = [packLabel:'七彩鑽石琉璃'] }
+        neon { dimension 'style'; applicationIdSuffix '.neon'; manifestPlaceholders = [packLabel:'七彩霓虹能量'] }
+        pearl { dimension 'style'; applicationIdSuffix '.pearl'; manifestPlaceholders = [packLabel:'七彩珍珠幻彩'] }
+    }
+    ['glass','crystal','luxe','aurora','diamond','neon','pearl'].each { style ->
+        sourceSets.getByName(style).res.srcDir(layout.buildDirectory.dir("generated/packs/"+style+"/res"))
+        sourceSets.getByName(style).assets.srcDir(layout.buildDirectory.dir("generated/packs/"+style+"/assets"))
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

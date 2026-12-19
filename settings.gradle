@@ -4,3 +4,5 @@ rootProject.name='SamsungStatusAndEdgeV430MergedTest'
 include ':app'
 
 include ':torch'
+
+include ':iconpacks'

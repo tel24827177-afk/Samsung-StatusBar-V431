@@ -28,8 +28,13 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
     private RadioGroup iconStyle;
     private CheckBox originalArtwork;
     private static final int EXPORT_BOTH=1471;
+    private static final String[] STYLES={"glass","crystal","luxe","aurora","diamond","neon","pearl"};
+    private static final String[] TITLES={"原版玻璃","立體水晶","七彩水晶玻璃","七彩極光漸層","七彩鑽石琉璃","七彩霓虹能量","七彩珍珠幻彩"};
+    private String selectedStyle(){int i=iconStyle==null?1:iconStyle.getCheckedRadioButtonId()-301;return STYLES[Math.max(0,Math.min(6,i))];}
+    private String styleTitle(String style){for(int i=0;i<STYLES.length;i++)if(STYLES[i].equals(style))return TITLES[i];return TITLES[1];}
+    private void applySelected(){String style=selectedStyle();String pkg="tw.rainbow.iconpack."+style; boolean installed;try{getPackageManager().getApplicationInfo(pkg,0);installed=true;}catch(Exception e){installed=false;}new AlertDialog.Builder(this).setTitle("套用 "+styleTitle(style)).setMessage((installed?"已安裝獨立圖示包。":"尚未偵測到此獨立圖示包，請先安裝對應 APK。")+"\n主題公園 → 圖示 → 建立新項目 → 圖示包 → 選擇「"+styleTitle(style)+"」→ 儲存 → 套用。此按鈕只開啟主題公園，不會直接改寫系統主題。\n若找不到圖示包，可使用單張 PNG 匯出手動指定。 ").setPositiveButton("開啟主題公園",(d,w)->openPark()).setNegativeButton("取消",null).show();}
     private final Map<String,ComponentName> originalComponents=new HashMap<>();
-    private final Map<Boolean,Bitmap> plates=new HashMap<>();
+    private final Map<String,Bitmap> plates=new HashMap<>();
     private final Map<String,String> artworkStatus=new java.util.concurrent.ConcurrentHashMap<>();
     private RadioGroup ratio, format;
     private ImageView preview;
@@ -43,8 +48,8 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         loadOriginalComponents();
         ScrollView scroll=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
         button("‹ 返回",()->finish());
-        info("七彩玻璃煙火主題｜TEST154",24);
-        info("原圖案資源匯入版：原版玻璃與立體水晶各 127 款。可在本機讀取已安裝 APP 圖示並合成兩種玻璃外框。原有煙火桌布不變。主題素材與原有狀態列、三鍵導覽及七彩邊框分離；不會自動套用或改寫任何原有設定。",15);
+        info("七彩玻璃煙火主題｜TEST164",24);
+        info("原圖案資源匯入版：七種風格各 127 款。可在本機讀取已安裝 APP 圖示並合成不同外框。原有煙火桌布不變。主題素材與原有狀態列、三鍵導覽及七彩邊框分離；不會自動套用或改寫任何原有設定。",15);
         info("桌布素材比例",18);
         ratio=options("外螢幕長版","內螢幕寬版",101,102);
         if(getResources().getConfiguration().screenWidthDp>=600)ratio.check(102);
@@ -57,22 +62,17 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         button("開啟原有影片動態桌布設定",()->startActivity(new Intent(this,VideoWallpaperActivity.class)));
         info("七彩玻璃／水晶圖示包・三星主題",20);
         info("正式桌面資源狀態："+bundledReport()+"。下方預覽與匯出使用手機原始圖案。尚未取得的圖案列為待補，不以匯出成功等同桌面套用成功。",14);
-        button("套用目前 APK 整組圖示（開啟主題公園）",()->new AlertDialog.Builder(this).setTitle("套用整組圖示").setMessage("主題公園 → 圖示 → 建立新項目 → 圖示包 → 選擇本三星狀態列 APK／七彩水晶圖示 → 儲存 → 套用。已配對的 APP 可整組套用；其他 APP 可手動選圖。").setPositiveButton("開啟主題公園",(d,w)->openPark()).setNegativeButton("取消",null).show());
+        button("套用目前選擇的整組圖示（開啟主題公園）",()->applySelected());
         button("恢復原廠圖示",()->new AlertDialog.Builder(this).setTitle("只恢復原廠圖示").setMessage("在主題公園選預設圖示，或 Galaxy Themes → 我的項目 → 圖示 → 預設 → 套用。此入口不清除桌布或七彩三鍵設定。").setPositiveButton("主題公園",(d,w)->openPark()).setNeutralButton("Galaxy Themes",(d,w)->openThemes()).setNegativeButton("取消",null).show());
         button("恢復三星原廠完整主題",()->new AlertDialog.Builder(this).setTitle("恢復完整原廠主題？").setMessage("Galaxy Themes → 我的項目 → 主題 → 預設 → 套用。可能更換桌布、鎖屏、時鐘和系統顏色；不由本程式清除七彩三鍵資料。").setPositiveButton("開啟 Galaxy Themes",(d,w)->openThemes()).setNegativeButton("取消",null).show());
         button("複製尚未配對的 APP 清單（選用）",()->new AlertDialog.Builder(this).setTitle("取得圖示配對資料").setMessage("只在本機讀取可啟動 APP 的名稱及元件名稱，將未配對清單複製到剪貼簿。不會自動上傳，也不讀取 APP 內容。你可選擇貼上清單，以便補齊自動配對。").setPositiveButton("複製",(d,w)->copyUnmatched()).setNegativeButton("取消",null).show());
-        info("七彩手電筒 APP 圖示",18);
-        info("七彩手電筒已拆成獨立 APK，請另外安裝七彩手電筒 1.0-TEST154，再建立新的主題公園圖示主題。三星原廠閃光燈完全不修改；一般 APP 鎖屏快捷鍵可能仍需解鎖。",14);
-        button("測試獨立七彩手電筒開／關",()->{if(!launchPkg("tw.rainbow.crystaltorch"))toast("請先安裝獨立七彩手電筒 1.0-TEST154");});
-        button("匯出指定水晶手電筒 PNG",()->exportIcons(new String[]{"flashlight"},true));
-        button("開啟主題公園（重新套用圖示）",()->openPark());
-        button("匯出目前風格的手電筒與相機",()->exportIcons(new String[]{"flashlight","camera"},iconStyle==null?defaultCrystal():crystalStyle()));
         info("三星桌面九宮格（應用程式列表）",18);
         info("這是 One UI Home 的系統按鈕，不是一般 APP。已備有水晶九宮格 PNG；若主題公園的圖示編輯清單提供 Apps／應用程式列表，才可直接指定。無此選項時保留原廠按鈕，不以懸浮層覆蓋。",14);
-        button("匯出七彩九宮格圖示",()->exportIcons(new String[]{"apps"},iconStyle==null?defaultCrystal():crystalStyle()));
-        info("七彩玻璃圖示｜兩種風格",20);
-        iconStyle=options("原版玻璃 "+(24+expansionKeys.size())+"款","立體水晶 "+(24+expansionKeys.size())+"款",301,302);
-        iconStyle.check(defaultCrystal()?302:301);
+        button("匯出七彩九宮格圖示",()->exportIcons(new String[]{"apps"},selectedStyle()));
+        info("七彩主題圖示｜七種風格",20);
+        iconStyle=new RadioGroup(this);iconStyle.setOrientation(RadioGroup.VERTICAL);
+        for(int i=0;i<STYLES.length;i++){RadioButton r=new RadioButton(this);r.setId(301+i);r.setText(TITLES[i]+" 127款");iconStyle.addView(r);}
+        root.addView(iconStyle);int savedStyle=getPreferences(MODE_PRIVATE).getInt("icon_style",302);iconStyle.check(savedStyle>=301&&savedStyle<=307?savedStyle:302);
         originalArtwork=new CheckBox(this);originalArtwork.setText("使用手機原始 APP 圖案（本機合成）");originalArtwork.setChecked(true);root.addView(originalArtwork);
         info("已找到 "+originalComponents.size()+" 種圖示的實際 APP 元件。若圖示沒有可分離的前景，保留原始完整圖案；無對應 APP 時保留既有素材。資料不會自動上傳。",14);
         originalArtwork.setOnCheckedChangeListener((b,on)->renderIcons());
@@ -82,11 +82,11 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
             Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/zip");i.putExtra(Intent.EXTRA_TITLE,"Rainbow-TEST154-original-icons.zip");startActivityForResult(i,EXPORT_BOTH);
         });
         iconGrid=new LinearLayout(this);iconGrid.setOrientation(LinearLayout.VERTICAL);root.addView(iconGrid);
-        iconStyle.setOnCheckedChangeListener((g,id)->renderIcons());
+        iconStyle.setOnCheckedChangeListener((g,id)->{getPreferences(MODE_PRIVATE).edit().putInt("icon_style",id).apply();renderIcons();});
         renderIcons();
-        info("點選任一圖示可單獨匯出，或匯出目前整組。水晶版獨立相簿，不覆蓋原版。",14);
-        button("匯出目前整組透明 PNG 至三星相簿",()->exportIcons(currentKeys(),crystalStyle()));
-        info("圖示包已整合至本 APK；整組套用需 Theme Park 辨識，尚未配對的 APP 可用匯出的 PNG 個別設定。尚未製作 Galaxy Themes 官方整套主題包；鎖屏時鐘、AOD、系統撥號及設定背景目前不會被修改。",14);
+        info("點選任一圖示可單獨匯出，或匯出目前整組。各風格獨立相簿，不覆蓋其他風格。",14);
+        button("匯出目前整組透明 PNG 至三星相簿",()->exportIcons(currentKeys(),selectedStyle()));
+        info("整組套用請安裝對應的獨立風格圖示包，需 Theme Park 辨識，尚未配對的 APP 可用匯出的 PNG 個別設定。尚未製作 Galaxy Themes 官方整套主題包；鎖屏時鐘、AOD、系統撥號及設定背景目前不會被修改。",14);
         styleSettings(root);
     }
     private void loadExpansion(){
@@ -200,7 +200,7 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         }
         return count>total*.025&&count<total*.82&&bounds.width()<250&&bounds.height()<250;
     }
-    private Bitmap localIcon(String key,boolean crystal,boolean useOriginal,int size){
+    private Bitmap localIcon(String key,String style,boolean useOriginal,int size){
         ComponentName cn=originalComponents.get(key);
         boolean fixed=key.equals("apps")||key.equals("flashlight")||key.equals("wifi")||key.equals("bank");
         if(useOriginal&&!fixed&&cn!=null){
@@ -221,8 +221,8 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
                 if(bounds.isEmpty())throw new IOException("empty artwork");
                 Bitmap plate;
                 synchronized(plates){
-                    plate=plates.get(crystal);
-                    if(plate==null){try(InputStream in=getAssets().open("icon_plates/"+(crystal?"crystal":"glass")+".png")){plate=BitmapFactory.decodeStream(in);}if(plate!=null)plates.put(crystal,plate);}
+                    plate=plates.get(style);
+                    if(plate==null){try(InputStream in=getAssets().open("icon_plates/"+style+".png")){plate=BitmapFactory.decodeStream(in);}if(plate!=null)plates.put(style,plate);}
                 }
                 if(plate==null)throw new IOException("plate");
                 b=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);
@@ -238,7 +238,7 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
             }catch(Exception ex){if(b!=null)b.recycle();artworkStatus.put(key,"fallback_read_error");}
             finally{if(art!=null)art.recycle();}
         }else artworkStatus.put(key,fixed?"system_design":useOriginal?"fallback_no_component":"stock_preview");
-        try(InputStream in=getAssets().open(iconAsset(key,crystal))){
+        try(InputStream in=getAssets().open(iconAsset(key,style))){
             BitmapFactory.Options opts=new BitmapFactory.Options();opts.inSampleSize=size<=192?2:1;
             return BitmapFactory.decodeStream(in,null,opts);
         }catch(IOException ignored){artworkStatus.put(key,"missing");return null;}
@@ -255,7 +255,7 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
                 try(ZipOutputStream zip=new ZipOutputStream(stream)){
                     for(boolean crystal:new boolean[]{false,true}){
                         for(String key:keys){
-                            Bitmap b=localIcon(key,crystal,true,384);
+                            Bitmap b=localIcon(key,crystal?"crystal":"glass",true,384);
                             if(b==null)throw new IOException(key);
                             try{zip.putNextEntry(new ZipEntry((crystal?"crystal/":"glass/")+key+".png"));if(!b.compress(Bitmap.CompressFormat.PNG,100,zip))throw new IOException(key);zip.closeEntry();}finally{b.recycle();}
                         }
@@ -273,20 +273,16 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
             finally{busy.set(false);}
         },"OriginalIconZip").start();
     }
-    private boolean defaultCrystal(){
-        try(InputStream in=getAssets().open("icon_style.txt");ByteArrayOutputStream out=new ByteArrayOutputStream()){copy(in,out);return !"glass".equals(out.toString("UTF-8").trim());}catch(IOException e){return true;}
-    }
-    private boolean crystalStyle(){return iconStyle.getCheckedRadioButtonId()==302;}
     private String[] currentKeys(){
         String[] all=new String[icons.length+extraIcons.length+expansionKeys.size()];
         System.arraycopy(icons,0,all,0,icons.length);
         System.arraycopy(extraIcons,0,all,icons.length,extraIcons.length);for(int i=0;i<expansionKeys.size();i++)all[icons.length+extraIcons.length+i]=expansionKeys.get(i);return all;
     }
     private String iconName(int i){return i<names.length?names[i]:i<names.length+extraNames.length?extraNames[i-names.length]:expansionNames.get(i-names.length-extraNames.length);}
-    private String iconAsset(String key,boolean crystal){return "glass_theme/"+(crystal?"crystal/":"")+key+".png";}
+    private String iconAsset(String key,String style){return "glass_theme/"+(style.equals("glass")?"":style+"/")+key+".png";}
     private void renderIcons(){
         iconGrid.removeAllViews();
-        final boolean crystal=crystalStyle();
+        final String style=selectedStyle();
         String[] keys=currentKeys();
         int columns=getResources().getConfiguration().screenWidthDp>=600?4:3;
         LinearLayout row=null;
@@ -295,12 +291,12 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
             final String key=keys[i], label=iconName(i);
             LinearLayout tile=new LinearLayout(this);tile.setOrientation(LinearLayout.VERTICAL);tile.setGravity(android.view.Gravity.CENTER);
             ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            image.setImageBitmap(localIcon(key,crystal,originalArtwork!=null&&originalArtwork.isChecked(),192));
+            image.setImageBitmap(localIcon(key,style,originalArtwork!=null&&originalArtwork.isChecked(),192));
             tile.addView(image,new LinearLayout.LayoutParams(-1,dp(80)));
             TextView title=new TextView(this);title.setText(label+(originalArtwork!=null&&originalArtwork.isChecked()&&artworkStatus.getOrDefault(key,"").startsWith("fallback")?"（待修）":""));title.setGravity(android.view.Gravity.CENTER);tile.addView(title);
             row.addView(tile,new LinearLayout.LayoutParams(0,dp(110),1));
             tile.setContentDescription(label+"，點選匯出圖示");
-            tile.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(label+"｜透明 PNG").setMessage("匯出這款圖示到三星相簿？").setPositiveButton("匯出",(dialog,which)->exportIcons(new String[]{key},crystal)).setNegativeButton("取消",null).show());
+            tile.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(label+"｜透明 PNG").setMessage("匯出這款圖示到三星相簿？").setPositiveButton("匯出",(dialog,which)->exportIcons(new String[]{key},style)).setNegativeButton("取消",null).show());
         }
     }
     private String ratioName(){return ratio.getCheckedRadioButtonId()==102?"inner":"cover";}
@@ -341,7 +337,7 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
             }catch(Exception ex){busy.set(false);runOnUiThread(()->toast("無法加入主題素材"));}
         },"GlassThemeImport").start();
     }
-    private void exportIcons(final String[] keys,final boolean crystal){
+    private void exportIcons(final String[] keys,final String style){
         if(android.os.Build.VERSION.SDK_INT<29){toast("圖示相簿匯出需要 Android 10 以上");return;}
         if(!busy.compareAndSet(false,true)){toast("素材處理中");return;}
         final boolean useOriginal=originalArtwork!=null&&originalArtwork.isChecked();
@@ -350,15 +346,15 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
             for(String key:keys){
                 Uri uri=null;
                 try{
-                    ContentValues values=new ContentValues();values.put(MediaStore.Images.Media.DISPLAY_NAME,(crystal?"七彩水晶_":"七彩玻璃_")+key+".png");values.put(MediaStore.Images.Media.MIME_TYPE,"image/png");values.put(MediaStore.Images.Media.RELATIVE_PATH,crystal?"Pictures/七彩水晶主題":"Pictures/七彩玻璃主題");values.put(MediaStore.Images.Media.IS_PENDING,1);
+                    ContentValues values=new ContentValues();values.put(MediaStore.Images.Media.DISPLAY_NAME,(styleTitle(style)+"_")+key+".png");values.put(MediaStore.Images.Media.MIME_TYPE,"image/png");values.put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/"+styleTitle(style));values.put(MediaStore.Images.Media.IS_PENDING,1);
                     uri=getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);
                     if(uri==null)throw new IOException("insert");
-                    Bitmap b=localIcon(key,crystal,useOriginal,384);if(b==null)throw new IOException(key);
+                    Bitmap b=localIcon(key,style,useOriginal,384);if(b==null)throw new IOException(key);
                     try(OutputStream out=getContentResolver().openOutputStream(uri)){if(out==null||!b.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException("output");}finally{b.recycle();}
                     ContentValues done=new ContentValues();done.put(MediaStore.Images.Media.IS_PENDING,0);getContentResolver().update(uri,done,null,null);saved++;
                 }catch(Exception ex){if(uri!=null)try{getContentResolver().delete(uri,null,null);}catch(Exception ignored){}}
             }
-            final int count=saved;busy.set(false);runOnUiThread(()->toast("已匯出 "+count+"／"+keys.length+" 張圖示至相簿「"+(crystal?"七彩水晶主題":"七彩玻璃主題")+"」"));
+            final int count=saved;busy.set(false);runOnUiThread(()->toast("已匯出 "+count+"／"+keys.length+" 張圖示至相簿「"+styleTitle(style)+"」"));
         },"GlassThemeExport").start();
     }
 }
