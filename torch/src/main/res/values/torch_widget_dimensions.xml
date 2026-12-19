@@ -1,6 +1,6 @@
 <resources>
     <!-- Fixed image size independent of the LockStar host's widget cell. -->
-    <dimen name="torch_widget_icon_size">46dp</dimen>
+    <dimen name="torch_widget_icon_size">59dp</dimen>
     <dimen name="torch_widget_offset_left">0dp</dimen>
     <dimen name="torch_widget_offset_right">10dp</dimen>
     <dimen name="torch_widget_offset_top">0dp</dimen>
