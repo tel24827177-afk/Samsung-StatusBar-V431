@@ -24,8 +24,11 @@ public final class EdgeStripView extends View {
   }
  };
  private final SharedPreferences.OnSharedPreferenceChangeListener powerListener=(p,key)->{
-  if(key==null||key.equals("smart_power_stage3")){stage3=p.getBoolean("smart_power_stage3",true);rebuildGradient();invalidate();}else if(key.startsWith("rainbow_")&&selected==-3&&edgePrefs.getInt("fx_palette",0)==6){rebuildClockGradient();invalidate();}
+  if(key==null||key.equals("smart_power_stage3")){stage3=p.getBoolean("smart_power_stage3",true);rebuildGradient();invalidate();}else if(key.startsWith("rainbow_")){refreshFollowStatusPalette();}
  };
+ private void refreshFollowStatusPalette(){
+  if(selected==-3&&edgePrefs.getInt("fx_palette",0)==6){rebuildClockGradient();invalidate();}
+ }
  public EdgeStripView(Context c,int side){
   super(c);this.side=side;setWillNotDraw(false);
   edgePrefs=c.getSharedPreferences("edge",0);
