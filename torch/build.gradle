@@ -6,8 +6,8 @@ android {
         applicationId 'tw.rainbow.crystaltorch'
         minSdk 26
         targetSdk 33
-        versionCode 9
-        versionName '1.0-TEST162'
+        versionCode 10
+        versionName '1.0-TEST163'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
