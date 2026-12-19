@@ -1,0 +1,9 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@android:color/transparent">
+    <ImageView android:id="@+id/torch_widget_button"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:layout_gravity="center" android:scaleType="fitCenter"
+        android:padding="2dp" android:src="@drawable/torch_launcher"
+        android:contentDescription="七彩手電筒開關"/>
+</FrameLayout>
