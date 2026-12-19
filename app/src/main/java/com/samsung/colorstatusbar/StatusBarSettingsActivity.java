@@ -393,6 +393,14 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         note("須開啟原本底部三鍵顯示總開關。此處僅改顏色，不會修改已校正的位置。");
         addGradientSettings(RainbowGradient.NAV,"三鍵");
         root = navGradientParent;
+        LinearLayout shadeParent=beginSettingsSection("下拉面板／通知｜字體漸層（實驗）");
+        note("三星原廠文字不能直接換色。本測試僅在已解鎖、辨識到原廠面板標籤時繪製小型非觸控圖層；局部不透明底色可能與原面板不同。預設關閉，不讀取通知內容或密碼。");
+        addCheckBox(ShadeTextGradient.ENABLE,"啟用下拉面板字體實驗",false);
+        addGradientSettings(ShadeTextGradient.QUICK,"快速設定面板");
+        addGradientSettings(ShadeTextGradient.NOTIFY,"通知面板");
+        addGradientColor("shade_text_backdrop","實驗文字局部底色",0xff505050);
+        Button shadeDiag=new Button(this);shadeDiag.setText("查看最近下拉面板診斷");root.addView(shadeDiag);shadeDiag.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("下拉面板診斷").setMessage(ShadeTextGradient.report).setPositiveButton("確定",null).show());
+        root=shadeParent;
         navigationSummary = label("", 15);
         root.addView(navigationSummary);
         refreshNavigationSummary();
@@ -554,7 +562,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         reset.setOnClickListener(v->{settings.edit().remove(prefix+"left").remove(prefix+"right").remove(prefix+"top_edge_gap").apply();recreate();});
     }
     private void addGradientSettings(String prefix,String title){
-        gradientChoice(prefix+"mode",title+"色彩模式",RainbowGradient.BATTERY.equals(prefix)?new String[]{"原本變色方式","動態漸層","固定漸層","固定單色","跟隨狀態列漸層"}:RainbowGradient.MODES);
+        gradientChoice(prefix+"mode",title+"色彩模式",RainbowGradient.BATTERY.equals(prefix)?new String[]{"原本變色方式","動態漸層","固定漸層","固定單色","跟隨狀態列漸層"}:ShadeTextGradient.NOTIFY.equals(prefix)?new String[]{"原本系統顏色","動態漸層","固定漸層","固定單色","跟隨快速設定面板"}:ShadeTextGradient.QUICK.equals(prefix)?new String[]{"原本系統顏色","動態漸層","固定漸層","固定單色"}:RainbowGradient.MODES);
         gradientChoice(prefix+"palette",title+"漸層色盤",RainbowGradient.PALETTES);
         addGradientColor(prefix+"fixed_color",title+"固定單色",Color.WHITE);
         for(int i=0;i<3;i++)addGradientColor(prefix+"custom"+(i+1),title+"自訂色 "+(i+1),RainbowGradient.CUSTOM_DEFAULTS[i]);

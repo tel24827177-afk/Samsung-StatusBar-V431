@@ -1,0 +1,173 @@
+package com.samsung.colorstatusbar;
+
+import android.accessibilityservice.AccessibilityService;
+import android.app.KeyguardManager;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.*;
+import android.os.*;
+import android.text.format.DateFormat;
+import android.view.*;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
+import java.util.*;
+
+/**
+ * Opt-in experiment: only redraw known, non-sensitive SystemUI header labels.
+ * No notification messages, notification titles, event text, screenshots, or
+ * actions. All windows are non-touchable and disappear on lock or panel close.
+ */
+final class ShadeTextGradient {
+ static final String ENABLE="shade_text_experiment";
+ static final String QUICK="fx_shade_quick_", NOTIFY="fx_shade_notify_";
+ static volatile String report="尚未測試下拉面板";
+ private final AccessibilityService service;
+ private final SharedPreferences prefs;
+ private final WindowManager wm;
+ private final KeyguardManager keyguard;
+ private final PowerManager power;
+ private final Handler handler=new Handler(Looper.getMainLooper());
+ private final ArrayList<Label> views=new ArrayList<>();
+ private boolean closed;
+ private final Runnable checkTask=this::check;
+ ShadeTextGradient(AccessibilityService service,SharedPreferences prefs){
+  this.service=service;this.prefs=prefs;wm=service.getSystemService(WindowManager.class);
+  keyguard=service.getSystemService(KeyguardManager.class);power=service.getSystemService(PowerManager.class);
+ }
+ void refresh(){if(closed)return;handler.removeCallbacks(checkTask);if(!prefs.getBoolean(ENABLE,false)){clear();return;}handler.postDelayed(checkTask,80);}
+ void hide(){handler.removeCallbacks(checkTask);clear();}
+ void close(){closed=true;hide();}
+ private int dp(float n){return Math.round(n*service.getResources().getDisplayMetrics().density);}
+ private boolean allowed(){return !closed&&prefs.getBoolean(ENABLE,false)&&wm!=null&&power!=null&&power.isInteractive()&&keyguard!=null&&!keyguard.isKeyguardLocked();}
+ private static boolean sys(AccessibilityNodeInfo n){return n!=null&&"com.android.systemui".contentEquals(n.getPackageName()==null?"":n.getPackageName());}
+ private static String id(AccessibilityNodeInfo n){String s=n.getViewIdResourceName();return s!=null&&s.startsWith("com.android.systemui:id/")?s.substring(s.lastIndexOf('/')+1):"";}
+ private static boolean one(String s,String... names){for(String n:names)if(n.equals(s))return true;return false;}
+ private static final class Target {
+  final int kind;final Rect box;boolean quick;
+  Target(int kind,Rect box){this.kind=kind;this.box=new Rect(box);}
+ }
+ private static final class Scan {
+  final ArrayList<Target> targets=new ArrayList<>();
+  final ArrayList<Rect> quickMarkers=new ArrayList<>(),noticeMarkers=new ArrayList<>();
+  final LinkedHashSet<String> ids=new LinkedHashSet<>();
+  int visited;
+ }
+ private void scan(AccessibilityNodeInfo n,Rect panel,Rect screen,Scan result,int depth){
+  if(n==null||!sys(n)||depth>22||result.visited++>=260)return;
+  String id=id(n);
+  // Skip notification row subtrees. Never call getText/contentDescription.
+  if(one(id,"expandable_notification_row","notification_row","notification_content","notification_template","notification_children_container","notification_main_column"))return;
+  Rect r=new Rect();n.getBoundsInScreen(r);
+  if(n.isVisibleToUser()&&Rect.intersects(r,panel)){
+   if(one(id,"qs_panel","quick_qs_panel","quick_settings_panel","qs_container","qs_container_impl","qs_header","quick_status_bar_header","sec_qs_panel","qs_paged_tile_layout"))result.quickMarkers.add(new Rect(r));
+   if(one(id,"notification_stack_scroller","notification_list","notification_container","notification_panel","notification_shade_panel","empty_shade_view","no_notifications","empty_shade_text","notification_settings_text"))result.noticeMarkers.add(new Rect(r));
+   CharSequence cls=n.getClassName();String cl=cls==null?"":cls.toString();
+   boolean text=cl.endsWith("TextView")||cl.endsWith("TextClock")||cl.endsWith("Button");
+   boolean header=r.top>=Math.max(panel.top,screen.top+dp(28))&&r.top<=panel.top+dp(180);
+   if(text&&header&&!id.isEmpty()&&result.ids.size()<24&&
+      (id.contains("clock")||id.contains("date")||id.contains("header")))result.ids.add(id);
+   int kind=-1;
+   if(text&&header&&one(id,"clock","qs_clock","header_clock","qs_header_clock","shade_header_clock","notification_panel_clock","clock_text","date_time_clock"))kind=0;
+   if(text&&header&&one(id,"date","qs_date","header_date","qs_header_date","shade_header_date","date_view","date_text","date_time_date"))kind=1;
+   if(text&&one(id,"no_notifications","empty_shade_text","no_notifications_text"))kind=2;
+   if(text&&one(id,"notification_settings_text","notification_settings_button","notification_setting_text"))kind=3;
+   if(kind>=0&&r.width()>=dp(12)&&r.height()>=dp(10)&&r.height()<=dp(72)&&r.width()<=Math.min(panel.width(),dp(300))&&panel.contains(r)&&screen.contains(r)){
+    boolean duplicate=false;for(Target t:result.targets)if(t.kind==kind&&Rect.intersects(t.box,r))duplicate=true;
+    if(!duplicate&&result.targets.size()<12)result.targets.add(new Target(kind,r));
+   }
+  }
+  for(int i=0;i<n.getChildCount()&&result.visited<260;i++){
+   AccessibilityNodeInfo child=n.getChild(i);
+   if(child!=null)try{scan(child,panel,screen,result,depth+1);}finally{child.recycle();}
+  }
+ }
+ private boolean nearby(ArrayList<Rect> markers,Target t){for(Rect r:markers)if(t.box.centerX()>=r.left&&t.box.centerX()<r.right)return true;return false;}
+ private void check(){
+  if(!allowed()){clear();return;}
+  boolean activePanel=false;
+  try{
+   Rect screen;
+   if(Build.VERSION.SDK_INT>=30)screen=new Rect(wm.getCurrentWindowMetrics().getBounds());
+   else{android.util.DisplayMetrics dm=service.getResources().getDisplayMetrics();screen=new Rect(0,0,dm.widthPixels,dm.heightPixels);}
+   ArrayList<Target> selected=new ArrayList<>();
+   LinkedHashSet<String> ids=new LinkedHashSet<>();
+   int q=0,n=0;
+   // Only inspect the active, top-level SystemUI panel; never another app.
+   List<AccessibilityWindowInfo> windows=service.getWindows();
+   int activeOther=Integer.MIN_VALUE;
+   for(AccessibilityWindowInfo win:windows){
+    if(!(win.isActive()||win.isFocused())||win.getType()==AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY)continue;
+    AccessibilityNodeInfo node=win.getRoot();if(node!=null)try{if(!sys(node))activeOther=Math.max(activeOther,win.getLayer());}finally{node.recycle();}
+   }
+   for(AccessibilityWindowInfo win:windows){
+    if(win.getType()!=AccessibilityWindowInfo.TYPE_SYSTEM&&win.getType()!=AccessibilityWindowInfo.TYPE_APPLICATION)continue;
+    if(!(win.isActive()||win.isFocused())||win.getLayer()<activeOther)continue;
+    Rect panel=new Rect();win.getBoundsInScreen(panel);
+    if(panel.top>screen.top+dp(96)||panel.width()<screen.width()*.30f||panel.height()<dp(160)||!screen.contains(panel))continue;
+    AccessibilityNodeInfo node=win.getRoot();if(node==null)continue;
+    Scan result=new Scan();
+    try{if(!sys(node))continue;scan(node,panel,screen,result,0);}finally{node.recycle();}
+    if(result.quickMarkers.isEmpty()&&result.noticeMarkers.isEmpty())continue;
+    activePanel=true;ids.addAll(result.ids);
+    for(Target t:result.targets){
+     boolean quick=nearby(result.quickMarkers,t),notice=nearby(result.noticeMarkers,t);
+     if(t.kind>=2){if(!notice)continue;t.quick=false;}
+     else if(quick&&!notice)t.quick=true;
+     else if(notice&&!quick)t.quick=false;
+     else if(quick&&notice&&Math.min(screen.width(),screen.height())>=dp(600)){
+      t.quick=t.box.centerX()>screen.centerX();
+     }else continue; // ambiguous panel on the cover display: leave it unchanged.
+     if(t.quick)q++;else n++;
+     if(selected.size()<8)selected.add(t);
+    }
+   }
+   RainbowGradient quick=new RainbowGradient(prefs,QUICK);
+   RainbowGradient notice=prefs.getInt(NOTIFY+"mode",0)==4?quick:new RainbowGradient(prefs,NOTIFY);
+   ArrayList<Target> render=new ArrayList<>();
+   for(Target t:selected)if((t.quick?quick:notice).enabled())render.add(t);
+   reconcile(render,quick,notice);
+   if(activePanel)report="快速設定標籤："+q+"｜通知標籤："+n+"｜繪製圖層："+views.size()+"\n標頭資源名稱："+(ids.isEmpty()?"未提供":ids.toString())+"\n只辨識系統元件位置，未讀取通知內容。";
+   if(activePanel)handler.postDelayed(checkTask,350);
+  }catch(RuntimeException ex){clear();report="面板辨識失敗："+ex.getClass().getSimpleName();}
+ }
+ private void reconcile(ArrayList<Target> targets,RainbowGradient quick,RainbowGradient notice){
+  boolean same=targets.size()==views.size();
+  if(same)for(int i=0;i<targets.size();i++){Target t=targets.get(i);Label l=views.get(i);if(t.kind!=l.kind||t.quick!=l.quick||!t.box.equals(l.box)){same=false;break;}}
+  if(!same)clear();
+  if(!same){
+   for(Target t:targets){
+    Label l=new Label(service,t);l.spec=t.quick?quick:notice;
+    WindowManager.LayoutParams lp=new WindowManager.LayoutParams(t.box.width(),t.box.height(),WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE|WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN|WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,PixelFormat.TRANSLUCENT);
+    if(Build.VERSION.SDK_INT>=30)lp.setFitInsetsTypes(0);
+    lp.gravity=Gravity.TOP|Gravity.LEFT;lp.x=t.box.left;lp.y=t.box.top;lp.setTitle("Rainbow panel label");
+    l.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+    try{wm.addView(l,lp);views.add(l);}catch(RuntimeException ignored){}
+   }
+  }else for(Label l:views){l.spec=l.quick?quick:notice;l.invalidate();}
+ }
+ private void clear(){for(Label l:views)try{wm.removeViewImmediate(l);}catch(RuntimeException ignored){}views.clear();}
+ private final class Label extends View {
+  final Rect box;final int kind;final boolean quick;
+  final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);RainbowGradient spec;
+  Label(Context c,Target t){super(c);box=new Rect(t.box);kind=t.kind;quick=t.quick;}
+  @Override protected void onDraw(Canvas canvas){
+   super.onDraw(canvas);
+   if(!allowed()||spec==null||!spec.enabled())return;
+   String value;
+   if(kind==0)value=DateFormat.format(DateFormat.is24HourFormat(getContext())?"HH:mm":"h:mm",new Date()).toString();
+   else if(kind==1)value=DateFormat.format("M月d日 EEE",new Date()).toString();
+   else value=kind==2?"無通知":"通知設定";
+   int w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
+   p.setShader(null);p.setColor(prefs.getInt("shade_text_backdrop",0xff505050));p.setStyle(Paint.Style.FILL);
+   // Opaque local background prevents double text, not a native theme change.
+   canvas.drawRect(0,0,w,h,p);
+   p.setTypeface(Typeface.create("sans-serif",kind==0?Typeface.BOLD:Typeface.NORMAL));p.setTextAlign(Paint.Align.CENTER);
+   p.setTextSize(h*.76f);float tw=p.measureText(value);if(tw>w*.98f)p.setTextSize(p.getTextSize()*w*.98f/tw);
+   tw=p.measureText(value);float y=h*.5f-(p.ascent()+p.descent())*.5f;
+   spec.paint(p,Color.WHITE,(w-tw)*.5f,y+p.ascent(),tw,p.descent()-p.ascent(),0);
+   canvas.drawText(value,w*.5f,y,p);p.setShader(null);
+   if(isShown()&&getWindowVisibility()==View.VISIBLE)postInvalidateDelayed(spec.animated()?80L:1000L);
+  }
+ }
+}
