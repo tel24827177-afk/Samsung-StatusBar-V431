@@ -4,6 +4,10 @@
     <ImageView android:id="@+id/torch_widget_button"
         android:layout_width="@dimen/torch_widget_icon_size" android:layout_height="@dimen/torch_widget_icon_size"
         android:layout_gravity="center" android:scaleType="fitCenter"
+        android:layout_marginLeft="@dimen/torch_widget_offset_left"
+        android:layout_marginRight="@dimen/torch_widget_offset_right"
+        android:layout_marginTop="@dimen/torch_widget_offset_top"
+        android:layout_marginBottom="@dimen/torch_widget_offset_bottom"
         android:padding="0dp" android:src="@drawable/torch_launcher"
         android:contentDescription="七彩手電筒開關"/>
 </FrameLayout>
