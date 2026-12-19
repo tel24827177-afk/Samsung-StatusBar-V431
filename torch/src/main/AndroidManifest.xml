@@ -13,5 +13,13 @@
             </intent-filter>
         </activity>
         <service android:name=".TorchShortcutService" android:exported="false" android:foregroundServiceType="camera"/>
+        <service android:name=".RainbowTorchTileService" android:exported="true"
+            android:label="七彩手電筒" android:icon="@drawable/ic_torch_tile"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE"/>
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true"/>
+        </service>
     </application>
 </manifest>
