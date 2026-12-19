@@ -25,7 +25,8 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
     private final ArrayList<String> expansionKeys=new ArrayList<>(), expansionNames=new ArrayList<>();
     private static final String PARK="com.samsung.android.themedesigner", THEMES="com.samsung.android.themestore", GOOD="com.samsung.android.goodlock";
     private LinearLayout root, iconGrid;
-    private TextView smartCount;
+    private TextView smartCount, packStatus;
+    private String lastPackStamp="";
     private static final String SMART_PREF="smart_icon_exports_v1";
     private RadioGroup iconStyle;
     private CheckBox originalArtwork;
@@ -50,8 +51,8 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         loadOriginalComponents();
         ScrollView scroll=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
         button("‹ 返回",()->finish());
-        info("七彩玻璃煙火主題｜TEST166",24);
-        info("原圖案資源匯入版：七種風格各 127 款。可在本機讀取已安裝 APP 圖示並合成不同外框。原有煙火桌布不變。主題素材與原有狀態列、三鍵導覽及七彩邊框分離；不會自動套用或改寫任何原有設定。",15);
+        info("七彩玻璃煙火主題｜TEST167",24);
+        info("精簡資源版：七種風格各 127 款，完整圖案優先讀取獨立圖示包。可在本機讀取已安裝 APP 圖示並合成不同外框。原有煙火桌布不變。主題素材與原有狀態列、三鍵導覽及七彩邊框分離；不會自動套用或改寫任何原有設定。",15);
         info("桌布素材比例",18);
         ratio=options("外螢幕長版","內螢幕寬版",101,102);
         if(getResources().getConfiguration().screenWidthDp>=600)ratio.check(102);
@@ -85,8 +86,10 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         button("複製原始圖案診斷結果",()->copyArtworkReport());
         button("匯出兩種風格原圖案 ZIP（供整組圖示包編譯）",()->{
             if(busy.get()){toast("素材處理中");return;}
-            Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/zip");i.putExtra(Intent.EXTRA_TITLE,"Rainbow-TEST166-original-icons.zip");startActivityForResult(i,EXPORT_BOTH);
+            Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/zip");i.putExtra(Intent.EXTRA_TITLE,"Rainbow-TEST167-original-icons.zip");startActivityForResult(i,EXPORT_BOTH);
         });
+        packStatus=new TextView(this);packStatus.setTextSize(14);root.addView(packStatus);
+        button("重新讀取已安裝圖示包",()->{originalComponents.clear();loadOriginalComponents();renderIcons();});
         iconGrid=new LinearLayout(this);iconGrid.setOrientation(LinearLayout.VERTICAL);root.addView(iconGrid);
         iconStyle.setOnCheckedChangeListener((g,id)->{getPreferences(MODE_PRIVATE).edit().putInt("icon_style",id).apply();renderIcons();});
         renderIcons();
@@ -129,6 +132,7 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
     @Override protected void onResume(){
         super.onResume();
         if(smartCount!=null)refreshSmartCount();
+        if(iconGrid!=null&&!lastPackStamp.equals(packStamp()))renderIcons();
     }
     private void refreshSmartCount(){
         try{
@@ -397,10 +401,22 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
             }catch(Exception ex){if(b!=null)b.recycle();artworkStatus.put(key,"fallback_read_error");}
             finally{if(art!=null)art.recycle();}
         }else artworkStatus.put(key,fixed?"system_design":useOriginal?"fallback_no_component":"stock_preview");
+        Bitmap fromPack=installedPackIcon(key,style,useOriginal,size);
+        if(fromPack!=null)return fromPack;
+        // Retain a small set of special offline assets and the original integrated
+        // glass/crystal compatibility resources. Never silently use phone art in stock mode.
         try(InputStream in=getAssets().open(iconAsset(key,style,useOriginal))){
             BitmapFactory.Options opts=new BitmapFactory.Options();opts.inSampleSize=size<=192?2:1;
-            return BitmapFactory.decodeStream(in,null,opts);
-        }catch(IOException ignored){artworkStatus.put(key,"missing");return null;}
+            Bitmap b=BitmapFactory.decodeStream(in,null,opts);if(b!=null)return b;
+        }catch(IOException ignored){}
+        if(useOriginal&&(style.equals("glass")||style.equals("crystal"))){
+            int id=getResources().getIdentifier(style+"_"+key,"drawable",getPackageName());
+            if(id!=0){
+                BitmapFactory.Options opts=new BitmapFactory.Options();opts.inScaled=false;opts.inSampleSize=size<=192?2:1;
+                Bitmap b=BitmapFactory.decodeResource(getResources(),id,opts);if(b!=null)return b;
+            }
+        }
+        artworkStatus.put(key,"missing_pack");return null;
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
@@ -438,10 +454,35 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         System.arraycopy(extraIcons,0,all,icons.length,extraIcons.length);for(int i=0;i<expansionKeys.size();i++)all[icons.length+extraIcons.length+i]=expansionKeys.get(i);return all;
     }
     private String iconName(int i){return i<names.length?names[i]:i<names.length+extraNames.length?extraNames[i-names.length]:expansionNames.get(i-names.length-extraNames.length);}
+    private String packName(String style,boolean useOriginal){return "tw.rainbow.iconpack."+style+(useOriginal?"":"stock");}
+    private String packStamp(){
+        StringBuilder s=new StringBuilder();
+        for(String style:STYLES)for(boolean original:new boolean[]{true,false}){
+            String pkg=packName(style,original);
+            try{PackageInfo pi=getPackageManager().getPackageInfo(pkg,0);s.append(pkg).append(':').append(pi.lastUpdateTime).append(';');}catch(Exception ignored){}
+        }
+        return s.toString();
+    }
+    private boolean hasPack(String style,boolean original){
+        try{getPackageManager().getApplicationInfo(packName(style,original),0);return true;}catch(Exception e){return false;}
+    }
+    private Bitmap installedPackIcon(String key,String style,boolean original,int size){
+        String pkg=packName(style,original);
+        try{
+            android.content.res.Resources r=getPackageManager().getResourcesForApplication(pkg);
+            int id=r.getIdentifier("pack_"+key,"drawable",pkg);
+            if(id==0)return null;
+            BitmapFactory.Options opts=new BitmapFactory.Options();opts.inScaled=false;opts.inSampleSize=size<=192?2:1;
+            return BitmapFactory.decodeResource(r,id,opts);
+        }catch(Exception e){return null;}
+    }
     private String iconAsset(String key,String style,boolean useOriginal){return (useOriginal?"glass_theme/":"stock_theme/")+(style.equals("glass")?"":style+"/")+key+".png";}
     private void renderIcons(){
         iconGrid.removeAllViews();
         final String style=selectedStyle();
+        boolean original=originalArtwork!=null&&originalArtwork.isChecked();
+        lastPackStamp=packStamp();
+        if(packStatus!=null)packStatus.setText(styleTitle(style)+(original?"・手機原圖":"・內建圖案")+(hasPack(style,original)?"：已安裝獨立圖示包":"：尚未安裝對應圖示包；可用本機合成及保留素材，缺少圖示請安裝對應包。"));
         String[] keys=currentKeys();
         int columns=getResources().getConfiguration().screenWidthDp>=600?4:3;
         LinearLayout row=null;
@@ -450,12 +491,13 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
             final String key=keys[i], label=iconName(i);
             LinearLayout tile=new LinearLayout(this);tile.setOrientation(LinearLayout.VERTICAL);tile.setGravity(android.view.Gravity.CENTER);
             ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            image.setImageBitmap(localIcon(key,style,originalArtwork!=null&&originalArtwork.isChecked(),192));
+            Bitmap b=localIcon(key,style,original,192);
+            if(b!=null)image.setImageBitmap(b);
             tile.addView(image,new LinearLayout.LayoutParams(-1,dp(80)));
-            TextView title=new TextView(this);title.setText(label+(originalArtwork!=null&&originalArtwork.isChecked()&&artworkStatus.getOrDefault(key,"").startsWith("fallback")?"（待修）":""));title.setGravity(android.view.Gravity.CENTER);tile.addView(title);
+            TextView title=new TextView(this);title.setText(label+(b==null?"（需圖示包）":original&&artworkStatus.getOrDefault(key,"").startsWith("fallback")?"（備援）":""));title.setGravity(android.view.Gravity.CENTER);tile.addView(title);
             row.addView(tile,new LinearLayout.LayoutParams(0,dp(110),1));
             tile.setContentDescription(label+"，點選匯出圖示");
-            tile.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(label+"｜透明 PNG").setMessage("匯出這款圖示到三星相簿？").setPositiveButton("匯出",(dialog,which)->exportIcons(new String[]{key},style)).setNegativeButton("取消",null).show());
+            tile.setOnClickListener(v->{if(b==null){toast("請先安裝對應風格圖示包");return;}new AlertDialog.Builder(this).setTitle(label+"｜透明 PNG").setMessage("匯出這款圖示到三星相簿？").setPositiveButton("匯出",(dialog,which)->exportIcons(new String[]{key},style)).setNegativeButton("取消",null).show();});
         }
     }
     private String ratioName(){return ratio.getCheckedRadioButtonId()==102?"inner":"cover";}
@@ -513,7 +555,7 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
                     ContentValues done=new ContentValues();done.put(MediaStore.Images.Media.IS_PENDING,0);getContentResolver().update(uri,done,null,null);saved++;
                 }catch(Exception ex){if(uri!=null)try{getContentResolver().delete(uri,null,null);}catch(Exception ignored){}}
             }
-            final int count=saved;busy.set(false);runOnUiThread(()->toast("已匯出 "+count+"／"+keys.length+" 張圖示至相簿「"+styleTitle(style)+"」"));
+            final int count=saved;busy.set(false);runOnUiThread(()->toast("已匯出 "+count+"／"+keys.length+" 張圖示至相簿「"+styleTitle(style)+"」"+(count<keys.length?"；部分圖示缺少，請確認已安裝對應圖示包。":"")));
         },"GlassThemeExport").start();
     }
 }
