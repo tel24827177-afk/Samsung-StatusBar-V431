@@ -11,8 +11,8 @@ public class MainActivity extends com.samsung.colorstatusbar.SettingsThemeActivi
  @Override public void onCreate(Bundle b){super.onCreate(b);p=getSharedPreferences("edge",0);p.edit().putBoolean("access_mode",true).putBoolean("v417_top_separate",false).putBoolean("v422_cover_joined",true).apply();ScrollView scroll=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(1);root.setPadding(24,24,24,40);scroll.addView(root);setContentView(scroll);
 
  button("共用介面設定（淺色／深色／主題色）",v->showThemeSettings());
- button("七彩玻璃煙火主題中心（TEST175）",v->startActivity(new Intent(this,GlassThemeActivity.class)));
- button("七彩鎖屏時鐘（TEST175）",v->startActivity(new Intent(this,com.samsung.colorstatusbar.LockClockSettingsActivity.class)));
+ button("七彩玻璃煙火主題中心（TEST176）",v->startActivity(new Intent(this,GlassThemeActivity.class)));
+ button("七彩鎖屏時鐘（TEST176）",v->startActivity(new Intent(this,com.samsung.colorstatusbar.LockClockSettingsActivity.class)));
  TextView integratedInfo = new TextView(this);
  integratedInfo.setText("V4.30 整合測試：七彩邊框沿用 V4.29 原有程式。狀態列 V3 在另一個設定畫面，請分別手動啟用兩項無障礙服務。初次測試先關閉舊 App 的同類無障礙服務，避免重疊；不必卸載舊版。");
  integratedInfo.setTextSize(16); root.addView(integratedInfo);
@@ -23,11 +23,12 @@ public class MainActivity extends com.samsung.colorstatusbar.SettingsThemeActivi
  TextView title=new TextView(this);title.setText("七彩邊框 V4.29｜整合測試 V4.30");title.setTextSize(22);root.addView(title);
  TextView info=new TextView(this);info.setText("V4.24 保留你實機確認的 V4.22 外螢幕四邊銜接方式，移除 V4.17 衝突實驗。鎖屏、底部邊框、觸控穿透與內螢幕維持原邏輯；請手動啟用無障礙服務。");root.addView(info);
  checkbox("enabled","開啟八色邊框",false);checkbox("always","螢幕亮起持續顯示",true);checkbox("notifications","任何 App 通知來時亮邊（預設關閉）",false);checkbox("charging","充電期間持續顯示七彩邊框（拔除後停止）",false);
- TextView colorTitle=new TextView(this);colorTitle.setText("邊框色彩：八色流動、單色或自訂 2～5 色");colorTitle.setTextSize(18);root.addView(colorTitle);
- final String[] colors={"🌈 八色流動","自訂多色（2～5 色）","紅色","橘色","黃色","綠色","青色","藍色","紫色","白色"};
+ TextView colorTitle=new TextView(this);colorTitle.setText("邊框色彩：八色流動、單色、自訂多色或時鐘式漸層");colorTitle.setTextSize(18);root.addView(colorTitle);
+ final String[] colors={"🌈 八色流動","自訂多色（2～5 色）","紅色","橘色","黃色","綠色","青色","藍色","紫色","白色","時鐘式七彩漸層"};
  colorPicker=new Spinner(this);ArrayAdapter<String> ca=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,colors);colorPicker.setAdapter(ca);
- int currentMode=p.getInt("mode",-1);colorPicker.setSelection(currentMode==-1?0:currentMode==-2?1:Math.max(2,Math.min(9,currentMode+2)));
- root.addView(colorPicker);colorPicker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> parent){}public void onItemSelected(android.widget.AdapterView<?> parent,View v,int pos,long id){int selected=pos==0?-1:pos==1?-2:pos-2;if(p.getInt("mode",-1)!=selected){p.edit().putInt("mode",selected).apply();refresh();}}});
+ int currentMode=p.getInt("mode",-1);colorPicker.setSelection(currentMode==-3?10:currentMode==-1?0:currentMode==-2?1:Math.max(2,Math.min(9,currentMode+2)));
+ root.addView(colorPicker);colorPicker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> parent){}public void onItemSelected(android.widget.AdapterView<?> parent,View v,int pos,long id){int selected=pos==10?-3:pos==0?-1:pos==1?-2:pos-2;if(p.getInt("mode",-1)!=selected){p.edit().putInt("mode",selected).apply();refresh();}}});
+ addEdgeGradientSettings();
  TextView directionLabel=new TextView(this);directionLabel.setText("七彩邊框流動方向");directionLabel.setTextSize(18);root.addView(directionLabel);
  Spinner directionPicker=new Spinner(this);final String[] directions={"順時針","逆時針","兩邊一起往中間"};directionPicker.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,directions));directionPicker.setSelection(Math.max(0,Math.min(2,p.getInt("flow_direction",0))));root.addView(directionPicker);
  directionPicker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> parent){}public void onItemSelected(android.widget.AdapterView<?> parent,View v,int pos,long id){if(p.getInt("flow_direction",0)!=pos){p.edit().putInt("flow_direction",pos).apply();refresh();}}});
@@ -79,5 +80,115 @@ public class MainActivity extends com.samsung.colorstatusbar.SettingsThemeActivi
  private void populateSwatches(LinearLayout bar,int count){bar.removeAllViews();for(int i=0;i<count;i++){final int slot=i;int color=p.getInt("multi_color_"+i,DEFAULT_MULTI[i]);Button b=new Button(this);b.setText("色"+(i+1));b.setTag("palette-swatch");b.setAllCaps(false);b.setMinHeight(0);b.setMinimumHeight(0);b.setPadding(0,0,0,0);b.setTextColor((Color.red(color)*299+Color.green(color)*587+Color.blue(color)*114)/1000>145?Color.BLACK:Color.WHITE);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color));bar.addView(b,new LinearLayout.LayoutParams(0,Math.round(48*getResources().getDisplayMetrics().density),1));b.setOnClickListener(v->showRgbPicker(slot,bar));}}
  private static final int[] DEFAULT_MULTI={0xff00e5e5,0xffe100ce,0xfffd3209,0xff00d86c,0xff4a00ec};
  private void showRgbPicker(int slot,LinearLayout swatches){int current=p.getInt("multi_color_"+slot,DEFAULT_MULTI[slot]);LinearLayout dialog=new LinearLayout(this);dialog.setPadding(28,18,28,12);dialog.setOrientation(LinearLayout.VERTICAL);TextView preview=new TextView(this);preview.setText("顏色 "+(slot+1)+" 預覽");preview.setGravity(android.view.Gravity.CENTER);preview.setTextSize(20);dialog.addView(preview,new LinearLayout.LayoutParams(-1,95));int[] channels={Color.red(current),Color.green(current),Color.blue(current)};String[] names={"紅 R","綠 G","藍 B"};for(int j=0;j<3;j++){final int ch=j;TextView text=new TextView(this);text.setText(names[j]+"："+channels[j]);dialog.addView(text);SeekBar slider=new SeekBar(this);slider.setMax(255);slider.setProgress(channels[j]);dialog.addView(slider);slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int value,boolean user){channels[ch]=value;text.setText(names[ch]+"："+value);int c=Color.rgb(channels[0],channels[1],channels[2]);preview.setBackgroundColor(c);preview.setTextColor((channels[0]*299+channels[1]*587+channels[2]*114)/1000>145?Color.BLACK:Color.WHITE);}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});}preview.setBackgroundColor(current);preview.setTextColor((Color.red(current)*299+Color.green(current)*587+Color.blue(current)*114)/1000>145?Color.BLACK:Color.WHITE);styleSettings(dialog);new android.app.AlertDialog.Builder(this).setTitle("自訂第 "+(slot+1)+" 色").setView(dialog).setNegativeButton("取消",null).setPositiveButton("保存顏色",(d,w)->{if(!p.edit().putInt("multi_color_"+slot,Color.rgb(channels[0],channels[1],channels[2])).putInt("mode",-2).putLong("palette_refresh_token",System.nanoTime()).commit()){Toast.makeText(this,"儲存失敗，請再試一次",Toast.LENGTH_LONG).show();return;}colorPicker.setSelection(1);populateSwatches(swatches,p.getInt("multi_count",3));refresh();}).show();}
+ private void addEdgeGradientSettings(){
+  LinearLayout parent=root;
+  Button expand=new Button(this);expand.setText("展開｜邊框時鐘式漸層色彩");parent.addView(expand);
+  LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setVisibility(View.GONE);parent.addView(panel);
+  expand.setOnClickListener(v->{boolean open=panel.getVisibility()!=View.VISIBLE;panel.setVisibility(open?View.VISIBLE:View.GONE);expand.setText((open?"收合":"展開")+"｜邊框時鐘式漸層色彩");});
+  root=panel;
+  TextView note=new TextView(this);note.setText("請在上方邊框色彩選擇「時鐘式七彩漸層」啟用。原有八色及自訂多色設定不變。此處速度及方向只影響新模式。");root.addView(note);
+  button("啟用時鐘式七彩漸層",v->{p.edit().putInt("mode",-3).apply();colorPicker.setSelection(10);refresh();});
+  edgeChoice("fx_mode","邊框色彩模式",new String[]{"動態漸層","固定漸層","固定單色"});
+  edgeChoice("fx_palette","邊框漸層色盤",new String[]{"七彩","黃金","冰藍","鈦銀","粉藍","自訂三色","跟隨狀態列七色"});
+  edgeColor("fx_fixed","固定單色",0xffffffff);
+  edgeColor("fx_custom1","自訂色 1",0xffff5050);
+  edgeColor("fx_custom2","自訂色 2",0xff38e6ff);
+  edgeColor("fx_custom3","自訂色 3",0xfff06bff);
+  slider("fx_speed","漸層流動速度",1,10,4);
+  edgeChoice("fx_direction","漸層流動方向",new String[]{"向右","向左","向下","向上","順時針","逆時針"});
+  root=parent;
+ }
+ private void edgeChoice(String key,String title,String[] choices){
+  TextView name=new TextView(this);name.setText(title);root.addView(name);
+  Spinner sp=new Spinner(this);sp.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,choices));sp.setSelection(Math.max(0,Math.min(choices.length-1,p.getInt(key,0))));root.addView(sp);
+  sp.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int i,long id){if(p.getInt(key,0)!=i)p.edit().putInt(key,i).apply();}});
+ }
+ private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+ private void edgeColor(String key,String title,int def){Button b=new Button(this);b.setTag("palette-swatch");colorButton(b,title,p.getInt(key,def));root.addView(b);b.setOnClickListener(v->showColorPicker(key,title,def,b));}
+ private String hexColor(int color){return String.format(java.util.Locale.ROOT,"#%06X",color&0xffffff);}
+ private void colorButton(Button b,String label,int color){
+  b.setText(label+"  "+hexColor(color));
+  android.graphics.drawable.GradientDrawable chip=new android.graphics.drawable.GradientDrawable();
+  chip.setColor(color);chip.setCornerRadius(dp(4));chip.setStroke(dp(1),0xff888888);chip.setBounds(0,0,dp(26),dp(26));
+  b.setCompoundDrawables(chip,null,null,null);b.setCompoundDrawablePadding(dp(8));
+ }
+ private void showColorPicker(String key,String label,int def,Button target){
+  final int original=p.getInt(key,def);
+  final int[] selected={original};
+  final boolean[] updating={false};
+  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
+  LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(16),dp(8),dp(16),dp(12));scroll.addView(panel);
+  LinearLayout samples=new LinearLayout(this);samples.setOrientation(LinearLayout.HORIZONTAL);panel.addView(samples);
+  TextView before=new TextView(this),after=new TextView(this);
+  for(TextView sw:new TextView[]{before,after}){sw.setGravity(android.view.Gravity.CENTER);sw.setTextSize(14);sw.setMinHeight(dp(52));samples.addView(sw,new LinearLayout.LayoutParams(0,dp(58),1));}
+  before.setText("目前 "+hexColor(original));before.setBackgroundColor(original);before.setTextColor(contrast(original));
+  TextView tip=new TextView(this);tip.setText("點選色塊，或使用下方拉桿微調任意顏色");panel.addView(tip);
+  int[] colors={
+   0xffffebee,0xffffe0b2,0xfffff9c4,0xffdcedc8,0xffb2ebf2,0xffe1bee7,
+   0xfff44336,0xffff9800,0xffffeb3b,0xff8bc34a,0xff00bcd4,0xffab47bc,
+   0xffe91e63,0xffff5722,0xffffc107,0xff4caf50,0xff2196f3,0xff673ab7,
+   0xffad1457,0xffbf360c,0xff9e7900,0xff00796b,0xff0d47a1,0xff4a148c,
+   0xfff8fafc,0xffd9e0e8,0xffaeb8c5,0xff7c8796,0xff616161,0xff303030,
+   0xffffffff,0xffffd700,0xff00ff88,0xff00ffff,0xffff00ff,0xff000000
+  };
+  final TextView[] cells=new TextView[colors.length];
+  final SeekBar[] bars=new SeekBar[3];final TextView[] labels=new TextView[3];
+  final EditText hex=new EditText(this);hex.setSingleLine(true);hex.setTextSize(16);hex.setHint("#RRGGBB");
+  hex.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+  final Runnable sync=()->{
+   updating[0]=true;
+   int c=selected[0];after.setText("選擇 "+hexColor(c));after.setBackgroundColor(c);after.setTextColor(contrast(c));
+   int[] values={android.graphics.Color.red(c),android.graphics.Color.green(c),android.graphics.Color.blue(c)};
+   String[] names={"紅 R","綠 G","藍 B"};
+   for(int i=0;i<3;i++){bars[i].setProgress(values[i]);labels[i].setText(names[i]+"："+values[i]);}
+   String h=hexColor(c);if(!h.equalsIgnoreCase(hex.getText().toString())){hex.setText(h);hex.setSelection(h.length());}
+   for(int i=0;i<colors.length;i++){
+    android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(colors[i]);bg.setCornerRadius(dp(5));
+    bg.setStroke(dp(colors[i]==c?3:1),colors[i]==c?contrast(colors[i]):0xff9e9e9e);cells[i].setBackground(bg);
+    cells[i].setText(colors[i]==c?"✓":"");cells[i].setTextColor(contrast(colors[i]));
+   }
+   updating[0]=false;
+  };
+  for(int row=0;row<6;row++){
+   LinearLayout line=new LinearLayout(this);line.setOrientation(LinearLayout.HORIZONTAL);panel.addView(line);
+   for(int col=0;col<6;col++){
+    final int index=row*6+col;TextView cell=new TextView(this);cells[index]=cell;
+    cell.setGravity(android.view.Gravity.CENTER);cell.setTextSize(20);cell.setContentDescription("色塊 "+hexColor(colors[index]));
+    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(39),1);lp.setMargins(dp(2),dp(2),dp(2),dp(2));line.addView(cell,lp);
+    cell.setOnClickListener(v->{selected[0]=colors[index];sync.run();});
+   }
+  }
+  String[] names={"紅 R","綠 G","藍 B"};int[] tint={0xffe53935,0xff43a047,0xff1e88e5};
+  for(int i=0;i<3;i++){
+   final int index=i;TextView t=new TextView(this);labels[i]=t;t.setText(names[i]);panel.addView(t);
+   SeekBar bar=new SeekBar(this);bars[i]=bar;bar.setMax(255);bar.setProgressTintList(android.content.res.ColorStateList.valueOf(tint[i]));bar.setThumbTintList(android.content.res.ColorStateList.valueOf(tint[i]));panel.addView(bar);
+   bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+    public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}
+    public void onProgressChanged(SeekBar b,int progress,boolean user){if(!user||updating[0])return;int[] rgb={android.graphics.Color.red(selected[0]),android.graphics.Color.green(selected[0]),android.graphics.Color.blue(selected[0])};rgb[index]=progress;selected[0]=android.graphics.Color.rgb(rgb[0],rgb[1],rgb[2]);sync.run();}
+   });
+  }
+  TextView code=new TextView(this);code.setText("色碼（可選填）");panel.addView(code);panel.addView(hex);
+  hex.addTextChangedListener(new android.text.TextWatcher(){
+   public void beforeTextChanged(CharSequence s,int st,int count,int after){}
+   public void onTextChanged(CharSequence s,int st,int before,int count){}
+   public void afterTextChanged(android.text.Editable e){
+    if(updating[0])return;String t=e.toString().trim();if(t.matches("#?[0-9a-fA-F]{6}")){selected[0]=android.graphics.Color.parseColor(t.startsWith("#")?t:"#"+t);sync.run();hex.setError(null);}
+   }
+  });
+  sync.run();
+  android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle(label+"｜自訂色盤").setView(scroll)
+   .setNegativeButton("取消",null).setNeutralButton("還原原色",null).setPositiveButton("套用",null).create();
+  dialog.setOnShowListener(d->{
+   dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{selected[0]=original;sync.run();});
+   dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+    String t=hex.getText().toString().trim();if(!t.matches("#?[0-9a-fA-F]{6}")){hex.setError("請選色或輸入 6 位色碼");return;}
+    p.edit().putInt(key,selected[0]).apply();colorButton(target,label,selected[0]);dialog.dismiss();
+   });
+  });
+  dialog.show();
+  if(dialog.getWindow()!=null)dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+ }
+ private int contrast(int c){return (android.graphics.Color.red(c)*299+android.graphics.Color.green(c)*587+android.graphics.Color.blue(c)*114)>145000?0xff111111:0xffffffff;}
+
  private void refresh(){sendBroadcast(new Intent("edge.preview.ACCESS_REFRESH").setPackage(getPackageName()));try{startService(new Intent(this,EdgeService.class));}catch(Exception e){Toast.makeText(this,e.toString(),Toast.LENGTH_LONG).show();}}
 }
