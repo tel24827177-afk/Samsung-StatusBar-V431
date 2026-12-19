@@ -1,0 +1,161 @@
+name: V4.31 TEST165 十四套獨立七彩圖示包
+on:
+  push:
+    branches: [test165-dual-icon-artwork]
+    paths: ['.github/workflows/test165-dual-icon-artwork.yml', 'tools/package_seven_themes.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      ICON_STYLE: crystal
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Preserve existing status bar, navigation and flashlight
+        run: |
+          git diff --exit-code 834fbd41aeba3d09fd91bb60b187470e3916044d HEAD -- torch app/src/main/res/xml app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java'
+          mkdir -p /tmp/battery-spacing-test
+          javac -d /tmp/battery-spacing-test app/src/main/java/com/samsung/colorstatusbar/BatterySpacing.java tests/BatterySpacingRegression.java
+          java -cp /tmp/battery-spacing-test com.samsung.colorstatusbar.BatterySpacingRegression
+      - name: Install Android SDK 35
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-35" "build-tools;35.0.0"
+      - name: Generate original and new style resources
+        run: |
+          set -euo pipefail
+          python3 -m pip install Pillow numpy imageio-ffmpeg==0.6.0
+          FFMPEG_BIN="$(python3 -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')"
+          mkdir -p "$RUNNER_TEMP/glass-theme-bin"
+          ln -sf "$FFMPEG_BIN" "$RUNNER_TEMP/glass-theme-bin/ffmpeg"
+          export PATH="$RUNNER_TEMP/glass-theme-bin:$PATH"
+          python3 tools/verify_test165_device_archive.py
+          python3 tools/generate_glass_theme.py
+          cp -a app/src/main/assets/glass_theme app/src/main/assets/stock_theme
+          python3 tools/package_integrated_crystal.py
+          python3 tools/package_seven_themes.py
+          for key in apps flashlight wifi bank; do
+            cp "app/src/main/assets/glass_theme/$key.png" "app/src/main/assets/stock_theme/$key.png"
+            cp "app/src/main/assets/glass_theme/crystal/$key.png" "app/src/main/assets/stock_theme/crystal/$key.png"
+          done
+          ICON_ARTWORK_MODE=stock python3 tools/package_seven_themes.py
+          rm -f app/src/main/assets/stock_theme/cover.jpg app/src/main/assets/stock_theme/inner.jpg
+          cat app/build/generated/crystalIconPack/assets/artwork_build_status.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Build main APK and fourteen separate icon packs
+        run: |
+          gradle --no-daemon :app:assembleDebug :iconpacks:assembleDebug --stacktrace
+      - name: Sign and verify every APK with existing permanent key
+        env:
+          STATUSBAR_SIGNING: ${{ secrets.STATUSBAR_SIGNING }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          KEYFILE="$(mktemp)"
+          trap 'rm -f "$KEYFILE"; unset STATUSBAR_PASS' EXIT
+          if [[ "$STATUSBAR_SIGNING" != *:* ]]; then
+            echo "::error::Missing or malformed STATUSBAR_SIGNING"
+            exit 1
+          fi
+          export STATUSBAR_PASS="${STATUSBAR_SIGNING%%:*}"
+          printf '::add-mask::%s\n' "$STATUSBAR_PASS"
+          printf '%s' "${STATUSBAR_SIGNING#*:}" | base64 --decode > "$KEYFILE"
+          unset STATUSBAR_SIGNING
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SIGNER="$SDK/build-tools/35.0.0/apksigner"
+          AAPT="$SDK/build-tools/35.0.0/aapt"
+          mkdir -p release/packs
+          sign() {
+            "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out "$2" "$1"
+            "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
+            grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
+          }
+          sign app/build/outputs/apk/debug/app-debug.apk release/V431-TEST165-permanent.apk
+          "$AAPT" dump badging release/V431-TEST165-permanent.apk > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='568' versionName='4.31-TEST165'" package.txt
+          for style in glass crystal luxe aurora diamond neon pearl glassstock crystalstock luxestock aurorastock diamondstock neonstock pearlstock; do
+            sign "iconpacks/build/outputs/apk/$style/debug/iconpacks-$style-debug.apk" "release/packs/Rainbow-$style-TEST165.apk"
+            "$AAPT" dump badging "release/packs/Rainbow-$style-TEST165.apk" > "pack-$style.txt"
+            grep -F "name='tw.rainbow.iconpack.$style'" "pack-$style.txt"
+            "$SDK/build-tools/35.0.0/aapt2" dump resources "release/packs/Rainbow-$style-TEST165.apk" > "res-$style.txt"
+          done
+      - name: Verify complete independent style mapping and actual compiled artwork
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import xml.etree.ElementTree as ET
+          from PIL import Image
+          from io import BytesIO
+          root=Path("app/src/main/assets/glass_theme")
+          keys={p.stem for p in (root/"crystal").glob("*.png")}
+          assert len(keys)==127
+          styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
+          with ZipFile("release/V431-TEST165-permanent.apk") as main:
+              assert main.testzip() is None
+              for style in styles:
+                  assert "assets/icon_plates/"+style+".png" in main.namelist()
+                  for key in keys:
+                      path="assets/glass_theme/"+("" if style=="glass" else style+"/")+key+".png"
+                      assert path in main.namelist(),path
+          base_mapping=None
+          for style in styles+tuple(s+"stock" for s in styles):
+              with ZipFile("release/packs/Rainbow-"+style+"-TEST165.apk") as z:
+                  assert z.testzip() is None
+                  items=list(ET.fromstring(z.read("assets/appfilter.xml")).iter("item"))
+                  mapping={i.attrib["component"]:i.attrib["drawable"] for i in items}
+                  assert len(mapping)==len(items)
+                  if base_mapping is None:base_mapping=mapping
+                  assert mapping==base_mapping
+                  assert mapping["ComponentInfo{tw.rainbow.crystaltorch/tw.rainbow.crystaltorch.TorchShortcutActivity}"]=="pack_flashlight"
+                  declared={i.attrib["drawable"] for i in ET.fromstring(z.read("assets/drawable.xml")).iter("item")}
+                  assert declared=={"pack_"+key for key in keys}
+                  assert set(mapping.values())<=declared
+                  table=Path("res-"+style+".txt").read_text()
+                  for key in keys:
+                      assert "drawable/pack_"+key in table,(style,key)
+                      candidates=[n for n in z.namelist() if n.startswith("res/") and n.endswith("/pack_"+key+".png")]
+                      assert len(candidates)==1,(style,key,candidates)
+                      stock=style.endswith("stock")
+                      actual_style=style[:-5] if stock else style
+                      source_root=root.parent/"stock_theme" if stock else root
+                      source=(source_root if actual_style=="glass" else source_root/actual_style)/(key+".png")
+                      with Image.open(source) as a, Image.open(BytesIO(z.read(candidates[0]))) as b:
+                          assert a.convert("RGBA").tobytes()==b.convert("RGBA").tobytes(),(style,key)
+          from hashlib import sha256
+          for style in styles:
+              a=root if style=="glass" else root/style
+              b=root.parent/"stock_theme"
+              b=b if style=="glass" else b/style
+              with ZipFile("release/V431-TEST165-permanent.apk") as main:
+                  for key in keys:
+                      path="assets/stock_theme/"+("" if style=="glass" else style+"/")+key+".png"
+                      assert path in main.namelist(),path
+              for key in ("fubon","ctbc","linebank","foodpanda","chatgpt","deco"):
+                  with Image.open(a/(key+".png")) as im1, Image.open(b/(key+".png")) as im2:
+                      assert im1.convert("RGBA").tobytes()!=im2.convert("RGBA").tobytes(),(style,key,"modes unexpectedly equal")
+          print("Fourteen independently installable 127-icon packs verified; 1778 resources across both artwork modes.")
+          PY
+      - name: Upload main APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: V431-TEST165-permanent-APK
+          path: release/V431-TEST165-permanent.apk
+          if-no-files-found: error
+      - name: Upload all fourteen icon pack APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rainbow-TEST165-fourteen-icon-packs
+          path: release/packs/*.apk
+          if-no-files-found: error

@@ -24,6 +24,13 @@
  <package android:name="tw.rainbow.iconpack.diamond"/>
  <package android:name="tw.rainbow.iconpack.neon"/>
  <package android:name="tw.rainbow.iconpack.pearl"/>
+ <package android:name="tw.rainbow.iconpack.glassstock"/>
+ <package android:name="tw.rainbow.iconpack.crystalstock"/>
+ <package android:name="tw.rainbow.iconpack.luxestock"/>
+ <package android:name="tw.rainbow.iconpack.aurorastock"/>
+ <package android:name="tw.rainbow.iconpack.diamondstock"/>
+ <package android:name="tw.rainbow.iconpack.neonstock"/>
+ <package android:name="tw.rainbow.iconpack.pearlstock"/>
  <package android:name="com.samsung.android.themedesigner"/>
  <package android:name="com.samsung.android.themestore"/>
  <package android:name="com.samsung.android.goodlock"/>

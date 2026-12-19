@@ -6,20 +6,27 @@ android {
         applicationId 'tw.rainbow.iconpack'
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName '1.0-TEST164'
+        versionCode 2
+        versionName '1.1-TEST165'
     }
     flavorDimensions += 'style'
     productFlavors {
-        glass { dimension 'style'; applicationIdSuffix '.glass'; manifestPlaceholders = [packLabel:'原版玻璃'] }
-        crystal { dimension 'style'; applicationIdSuffix '.crystal'; manifestPlaceholders = [packLabel:'立體水晶'] }
-        luxe { dimension 'style'; applicationIdSuffix '.luxe'; manifestPlaceholders = [packLabel:'七彩水晶玻璃'] }
-        aurora { dimension 'style'; applicationIdSuffix '.aurora'; manifestPlaceholders = [packLabel:'七彩極光漸層'] }
-        diamond { dimension 'style'; applicationIdSuffix '.diamond'; manifestPlaceholders = [packLabel:'七彩鑽石琉璃'] }
-        neon { dimension 'style'; applicationIdSuffix '.neon'; manifestPlaceholders = [packLabel:'七彩霓虹能量'] }
-        pearl { dimension 'style'; applicationIdSuffix '.pearl'; manifestPlaceholders = [packLabel:'七彩珍珠幻彩'] }
+        glass { dimension 'style'; applicationIdSuffix '.glass'; manifestPlaceholders = [packLabel:'原版玻璃・手機原圖'] }
+        crystal { dimension 'style'; applicationIdSuffix '.crystal'; manifestPlaceholders = [packLabel:'立體水晶・手機原圖'] }
+        luxe { dimension 'style'; applicationIdSuffix '.luxe'; manifestPlaceholders = [packLabel:'七彩水晶玻璃・手機原圖'] }
+        aurora { dimension 'style'; applicationIdSuffix '.aurora'; manifestPlaceholders = [packLabel:'七彩極光漸層・手機原圖'] }
+        diamond { dimension 'style'; applicationIdSuffix '.diamond'; manifestPlaceholders = [packLabel:'七彩鑽石琉璃・手機原圖'] }
+        neon { dimension 'style'; applicationIdSuffix '.neon'; manifestPlaceholders = [packLabel:'七彩霓虹能量・手機原圖'] }
+        pearl { dimension 'style'; applicationIdSuffix '.pearl'; manifestPlaceholders = [packLabel:'七彩珍珠幻彩・手機原圖'] }
+        glassstock { dimension 'style'; applicationIdSuffix '.glassstock'; manifestPlaceholders = [packLabel:'原版玻璃・內建圖案'] }
+        crystalstock { dimension 'style'; applicationIdSuffix '.crystalstock'; manifestPlaceholders = [packLabel:'立體水晶・內建圖案'] }
+        luxestock { dimension 'style'; applicationIdSuffix '.luxestock'; manifestPlaceholders = [packLabel:'七彩水晶玻璃・內建圖案'] }
+        aurorastock { dimension 'style'; applicationIdSuffix '.aurorastock'; manifestPlaceholders = [packLabel:'七彩極光漸層・內建圖案'] }
+        diamondstock { dimension 'style'; applicationIdSuffix '.diamondstock'; manifestPlaceholders = [packLabel:'七彩鑽石琉璃・內建圖案'] }
+        neonstock { dimension 'style'; applicationIdSuffix '.neonstock'; manifestPlaceholders = [packLabel:'七彩霓虹能量・內建圖案'] }
+        pearlstock { dimension 'style'; applicationIdSuffix '.pearlstock'; manifestPlaceholders = [packLabel:'七彩珍珠幻彩・內建圖案'] }
     }
-    ['glass','crystal','luxe','aurora','diamond','neon','pearl'].each { style ->
+    ['glass','crystal','luxe','aurora','diamond','neon','pearl','glassstock','crystalstock','luxestock','aurorastock','diamondstock','neonstock','pearlstock'].each { style ->
         sourceSets.getByName(style).res.srcDir(layout.buildDirectory.dir("generated/packs/"+style+"/res"))
         sourceSets.getByName(style).assets.srcDir(layout.buildDirectory.dir("generated/packs/"+style+"/assets"))
     }

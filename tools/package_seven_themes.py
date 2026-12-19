@@ -6,7 +6,9 @@ import xml.etree.ElementTree as ET
 from shutil import copyfile
 from hashlib import sha256
 
-ROOT=Path("app/src/main/assets/glass_theme")
+import os
+STOCK=os.environ.get("ICON_ARTWORK_MODE")=="stock"
+ROOT=Path("app/src/main/assets/stock_theme" if STOCK else "app/src/main/assets/glass_theme")
 PLATES=ROOT.parent/"icon_plates"
 GENERATED=Path("app/build/generated/crystalIconPack/assets")
 STYLES=("glass","crystal","luxe","aurora","diamond","neon","pearl")
@@ -82,7 +84,8 @@ def xml(root,path):
 mapping=ET.parse(GENERATED/"appfilter.xml").getroot()
 assert all(i.attrib["drawable"].startswith("crystal_") for i in mapping.iter("item"))
 for style,title in zip(STYLES,TITLES):
-    dest=Path("iconpacks/build/generated/packs")/style
+    dest=Path("iconpacks/build/generated/packs")/(style+"stock" if STOCK else style)
+    title=title+("・內建圖案" if STOCK else "・手機原圖")
     res=dest/"res"; assets=dest/"assets"
     for p in (res/"drawable-nodpi",res/"xml",res/"values",assets):p.mkdir(parents=True,exist_ok=True)
     src=ROOT if style=="glass" else ROOT/style
