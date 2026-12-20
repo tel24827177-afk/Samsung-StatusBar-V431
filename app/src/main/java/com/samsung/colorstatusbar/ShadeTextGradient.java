@@ -32,7 +32,7 @@ final class ShadeTextGradient {
  private boolean closed,scheduled,pixelBusy;
  private long checkDue;
  private int originRepairs,changedDuringRead;
- private int freshLockReads,expiredLockGlyphs;
+ private int freshLockReads,expiredLockGlyphs,heldLocalGlyphs,anchorRecenters,routeChanges;
  private final LinkedHashMap<String,String> lockTrace=new LinkedHashMap<>();
  private int pixelSerial,lastReset;
  private String displayGeometry="";
@@ -117,7 +117,7 @@ final class ShadeTextGradient {
   StringBuilder b=new StringBuilder(lastPanel);
   b.append("\n顯示幾何：").append(displayGeometry).append("；鎖屏旋轉重建：").append(SystemClock.uptimeMillis()<lockedRebindUntil?"進行中":"待命").append("；過渡重複標頭排除：").append(transitionRejects).append("\n鎖屏重建次數：").append(lockedRebuilds).append("；最近鎖屏幾何：").append(lastLockedGeometry).append("；鎖屏字元穩定保留：").append(retainedLockedGlyphs);
   b.append("\n動態追蹤移動次數：").append(liveMoves).append("；鎖屏視窗位置修正：").append(originRepairs).append("；排除讀取中移動標頭：").append(changedDuringRead);
-   b.append("\n鎖屏現場讀取：").append(freshLockReads).append("；過期字元排除：").append(expiredLockGlyphs);
+   b.append("\n鎖屏現場讀取：").append(freshLockReads).append("；過期字元排除：").append(expiredLockGlyphs).append("；同標頭局部保留：").append(heldLocalGlyphs).append("；緩衝視窗重置：").append(anchorRecenters).append("；繪法切換：").append(routeChanges);
    if(!lockTrace.isEmpty()){
     b.append("\n鎖屏定位紀錄（依方向保留）：");
     for(Map.Entry<String,String> e:lockTrace.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
@@ -411,11 +411,21 @@ final class ShadeTextGradient {
     if(t.kind>1||t.glyphBox!=null||t.nativeLabel.isEmpty())continue;
     for(Label l:views){
      if(!l.createdLocked||!l.geometryAtCreation.equals(displayGeometry)||l.windowId!=t.windowId
-       ||l.kind!=t.kind||l.inner!=t.inner||l.quick!=t.quick||!l.box.equals(t.box)
+       ||l.kind!=t.kind||l.inner!=t.inner||l.quick!=t.quick
+       ||l.box.width()!=t.box.width()||l.box.height()!=t.box.height()
        ||!l.nativeLabel.equals(t.nativeLabel)||l.glyphBox==null)continue;
-     if(SystemClock.uptimeMillis()-l.glyphAt>1200L){expiredLockGlyphs++;continue;}
-     t.glyphBox=new RectF(l.glyphBox);t.characters=l.characters;t.glyphAt=l.glyphAt;
-     t.geometryStatus="同一標頭已確認字元保留（非本次取樣）";retainedLockedGlyphs++;break;
+     // Same visible native window, geometry, label and component dimensions:
+     // retain only LOCAL character shape for this visit, translating it with
+     // freshly read node coordinates. Never reuse old absolute positions.
+     int dx=t.box.left-l.box.left,dy=t.box.top-l.box.top;
+     t.glyphBox=new RectF(l.glyphBox);t.glyphBox.offset(dx,dy);
+     if(!new RectF(t.box).contains(t.glyphBox)){t.glyphBox=null;continue;}
+     if(l.characters!=null){
+      t.characters=new RectF[l.characters.length];
+      for(int i=0;i<l.characters.length;i++)if(l.characters[i]!=null){t.characters[i]=new RectF(l.characters[i]);t.characters[i].offset(dx,dy);}
+     }
+     t.glyphAt=l.glyphAt;
+     t.geometryStatus="同一標頭局部字元保留（非本次取樣）";retainedLockedGlyphs++;heldLocalGlyphs++;break;
     }
    }
    // Learn local character bounds from stable, allowlisted locked headers too.
@@ -437,7 +447,9 @@ final class ShadeTextGradient {
     String actual="未建立";
     for(Label l:views)if(sameLiveHeader(l,t)&&l.isLaidOut()){
      int[] p=new int[2];l.getLocationOnScreen(p);
-     actual=p[0]+","+p[1]+" Δ"+(t.box.left-p[0])+","+(t.box.top-p[1])+" 繪法："+l.drawRoute;break;
+     int dx=t.box.left-p[0],dy=t.box.top-p[1];
+     boolean fits=l.createdLocked&&dx>=0&&dy>=0&&dx+t.box.width()<=l.getWidth()&&dy+t.box.height()<=l.getHeight();
+     actual=(fits?t.box.left:p[0])+","+(fits?t.box.top:p[1])+" Δ"+(fits?0:dx)+","+(fits?0:dy)+" 實窗"+p[0]+","+p[1]+" 局部"+dx+","+dy+" 繪法："+l.drawRoute;break;
     }
     lockTrace.put(key,"節點"+t.box.toShortString()+" 字元"+(t.glyphBox==null?"無":t.glyphBox.toShortString())+" 圖層"+actual);
     while(lockTrace.size()>16)lockTrace.remove(lockTrace.keySet().iterator().next());
@@ -473,7 +485,7 @@ final class ShadeTextGradient {
    if(headerCount>0||!render.isEmpty()){
     emptyPanelChecks=0;
     if(partialInner&&partialHeaderChecks++<12)schedule(150);
-    else{if(!partialInner)partialHeaderChecks=0;long now=SystemClock.uptimeMillis();schedule(now<recoverUntil||now<lockedRebindUntil||now-lastLiveMove<1800L?150:lockedNow?300:500);}
+    else{if(!partialInner)partialHeaderChecks=0;long now=SystemClock.uptimeMillis();schedule(now<recoverUntil||now<lockedRebindUntil||now-lastLiveMove<1800L?150:lockedNow?250:500);}
    }
    else if(SystemClock.uptimeMillis()<recoverUntil||(lockedNow&&SystemClock.uptimeMillis()<lockedRebindUntil)||!panelVisit.isEmpty()||(activePanel&&(lockedNow||emptyPanelChecks++<6)))schedule(lockedNow?500:350);
    else if(!activePanel)emptyPanelChecks=0;
@@ -491,20 +503,24 @@ final class ShadeTextGradient {
      if(moved){
       try{
        WindowManager.LayoutParams lp=(WindowManager.LayoutParams)l.getLayoutParams();
-       lp.width=t.box.width();lp.height=t.box.height();lp.x=t.box.left;lp.y=t.box.top;
-       wm.updateViewLayout(l,lp);l.box.set(t.box);l.resetOriginRepair();liveMoves++;lastLiveMove=SystemClock.uptimeMillis();
+       if(!l.createdLocked){
+        lp.width=t.box.width();lp.height=t.box.height();lp.x=t.box.left;lp.y=t.box.top;
+        wm.updateViewLayout(l,lp);
+       }
+       l.box.set(t.box);liveMoves++;lastLiveMove=SystemClock.uptimeMillis();
       }catch(RuntimeException e){try{wm.removeViewImmediate(l);}catch(RuntimeException ignored){}l=null;}
      }
      if(l!=null){
       if(glyphMoved)lastLiveMove=SystemClock.uptimeMillis();
-      l.spec=t.quick?quick:notice;l.nativeLabel=t.nativeLabel;l.glyphBox=t.glyphBox;l.characters=t.characters;l.glyphAt=t.glyphAt;l.windowId=t.windowId;if(!moved)l.repairLockedOrigin();l.invalidate();next.add(l);continue;
+      l.spec=t.quick?quick:notice;l.nativeLabel=t.nativeLabel;l.glyphBox=t.glyphBox;l.characters=t.characters;l.glyphAt=t.glyphAt;l.windowId=t.windowId;if(l.createdLocked)l.ensureLockedAnchor();l.invalidate();next.add(l);continue;
      }
     }
     l=new Label(service,t);l.spec=t.quick?quick:notice;
-    WindowManager.LayoutParams lp=new WindowManager.LayoutParams(t.box.width(),t.box.height(),WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+    int pad=l.createdLocked?dp(64):0;
+    WindowManager.LayoutParams lp=new WindowManager.LayoutParams(t.box.width()+2*pad,t.box.height()+2*pad,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
      WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE|WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN|WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,PixelFormat.TRANSLUCENT);
     if(Build.VERSION.SDK_INT>=30)lp.setFitInsetsTypes(0);
-    lp.gravity=Gravity.TOP|Gravity.LEFT;lp.x=t.box.left;lp.y=t.box.top;lp.setTitle("Rainbow panel label");
+    lp.gravity=Gravity.TOP|Gravity.LEFT;lp.x=t.box.left-pad;lp.y=t.box.top-pad;lp.setTitle("Rainbow panel label");
     l.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
     try{wm.addView(l,lp);next.add(l);}catch(RuntimeException ignored){}
    }
@@ -872,28 +888,26 @@ final class ShadeTextGradient {
   final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);RainbowGradient spec;
   final boolean createdLocked=locked();
   final int[] screenOrigin=new int[2];
-   int originFixes,observedDx,observedDy,originObservations;
-   long originRetryAt;
-   void resetOriginRepair(){originFixes=0;originObservations=0;originRetryAt=SystemClock.uptimeMillis()+300L;}
-   void repairLockedOrigin(){
-    if(!createdLocked||kind>1||!locked()||!isLaidOut()||!isAttachedToWindow()||!geometryAtCreation.equals(displayGeometry))return;
-    long now=SystemClock.uptimeMillis();
-    if(now<rotationQuietUntil||now<originRetryAt)return;
-    getLocationOnScreen(screenOrigin);
-    int dx=box.left-screenOrigin[0],dy=box.top-screenOrigin[1];
-    if(Math.abs(dx)<=1&&Math.abs(dy)<=1){originFixes=0;originObservations=0;return;}
-    if(Math.abs(dx)>dp(96)||Math.abs(dy)>dp(96))return;
-    if(dx!=observedDx||dy!=observedDy){observedDx=dx;observedDy=dy;originObservations=1;schedule(150);return;}
-    if(++originObservations<2||originFixes>=3)return;
-    WindowManager.LayoutParams lp=(WindowManager.LayoutParams)getLayoutParams();
-    int x=lp.x+dx,y=lp.y+dy;
-    if(Math.abs(x-box.left)>dp(96)||Math.abs(y-box.top)>dp(96))return;
-    int oldX=lp.x,oldY=lp.y;
-    try{
-     lp.x=x;lp.y=y;wm.updateViewLayout(this,lp);
-     originFixes++;originRepairs++;originObservations=0;originRetryAt=now+350L;schedule(350);
-    }catch(RuntimeException e){lp.x=oldX;lp.y=oldY;originFixes++;originRetryAt=now+500L;}
-   }
+  long anchorRetryAt;
+  private void setRoute(String route){
+   if(!route.equals(drawRoute)){if(!"尚未繪製".equals(drawRoute))routeChanges++;drawRoute=route;}
+  }
+  // Keep the actual overlay window padded and stable while the native node
+  // moves. Draw only inside its latest verified rectangle. Do not chase small
+  // movements through asynchronous WindowManager transactions.
+  void ensureLockedAnchor(){
+   if(!createdLocked||!locked()||!isLaidOut()||!isAttachedToWindow()||!geometryAtCreation.equals(displayGeometry))return;
+   long now=SystemClock.uptimeMillis();if(now<anchorRetryAt||now<rotationQuietUntil)return;
+   getLocationOnScreen(screenOrigin);
+   int x=box.left-screenOrigin[0],y=box.top-screenOrigin[1],margin=dp(8);
+   if(x>=margin&&y>=margin&&x+box.width()<=getWidth()-margin&&y+box.height()<=getHeight()-margin)return;
+   WindowManager.LayoutParams lp=(WindowManager.LayoutParams)getLayoutParams();
+   int pad=dp(64);
+   lp.width=box.width()+2*pad;lp.height=box.height()+2*pad;lp.x=box.left-pad;lp.y=box.top-pad;
+   anchorRetryAt=now+500L;
+   try{wm.updateViewLayout(this,lp);anchorRecenters++;originRepairs++;}catch(RuntimeException ignored){}
+   schedule(180);
+  }
   Label(Context c,Target t){super(c);box=new Rect(t.box);kind=t.kind;quick=t.quick;inner=t.inner;nativeLabel=t.nativeLabel;glyphBox=t.glyphBox;characters=t.characters;glyphAt=t.glyphAt;windowId=t.windowId;}
   private boolean drawLockedCharacters(Canvas canvas,String value,int w,int h){
    RectF line=new RectF(glyphBox);line.offset(-box.left,-box.top);
@@ -939,20 +953,15 @@ final class ShadeTextGradient {
    else if(kind==1){Calendar cal=Calendar.getInstance();value=(cal.get(Calendar.MONTH)+1)+"月"+cal.get(Calendar.DAY_OF_MONTH)+"日週"+"日一二三四五六".charAt(cal.get(Calendar.DAY_OF_WEEK)-1);}
    else value=kind==2?"無通知":"通知設定";
    if(kind<=1&&!nativeLabel.isEmpty())value=nativeLabel;
-   int w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
    boolean lockedHeader=locked()&&kind<=1;
-   boolean lockedInner=lockedHeader&&inner;
-   // The overlay's actual window origin can differ after a keyguard rotation.
-   // Correct only the small offset of a currently verified header window.
-   if(lockedHeader&&isLaidOut()){
+   int w=lockedHeader?box.width():getWidth(),h=lockedHeader?box.height():getHeight();if(w<=0||h<=0)return;
+   if(lockedHeader){
+    if(!createdLocked||!isLaidOut())return;
     getLocationOnScreen(screenOrigin);
     int dx=box.left-screenOrigin[0],dy=box.top-screenOrigin[1];
-    if(Math.abs(dx)>1||Math.abs(dy)>1){
-     // Keep this window's requested origin immutable. A delayed relayout can
-     // otherwise apply a second correction after the native rotation settles.
-     if(Math.abs(dx)>dp(24)||Math.abs(dy)>dp(24)){schedule(150);return;}
-     canvas.translate(dx,dy);
-    }
+    if(dx<0||dy<0||dx+w>getWidth()||dy+h>getHeight()){schedule(120);return;}
+    canvas.translate(dx,dy);
+    canvas.clipRect(0,0,w,h);
    }
    p.setShader(null);p.setStyle(Paint.Style.FILL);
    int opacity=Math.max(0,Math.min(100,prefs.getInt("shade_text_backdrop_opacity",0)));
@@ -983,7 +992,7 @@ final class ShadeTextGradient {
        }
        if(valid&&new RectF(0,0,w,h).contains(fit)){
         mappedInk=fit;
-        drawRoute=now==null?"相同元件遮罩備援":before==null?"元件遮罩／字元驗證":"字元映射遮罩";
+        setRoute(now==null?"相同元件遮罩備援":before==null?"元件遮罩／字元驗證":"字元映射遮罩");
        }else ink=null;
       }
      }
@@ -1010,9 +1019,9 @@ final class ShadeTextGradient {
     // cells, use their positions directly instead of applying unlocked width
     // and offset sliders a second time. Never sample the locked display.
     RectF learned=lockedHeader&&autoEnabled&&pixelEnabled(inner)?exactLocalInk(inner,quick,kind,box,nativeLabel,glyphBox):null;
-     if(lockedHeader)drawRoute=learned!=null?"已驗證局部字形尺寸備援":glyphBox!=null?"即時字元範圍":"元件範圍／手動備援";
-    if(lockedHeader&&autoEnabled&&characters!=null&&characters.length==value.length()&&glyphBox!=null&&learned==null
-        &&drawLockedCharacters(canvas,value,w,h)){drawRoute="逐字元繪製";return;}
+     if(lockedHeader&&autoEnabled&&characters!=null&&characters.length==value.length()&&glyphBox!=null&&learned==null
+        &&drawLockedCharacters(canvas,value,w,h)){setRoute("逐字元繪製");return;}
+     if(lockedHeader)setRoute(learned!=null?"已驗證局部字形尺寸備援":glyphBox!=null?"即時／保留字元範圍":"元件範圍／手動備援");
     RectF localGlyph=null;
     if(autoEnabled&&glyphBox!=null&&!nativeLabel.isEmpty()){localGlyph=new RectF(glyphBox);localGlyph.offset(-box.left,-box.top);}
     else if(lockedHeader&&autoEnabled&&!nativeLabel.isEmpty()){
