@@ -75,7 +75,10 @@ public class OverlayService extends AccessibilityService {
     private boolean shadeNavSampling;
     private int[] shadeNavDelta;
     private final java.util.LinkedHashMap<String,int[]> shadeNavVerified=new java.util.LinkedHashMap<>();
-    private void resetShadeNav(){shadeNavStableAt=0;shadeNavNodes=null;shadeNavGeometry="";shadeNavEpoch++;shadeNavAttempts=0;shadeNavNodeRetries=0;shadeNavSampling=false;shadeNavDelta=null;}
+    private final Runnable shadeNavLiveCheck=this::runShadeNavLive;
+    private void runShadeNavLive(){if(!shadeNavGeometry.isEmpty()&&connected&&navigationOverlay!=null&&isScreenInteractive())syncNavigationOverlay();}
+    private void scheduleShadeNavLive(long delay){handler.removeCallbacks(shadeNavLiveCheck);handler.postDelayed(shadeNavLiveCheck,delay);}
+    private void resetShadeNav(){handler.removeCallbacks(shadeNavLiveCheck);shadeNavStableAt=0;shadeNavNodes=null;shadeNavGeometry="";shadeNavEpoch++;shadeNavAttempts=0;shadeNavNodeRetries=0;shadeNavSampling=false;shadeNavDelta=null;}
     private String lastInnerAppIdentity = "";
     private static final String LINE_PACKAGE="jp.naver.line.android";
     private boolean lineScene(){return LINE_PACKAGE.equals(lastInnerAppIdentity);}
@@ -2219,16 +2222,14 @@ public class OverlayService extends AccessibilityService {
                 shadeNavStableAt=now;
                 shadeNavDelta=buttons==null?null:shadeNavVerified.get(shadeNavKey());
             }
+            scheduleShadeNavLive(now-shadeNavStableAt<1800L?150L:600L);
             if(buttons==null||now-shadeNavStableAt<160L){
-                Rect[] confirmed=shadeNavConfirmedCenters.get(geometry+":"+scene);
+                Rect[] confirmed=buttons==null?shadeNavConfirmedCenters.get(geometry+":"+scene):null;
                 if(confirmed!=null){
                     v.setPopupNativeCenters(confirmed);
                     v.setPixelCorrection(0,0);v.setShadeTransitionHidden(false);
                     pixelNavigationReport="下拉三鍵｜同方向同場景已驗證原廠圖案座標";
-                    if(shadeNavNodeRetries++<6){
-                        final int epoch=shadeNavEpoch;
-                        handler.postDelayed(()->{if(epoch==shadeNavEpoch&&navigationOverlay==v)syncNavigationOverlay();},350L);
-                    }
+                    
                     return true;
                 }
                 v.setPopupNativeCenters(null);
@@ -2247,10 +2248,7 @@ public class OverlayService extends AccessibilityService {
                 }
                 v.setShadeTransitionHidden(false);
                 pixelNavigationReport=restored?"下拉三鍵｜同版面已驗證座標備援":"下拉三鍵｜目前方向手動座標備援，等待原廠節點";
-                if(shadeNavNodeRetries++<6){
-                    final int epoch=shadeNavEpoch;
-                    handler.postDelayed(()->{if(epoch==shadeNavEpoch&&navigationOverlay==v)syncNavigationOverlay();},buttons==null?350L:180L);
-                }
+                
                 return true;
             }
             shadeNavNodeRetries=0;
