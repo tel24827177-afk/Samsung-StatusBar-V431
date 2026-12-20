@@ -65,6 +65,9 @@ public class OverlayService extends AccessibilityService {
     // TEST115: keep the underlying scene while SystemUI overlays it.
     private String lastInnerBaseScene;
     private String lastInnerAppIdentity = "";
+    private static final String LINE_PACKAGE="jp.naver.line.android";
+    private boolean lineScene(){return LINE_PACKAGE.equals(lastInnerAppIdentity);}
+    private final Runnable lineNavigationSettle=()->{if(connected&&isScreenInteractive()&&canRender())checkDisplayGeometry();};
     private boolean innerPopupPresent;
     private String outerPreflightKey, outerLastStatus;
     private int outerPreflightRetries;
@@ -467,6 +470,16 @@ public class OverlayService extends AccessibilityService {
 
     // This service does NOT inspect or collect text from other apps.
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
+        // TEST187: a LINE page transition is not a display rotation. Recheck
+        // the final layout after the transition, coalescing rapid events.
+        // Only package and event type are used; no LINE text or content.
+        if(event!=null&&show("navigation_inner_enabled",false)
+                &&navigationOverlayInner&&LINE_PACKAGE.contentEquals(event.getPackageName()==null?"":event.getPackageName())
+                &&(event.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                    ||event.getEventType()==AccessibilityEvent.TYPE_WINDOWS_CHANGED)){
+            handler.removeCallbacks(lineNavigationSettle);
+            handler.postDelayed(lineNavigationSettle,450L);
+        }
         if(shadeText!=null&&event!=null&&show(ShadeTextGradient.ENABLE,false)){
             int type=event.getEventType();
             if(type==AccessibilityEvent.TYPE_WINDOWS_CHANGED||type==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED){shadeText.refresh();}
@@ -1280,6 +1293,7 @@ public class OverlayService extends AccessibilityService {
             boolean activeLauncher = false;
             boolean shadeFocused = false;
             int appCount = 0;
+            boolean otherAppWindow=false;
             for (android.view.accessibility.AccessibilityWindowInfo window : getWindows()) {
                 int type = window.getType();
                 if (type != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION
@@ -1339,6 +1353,7 @@ public class OverlayService extends AccessibilityService {
                         if (window.getLayer() >= appLayer) appIdentity = pkg;
                         appLayer = Math.max(appLayer, window.getLayer());
                         appCount++;
+                        if(!LINE_PACKAGE.equals(pkg))otherAppWindow=true;
                     }
                 }
             }
@@ -1348,7 +1363,7 @@ public class OverlayService extends AccessibilityService {
             if (settingsSmall && settingsActive && !show("navigation_inner_popup_preview", true))
                 base = "一般APP（預覽關閉）";
             else if (appLayer != Integer.MIN_VALUE && appLayer >= launcherLayer)
-                base = appCount > 1 ? "分割／多視窗APP" : "一般APP";
+                base = appCount > 1 && !(LINE_PACKAGE.equals(appIdentity)&&!otherAppWindow) ? "分割／多視窗APP" : "一般APP";
             else if (launcherLayer != Integer.MIN_VALUE || activeLauncher)
                 base = (settingsSmall || floatingApp) ? "主畫面浮窗預覽" : "三星主畫面";
 
@@ -1490,7 +1505,7 @@ public class OverlayService extends AccessibilityService {
         // alignment as other apps. Floating settings, keyboard, locked screen
         // and notification shade remain excluded by the existing checks.
         return navigationWakeSequence + ":" + bounds.width() + "x" + bounds.height()
-            + ":" + (home ? "home" : "app:"+lastInnerAppIdentity) + ":visit"+pixelVisitGeneration;
+            + ":" + (home ? "home" : (lineScene()&&"分割／多視窗APP".equals(scene)?"split:":"app:")+lastInnerAppIdentity) + ":visit"+pixelVisitGeneration;
     }
 
     // TEST130: on the cover display Samsung can report navigationBars invisible
@@ -1568,7 +1583,7 @@ public class OverlayService extends AccessibilityService {
             pixelAttemptKey=null; pixelAttemptView=null;
             pixelAttemptCount=0; pixelRetryNeeded=false;
             pixelPendingKey=null; pixelPendingView=null;
-            v.setPixelCorrection(0,0);
+            if(!lineScene()||!restorePixelCorrection(v,scene,bounds))v.setPixelCorrection(0,0);
         }
         String key=pixelSceneKey(scene,bounds);
         pixelCurrentKey=key;
@@ -1595,6 +1610,13 @@ public class OverlayService extends AccessibilityService {
         if (v==pixelPendingView && key.equals(pixelPendingKey)) return;
         if (pixelBusy) return;
         if (!sameAttempt) {
+            // A recreated overlay in the same LINE scene can reuse a verified
+            // correction immediately. Cache keys include display and bar geometry.
+            if(lineScene()&&restorePixelCorrection(v,scene,bounds)){
+                pixelAttemptView=v;pixelAttemptKey=key;pixelAttemptCount=1;pixelRetryNeeded=false;
+                pixelPendingView=null;pixelPendingKey=null;
+                return;
+            }
             boolean splitWake=scene!=null && scene.equals("分割／多視窗APP")
                 && navigationWakeAt>=0 && android.os.SystemClock.elapsedRealtime()-navigationWakeAt<8000L;
             if (!splitWake || !restorePixelCorrection(v,scene,bounds)) v.setPixelCorrection(0,0);
@@ -1617,8 +1639,8 @@ public class OverlayService extends AccessibilityService {
             pixelAttemptCount++;
             // One late Home sample, even if the early match passed. Samsung
             // may finish laying out its taskbar several seconds after unlock.
-            pixelRetryNeeded=pixelAttemptCount==1 && "home".equals(pixelVisitIdentity)
-                && navigationWakeAt>=0 && pixelLastAttemptAt-navigationWakeAt<5000L;
+            pixelRetryNeeded=pixelAttemptCount==1 && ("home".equals(pixelVisitIdentity)
+                && navigationWakeAt>=0 && pixelLastAttemptAt-navigationWakeAt<5000L || lineScene());
             pixelRetryAt=Math.max(pixelLastAttemptAt+2000L,navigationWakeAt+4800L);
             beginPixelAlignment(v,key,expected);
         },delay);
@@ -2524,6 +2546,7 @@ public class OverlayService extends AccessibilityService {
     private void removeOverlay() {
         removeNavigationOverlay();
         handler.removeCallbacks(deferredGeometryCheck);
+        handler.removeCallbacks(lineNavigationSettle);
         geometryCheckPending = false;
         handler.removeCallbacks(statusTask);
         handler.removeCallbacks(rainbowTask);
