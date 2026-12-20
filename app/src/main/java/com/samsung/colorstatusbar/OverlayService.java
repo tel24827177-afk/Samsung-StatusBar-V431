@@ -70,11 +70,11 @@ public class OverlayService extends AccessibilityService {
     private Rect[] shadeNavNodes;
     private String shadeNavGeometry="";
     private int shadeNavEpoch,shadeNavAttempts;
-    private long shadeNavLastSample;
+    private long shadeNavLastSample,shadeNavStableAt;
     private boolean shadeNavSampling;
     private int[] shadeNavDelta;
     private final java.util.LinkedHashMap<String,int[]> shadeNavVerified=new java.util.LinkedHashMap<>();
-    private void resetShadeNav(){shadeNavNodes=null;shadeNavGeometry="";shadeNavEpoch++;shadeNavAttempts=0;shadeNavSampling=false;shadeNavDelta=null;}
+    private void resetShadeNav(){shadeNavStableAt=0;shadeNavNodes=null;shadeNavGeometry="";shadeNavEpoch++;shadeNavAttempts=0;shadeNavSampling=false;shadeNavDelta=null;}
     private String lastInnerAppIdentity = "";
     private static final String LINE_PACKAGE="jp.naver.line.android";
     private boolean lineScene(){return LINE_PACKAGE.equals(lastInnerAppIdentity);}
@@ -1295,7 +1295,7 @@ public class OverlayService extends AccessibilityService {
         pixelPendingKey=null; pixelPendingView=null;
         if (pixelBusy) { pixelSerial++; pixelBusy=false; }
         if (navigationOverlay != null) {
-            try { wm.removeView(navigationOverlay); } catch (RuntimeException ignored) {}
+            try { wm.removeViewImmediate(navigationOverlay); } catch (RuntimeException ignored) {}
             navigationOverlay = null;
         }
         navigationWidth = navigationHeight = navigationY = navigationDensityDpi = 0;
@@ -2210,12 +2210,24 @@ public class OverlayService extends AccessibilityService {
         if(rotatedInnerShade)lookupArea.top=Math.max(bounds.top,area.top-dp(32));
         Rect[] buttons=(popup||rotatedInnerShade)?readPopupNavigationBounds(lookupArea,side):null;
         if(rotatedInnerShade){
-            String geometry=bounds.toShortString()+":"+getResources().getDisplayMetrics().densityDpi+":"+area.toShortString();
+            String geometry=bounds.toShortString()+":"+wm.getDefaultDisplay().getRotation()+":"+getResources().getDisplayMetrics().densityDpi+":"+area.toShortString();
             if(!geometry.equals(shadeNavGeometry)){resetShadeNav();shadeNavGeometry=geometry;}
-            if(buttons!=null && !java.util.Arrays.equals(buttons,shadeNavNodes)){
+            long now=android.os.SystemClock.elapsedRealtime();
+            if(!java.util.Arrays.equals(buttons,shadeNavNodes)){
                 shadeNavNodes=buttons;shadeNavEpoch++;shadeNavAttempts=0;shadeNavSampling=false;
-                shadeNavDelta=shadeNavVerified.get(shadeNavKey());
-            }else if(buttons==null)buttons=shadeNavNodes;
+                shadeNavStableAt=now;
+                shadeNavDelta=buttons==null?null:shadeNavVerified.get(shadeNavKey());
+            }
+            if(buttons==null||now-shadeNavStableAt<160L){
+                v.setPopupNativeCenters(null);
+                // If the exact underlying profile is already calibrated, retain it.
+                // Otherwise wait for the real native buttons, never use old shade nodes.
+                boolean restored=restorePixelCorrection(v,scene,bounds);
+                v.setShadeTransitionHidden(!restored);
+                if(buttons!=null){final int epoch=shadeNavEpoch;handler.postDelayed(()->{if(epoch==shadeNavEpoch&&navigationOverlay==v)syncNavigationOverlay();},180L);}
+                return true;
+            }
+            v.setShadeTransitionHidden(false);
             if(buttons!=null){
                 if(shadeNavDelta==null)sampleShadeNavigation(v,bounds,lookupArea,buttons);
                 if(shadeNavDelta!=null){
@@ -2224,7 +2236,7 @@ public class OverlayService extends AccessibilityService {
                     buttons=corrected;
                 }
             }
-        }else if(!shadeNavGeometry.isEmpty())resetShadeNav();
+        }else {if(!shadeNavGeometry.isEmpty())resetShadeNav();v.setShadeTransitionHidden(false);}
         boolean previouslyNative=v.setPopupNativeCenters(buttons);
         if(buttons!=null) {
             // Invalidate queued captures from the preceding normal scene. No new capture
