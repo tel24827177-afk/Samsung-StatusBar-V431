@@ -173,7 +173,7 @@ final class ShadeTextGradient {
     b.append("\n原廠視窗快取刷新：").append(nativeCacheRefreshes).append("；原廠節點變動：時鐘 ").append(nativeClockMoves).append("；日期 ").append(nativeDateMoves);
     for(Map.Entry<String,String> e:nativeBoundsReport.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
     if(!driftEvents.isEmpty()){
-    b.append("\nTEST218 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
+    b.append("\nTEST219 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
     for(String event:driftEvents)b.append("\n").append(event);
    }
    if(!lockTrace.isEmpty()){
@@ -950,16 +950,16 @@ final class ShadeTextGradient {
   final Bitmap mask;final Rect crop;final RectF dest;
   ClockSlice(Bitmap m,Rect c,RectF d){mask=m;crop=c;dest=d;}
  }
- private ClockSlice findClockSlice(boolean inner,boolean quick,Rect box,char digit,RectF destCell){
-  ClockSlice exact=findHeaderSlice(inner,quick,0,box,digit,destCell,null,-1);
-   return exact!=null?exact:findSegmentedClockSlice(inner,quick,box,digit,destCell);
+ private ClockSlice findClockSlice(boolean inner,boolean quick,Rect box,char digit,RectF destCell,int index){
+  ClockSlice exact=findHeaderSlice(inner,quick,0,box,digit,destCell,null,index);
+   return exact!=null?exact:findSegmentedClockSlice(inner,quick,box,digit,destCell,index);
  }
  // TEST218: use validated segmented native ink even without source character cells.
- private ClockSlice findSegmentedClockSlice(boolean inner,boolean quick,Rect box,char digit,RectF destCell){
+ private ClockSlice findSegmentedClockSlice(boolean inner,boolean quick,Rect box,char digit,RectF destCell,int index){
   if(destCell==null||destCell.isEmpty()||!new RectF(0,0,box.width(),box.height()).contains(destCell))return null;
   String height=clockHeight(box);
   ArrayList<String> keys=new ArrayList<>(nodeClockDigits.keySet());
-  for(int pass=0;pass<(inner?4:2);pass++)for(int k=keys.size()-1;k>=0;k--){
+  for(int pass=0;pass<(inner?4:2);pass++)for(int positionPass=0;positionPass<2;positionPass++)for(int k=keys.size()-1;k>=0;k--){
    String panel=clockPanel(inner,pass<2?quick:!quick),key=keys.get(k);
    String old=clockSampleText(key,panel,height);
    if(old==null||((pass%2)==0)!=key.startsWith(displayGeometry+panel))continue;
@@ -967,7 +967,7 @@ final class ShadeTextGradient {
    if(ink==null||parts==null||parts.length!=old.length()||ink.mask.getHeight()!=box.height())continue;
    if(destCell.height()<box.height()*.75f||destCell.height()>box.height()*1.01f)continue;
    for(int i=0;i<old.length();i++){
-    if(old.charAt(i)!=digit||parts[i]==null)continue;
+    if(old.charAt(i)!=digit||parts[i]==null||(positionPass==0)!=(i==index))continue;
     Rect r=parts[i];
     if(r.width()>destCell.width()+1f||r.width()<2||r.height()<2)continue;
     float x=destCell.centerX()-r.width()/2f;
@@ -983,7 +983,7 @@ final class ShadeTextGradient {
   String panel=":"+(inner?"i":"o")+(quick?"q":"n")+":"+kind+":";
   String height="x"+box.height()+":"+service.getResources().getDisplayMetrics().densityDpi+":"+service.getResources().getConfiguration().fontScale+":";
   ArrayList<String> keys=new ArrayList<>(clockCellGeometry.keySet());
-  for(int pass=0;pass<2;pass++)for(int k=keys.size()-1;k>=0;k--){
+  for(int pass=0;pass<2;pass++)for(int positionPass=0;positionPass<(kind==0?2:1);positionPass++)for(int k=keys.size()-1;k>=0;k--){
    String key=keys.get(k);int start=key.indexOf(panel);
    if(start<0)continue;
    boolean same=key.startsWith(displayGeometry+panel);
@@ -995,7 +995,7 @@ final class ShadeTextGradient {
    Ink ink=nodeInkCache.get(key);RectF[] cells=clockCellGeometry.get(key);
    if(ink==null||cells==null||cells.length!=previous.length())continue;
    for(int i=0;i<previous.length();i++){
-    RectF source=cells[i];if((kind==1&&i!=index)||previous.charAt(i)!=digit||source==null||source.isEmpty())continue;
+    RectF source=cells[i];if((kind==1&&i!=index)||(kind==0&&(positionPass==0)!=(i==index))||previous.charAt(i)!=digit||source==null||source.isEmpty())continue;
     float sx=destCell.width()/source.width(),sy=destCell.height()/source.height();
     if(sx<.85f||sx>1.15f||sy<.90f||sy>1.10f)continue;
     Rect crop=clockCellCrop(source,ink.mask);if(crop==null||!crop.intersect(ink.bounds))continue;
@@ -1036,15 +1036,23 @@ final class ShadeTextGradient {
  // Segment only validated unlocked clock masks; reject ambiguous columns.
  private Rect[] splitNativeClock(Ink ink,String value){
   if(!value.matches("[0-9]{1,2}[:：][0-9]{2}"))return null;
+  // Recover separated cores when measured faint edges bridge columns.
+  for(int threshold:new int[]{32,64,96}){
+   Rect[] parts=splitNativeClockAt(ink,value,threshold);
+   if(parts!=null)return parts;
+  }
+  return null;
+ }
+ private Rect[] splitNativeClockAt(Ink ink,String value,int threshold){
   ArrayList<Rect> parts=new ArrayList<>();
   Rect r=ink.bounds;int first=-1;
   for(int x=r.left;x<=r.right;x++){
    boolean occupied=false;
-   if(x<r.right)for(int y=r.top;y<r.bottom;y++)if((ink.mask.getPixel(x,y)>>>24)>32){occupied=true;break;}
+   if(x<r.right)for(int y=r.top;y<r.bottom;y++)if((ink.mask.getPixel(x,y)>>>24)>threshold){occupied=true;break;}
    if(occupied){if(first<0)first=x;}
    else if(first>=0){
     Rect part=new Rect(first,r.bottom,x,r.top);
-    for(int xx=first;xx<x;xx++)for(int yy=r.top;yy<r.bottom;yy++)if((ink.mask.getPixel(xx,yy)>>>24)>32){
+    for(int xx=first;xx<x;xx++)for(int yy=r.top;yy<r.bottom;yy++)if((ink.mask.getPixel(xx,yy)>>>24)>threshold){
      part.top=Math.min(part.top,yy);part.bottom=Math.max(part.bottom,yy+1);
     }
     parts.add(part);first=-1;
@@ -1173,18 +1181,18 @@ final class ShadeTextGradient {
   for(Target t:targets){
    if(t.kind>1||!pixelEnabled(t.inner)||t.nativeLabel.isEmpty()||t.windowId<0||t.windowBox==null)continue;
    if(t.glyphBox==null&&!safeNodeRegion(t))continue;
-   String key=inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel);
-   // Retry inner headers sooner while retaining outer-screen throttling.
+   String key=displayGeometry+inkGeometrySuffix(t.inner,t.quick,t.kind,t.box,t.nativeLabel);
+    // Learn each display geometry independently, without increasing sampling frequency.
    if(!t.inner&&now-lastPixelRequest<2000)continue;
-   if(inkCache.containsKey(key)||pixelAttemptCounts.getOrDefault(key,0)>=4||now-pixelAttempts.getOrDefault(key,-100000L)<(t.inner?1500:2500))continue;
+   if(nodeInkCache.containsKey(key)||pixelAttemptCounts.getOrDefault(key,0)>=4||now-pixelAttempts.getOrDefault(key,-100000L)<(t.inner?1500:2500))continue;
    if(window<0)window=t.windowId;
    if(t.windowId==window)wanted.add(t);
   }
   if(wanted.isEmpty())return;
   if(pixelAttempts.size()>128){pixelAttempts.clear();pixelAttemptCounts.clear();}
   for(Target t:wanted){
-   String k=inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel);
-   pixelAttempts.put(k,now);pixelAttemptCounts.put(k,pixelAttemptCounts.getOrDefault(k,0)+1);
+   String k=displayGeometry+inkGeometrySuffix(t.inner,t.quick,t.kind,t.box,t.nativeLabel);
+    pixelAttempts.put(k,now);pixelAttemptCounts.put(k,pixelAttemptCounts.getOrDefault(k,0)+1);
   }
   final int id=window,serial=++pixelSerial;
   pixelBusy=true;lastPixelRequest=now;visitSamples++;pixelStatus(panelName(wanted.get(0).inner,wanted.get(0).quick,false)+"：取樣中（本分鐘第 "+visitSamples+"/8 輪）");
@@ -1410,8 +1418,30 @@ final class ShadeTextGradient {
   for(int y=bounds.top;y<bounds.bottom;y++)if(rows[y]>0)occupiedRows++;
   if(occupied<iw*.42f||occupiedRows<ih*.65f||gaps<2||gaps>t.nativeLabel.length()*4)
    return rejectInk("內屏自適應筆畫分布不足"+detail);
+  // TEST219: retain only adjacent measured neutral edge pixels.
+  // No synthetic stroke, coordinate shift or locked screenshot.
+  int[] edgeMask=mask.clone();
+  for(int y=top;y<bottom;y++)for(int x=l;x<r;x++){
+   int i=y*w+x;if(mask[i]!=0)continue;
+   boolean neighbor=(x>l&&(mask[i-1]>>>24)>200)||(x+1<r&&(mask[i+1]>>>24)>200)
+     ||(y>top&&(mask[i-w]>>>24)>200)||(y+1<bottom&&(mask[i+w]>>>24)>200);
+   if(!neighbor)continue;
+   int pxv=px[i],a=pxv>>>24,lo=neutralLevel(pxv);
+   int hi=Math.max((pxv>>>16)&255,Math.max((pxv>>>8)&255,pxv&255));
+   if(a<24||lo<125||hi-lo>45)continue;
+   int da=a-alphaBg[x],dv=lo-rgbBg[x];
+   float ac=alphaBg[x]<=235&&da>=Math.max(5,alphaNoise[x]*2+4)
+     ?da/(float)Math.max(16,255-alphaBg[x]):0f;
+   float vc=rgbBg[x]<=243&&dv>=Math.max(5,rgbNoise[x]*2+4)
+     ?dv/(float)Math.max(12,255-rgbBg[x]):0f;
+   float signal=Math.max(ac,vc);if(signal<.16f)continue;
+   int opacity=Math.min(255,Math.round(signal*425));
+   edgeMask[i]=(opacity<<24)|0xffffff;
+   bounds.left=Math.min(bounds.left,x);bounds.right=Math.max(bounds.right,x+1);
+   bounds.top=Math.min(bounds.top,y);bounds.bottom=Math.max(bounds.bottom,y+1);
+  }
   pixelFailure="內屏自適應輪廓成功"+detail;
-  return new Ink(Bitmap.createBitmap(mask,w,h,Bitmap.Config.ARGB_8888),bounds);
+  return new Ink(Bitmap.createBitmap(edgeMask,w,h,Bitmap.Config.ARGB_8888),bounds);
  }
 
  private void clear(){independentHeaderKeys.clear();independentHeaderSince.clear();for(Label l:views)try{wm.removeViewImmediate(l);}catch(RuntimeException ignored){}views.clear();}
@@ -1474,7 +1504,7 @@ final class ShadeTextGradient {
     for(int i=0;i<value.length();i++){
      ClockSlice best=null;
      // Prefer the same panel and orientation, then a strictly compatible inner panel.
-     for(int pass=0;pass<4&&best==null;pass++)for(int k=keys.size()-1;k>=0&&best==null;k--){
+     for(int pass=0;pass<4&&best==null;pass++)for(int positionPass=0;positionPass<2&&best==null;positionPass++)for(int k=keys.size()-1;k>=0&&best==null;k--){
       String sourcePanel=pass<2?panel:clockPanel(true,!quick);
       String key=keys.get(k);String old=clockSampleText(key,sourcePanel,height);
       if(old==null||old.length()!=value.length()||((pass%2)==0)!=key.startsWith(displayGeometry+sourcePanel))continue;
@@ -1484,7 +1514,7 @@ final class ShadeTextGradient {
          ||Math.abs(ink.bounds.top-fit.top)>dp(1)||Math.abs(ink.bounds.bottom-fit.bottom)>dp(1)
          ||Math.abs((ink.mask.getWidth()-ink.bounds.right)-(w-fit.right))>dp(1)
          ||Math.abs(ink.mask.getWidth()-w)>dp(6)))continue;
-      for(int m=0;m<old.length();m++)if(old.charAt(m)==value.charAt(i)){
+      for(int m=0;m<old.length();m++)if(old.charAt(m)==value.charAt(i)&&(positionPass==0)==(m==i)){
        Rect r=digits[m];
        RectF local=new RectF(0,r.top-ink.bounds.top,r.width(),r.bottom-ink.bounds.top);
        if(local.bottom>fit.height())continue;
@@ -1569,7 +1599,7 @@ final class ShadeTextGradient {
      RectF cell=characters[i];if(cell==null)return false;
      RectF local=new RectF(cell);local.offset(-box.left,-box.top);
      if(local.isEmpty()||!new RectF(0,0,w,h).contains(local))return false;
-     ClockSlice slice=findClockSlice(inner,quick,box,value.charAt(i),local);
+     ClockSlice slice=findClockSlice(inner,quick,box,value.charAt(i),local,i);
      if(slice==null)return false;
      slices.add(slice);painted.union(slice.dest);
     }
@@ -1618,7 +1648,7 @@ final class ShadeTextGradient {
       RectF cell=characters[i];ClockSlice slice=null;
       if(cell!=null){
        RectF local=new RectF(cell);local.offset(-box.left,-box.top);
-       slice=findClockSlice(inner,quick,box,value.charAt(i),local);
+       slice=findClockSlice(inner,quick,box,value.charAt(i),local,i);
       }
       nativeSlices.add(slice);if(slice!=null)nativeCount++;
      }
