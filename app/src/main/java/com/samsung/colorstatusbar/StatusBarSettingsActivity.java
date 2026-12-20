@@ -390,7 +390,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         root = batteryGradientParent;
         heading("下拉面板與通知", 18);
         LinearLayout shadeParent=beginSettingsSection("下拉面板／通知｜字體漸層（實驗）");
-        note("TEST200：鎖屏同一標頭保留已確認字元、避免延遲圖層原點重複校正；橫向下拉三鍵獨立備援，不擷取鎖屏畫面。原廠白字仍可能可見。鎖屏只允許明確辨識的時間日期標頭，可另開啟內屏左側通知標頭。不修改解鎖或讀取通知內容。");
+        note("TEST201：面板開啟時持續追蹤原廠時間／日期元件位置；內屏下拉三鍵持續重新定位，穩定後降低頻率。不擷取鎖屏畫面。原廠白字仍可能可見。鎖屏只允許明確辨識的時間日期標頭，可另開啟內屏左側通知標頭。不修改解鎖或讀取通知內容。");
         addCheckBox(ShadeTextGradient.ENABLE,"啟用下拉面板字體實驗",false);
         addCheckBox("shade_text_lock_quick","鎖屏下拉快速設定也顯示七彩",false);
         addCheckBox("shade_text_lock_inner_notice","內螢幕鎖屏左側通知時間／日期也顯示七彩",false);
