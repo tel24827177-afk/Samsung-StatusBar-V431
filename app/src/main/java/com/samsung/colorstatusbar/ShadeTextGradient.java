@@ -45,7 +45,7 @@ final class ShadeTextGradient {
  private static String id(AccessibilityNodeInfo n){String s=n.getViewIdResourceName();return s!=null&&s.startsWith("com.android.systemui:id/")?s.substring(s.lastIndexOf('/')+1):"";}
  private static boolean one(String s,String... names){for(String n:names)if(n.equals(s))return true;return false;}
  private static final class Target {
-  final int kind;final Rect box;boolean quick,inner;String nativeLabel="";
+  final int kind;final Rect box;boolean quick,inner;String nativeLabel="";RectF glyphBox;
   Target(int kind,Rect box){this.kind=kind;this.box=new Rect(box);}
  }
  private static final class Scan {
@@ -87,6 +87,9 @@ final class ShadeTextGradient {
        String candidate=value.toString().trim().replace("\u200e","").replace("\u200f","");
        if(kind==0&&candidate.matches("[0-9]{1,2}[:：][0-9]{2}"))t.nativeLabel=candidate;
        else if(kind==1&&candidate.matches("[0-9]{1,2}月[0-9]{1,2}日[ \\u00A0]*(星期|週|周)?[一二三四五六日天]?"))t.nativeLabel=candidate;
+       boolean innerDisplay=Math.min(screen.width(),screen.height())>=dp(600);
+       if(!t.nativeLabel.isEmpty()&&prefs.getBoolean("shade_text_auto_"+(innerDisplay?"inner":"outer"),false))
+        t.glyphBox=characterBounds(n,r,t.nativeLabel,value);
       }
      }
      result.targets.add(t);
@@ -97,6 +100,46 @@ final class ShadeTextGradient {
    AccessibilityNodeInfo child=n.getChild(i);
    if(child!=null)try{scan(child,panel,screen,result,depth+1);}finally{child.recycle();}
   }
+ }
+ private static final class GlyphSample {
+  final long at=SystemClock.uptimeMillis();final RectF bounds;
+  GlyphSample(RectF r){bounds=r==null?null:new RectF(r);}
+ }
+ private final LinkedHashMap<String,GlyphSample> glyphCache=new LinkedHashMap<>();
+ // Android's optional per-character layout geometry, not a screen capture.
+ // Only known time/date nodes with validated text reach this method.
+ private RectF characterBounds(AccessibilityNodeInfo n,Rect nodeBounds,String label,CharSequence raw){
+  if(Build.VERSION.SDK_INT<26||n.isPassword()||raw==null||!label.contentEquals(raw)||label.length()<3||label.length()>32)return null;
+  String key=id(n)+":"+nodeBounds.toShortString()+":"+label;
+  GlyphSample cached=glyphCache.get(key);
+  if(cached!=null&&SystemClock.uptimeMillis()-cached.at<1800)return cached.bounds==null?null:new RectF(cached.bounds);
+  RectF result=null;
+  try{
+   String extra=AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY;
+   List<String> available=n.getAvailableExtraData();
+   if(available!=null&&available.contains(extra)){
+    Bundle args=new Bundle();
+    args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX,0);
+    args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH,label.length());
+    if(n.refreshWithExtraData(extra,args)){
+     Parcelable[] boxes=n.getExtras().getParcelableArray(extra);
+     if(boxes!=null&&boxes.length==label.length()){
+      RectF union=new RectF();int count=0;
+      for(int i=0;i<boxes.length;i++){
+       if(Character.isWhitespace(label.charAt(i)))continue;
+       if(!(boxes[i] instanceof RectF)){count=-100;break;}
+       RectF r=(RectF)boxes[i];
+       if(r.isEmpty()||!new RectF(nodeBounds).contains(r)){count=-100;break;}
+       union.union(r);count++;
+      }
+      if(count>=3&&union.width()>0&&union.height()>0&&union.height()<=nodeBounds.height())result=union;
+     }
+    }
+   }
+  }catch(RuntimeException ignored){}
+  if(glyphCache.size()>=32)glyphCache.clear();
+  glyphCache.put(key,new GlyphSample(result));
+  return result==null?null:new RectF(result);
  }
  private boolean nearby(ArrayList<Rect> markers,Target t){for(Rect r:markers)if(t.box.centerX()>=r.left&&t.box.centerX()<r.right)return true;return false;}
  private void check(){
@@ -158,7 +201,8 @@ final class ShadeTextGradient {
    ArrayList<Target> render=new ArrayList<>();
    for(Target t:selected)if((t.quick?quick:notice).enabled())render.add(t);
    reconcile(render,quick,notice);
-   if(activePanel)report=(lockedNow?"鎖屏":"已解鎖")+"｜快速設定標籤："+q+"｜通知標籤："+n+"｜繪製圖層："+views.size()+"\n系統資源名稱："+(ids.isEmpty()?"未提供":ids.toString())+"\n只辨識系統元件位置，未讀取通知內容；僅使用已確認的時間日期標籤。";
+   int autoCount=0;for(Target t:render)if(t.glyphBox!=null)autoCount++;
+   if(activePanel)report="自動文字定位："+autoCount+"/"+render.size()+"（未取得字元座標時沿用手動）\n"+(lockedNow?"鎖屏":"已解鎖")+"｜快速設定標籤："+q+"｜通知標籤："+n+"｜繪製圖層："+views.size()+"\n系統資源名稱："+(ids.isEmpty()?"未提供":ids.toString())+"\n只辨識系統元件位置，未讀取通知內容；僅使用已確認的時間日期標籤。";
    if(activePanel)schedule(350);
   }catch(RuntimeException ex){clear();report="面板辨識失敗："+ex.getClass().getSimpleName();}
  }
@@ -176,13 +220,13 @@ final class ShadeTextGradient {
     l.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
     try{wm.addView(l,lp);views.add(l);}catch(RuntimeException ignored){}
    }
-  }else for(int i=0;i<views.size();i++){Label l=views.get(i);l.spec=l.quick?quick:notice;l.nativeLabel=targets.get(i).nativeLabel;l.invalidate();}
+  }else for(int i=0;i<views.size();i++){Label l=views.get(i);l.spec=l.quick?quick:notice;l.nativeLabel=targets.get(i).nativeLabel;l.glyphBox=targets.get(i).glyphBox;l.invalidate();}
  }
  private void clear(){for(Label l:views)try{wm.removeViewImmediate(l);}catch(RuntimeException ignored){}views.clear();}
  private final class Label extends View {
-  final Rect box;final int kind;final boolean quick,inner;String nativeLabel;
+  final Rect box;final int kind;final boolean quick,inner;String nativeLabel;RectF glyphBox;
   final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);RainbowGradient spec;
-  Label(Context c,Target t){super(c);box=new Rect(t.box);kind=t.kind;quick=t.quick;inner=t.inner;nativeLabel=t.nativeLabel;}
+  Label(Context c,Target t){super(c);box=new Rect(t.box);kind=t.kind;quick=t.quick;inner=t.inner;nativeLabel=t.nativeLabel;glyphBox=t.glyphBox;}
   @Override protected void onDraw(Canvas canvas){
    super.onDraw(canvas);
    if(!allowed()||spec==null||!spec.enabled())return;
@@ -204,10 +248,19 @@ final class ShadeTextGradient {
    tw=p.measureText(value);float y=h*.5f-(p.ascent()+p.descent())*.5f;
    float x=kind<=1?0:Math.max(0,(w-tw)*.5f);
    if(kind<=1){
+    boolean auto=prefs.getBoolean("shade_text_auto_"+(inner?"inner":"outer"),false)&&glyphBox!=null&&!nativeLabel.isEmpty();
+    if(auto){
+     RectF r=new RectF(glyphBox);r.offset(-box.left,-box.top);
+     float currentLine=Math.max(1f,p.descent()-p.ascent());
+     p.setTextSize(p.getTextSize()*Math.max(.65f,Math.min(1.5f,r.height()/currentLine)));
+     p.setTextScaleX(Math.max(.65f,Math.min(1.5f,r.width()/Math.max(1f,p.measureText(value)))));
+     tw=p.measureText(value);x=r.left;y=r.centerY()-(p.ascent()+p.descent())*.5f;
+    }
     String prefix="shade_text_"+(inner?"inner_":"outer_")+(kind==0?"clock_":"date_");
     float stretch=Math.max(70,Math.min(130,prefs.getInt(prefix+"width",100)))/100f;
-    p.setTextScaleX(stretch);tw=p.measureText(value);
-    if(tw>w*.99f){p.setTextScaleX(stretch*w*.99f/tw);tw=p.measureText(value);}
+    p.setTextScaleX(p.getTextScaleX()*stretch);tw=p.measureText(value);
+    float room=Math.max(1f,w-Math.max(0f,x));
+    if(tw>room*.99f){p.setTextScaleX(p.getTextScaleX()*room*.99f/tw);tw=p.measureText(value);}
     x+=dp(prefs.getInt(prefix+"x",0));y+=dp(prefs.getInt(prefix+"y",0));
    }
    spec.paint(p,Color.WHITE,x,y+p.ascent(),tw,p.descent()-p.ascent(),0);

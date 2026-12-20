@@ -390,7 +390,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         root = batteryGradientParent;
         heading("下拉面板與通知", 18);
         LinearLayout shadeParent=beginSettingsSection("下拉面板／通知｜字體漸層（實驗）");
-        note("TEST182：透明底色及精準疊合；原廠白字仍可能可見。鎖屏只允許明確辨識的時間日期標頭，可另開啟內屏左側通知標頭。不修改解鎖或讀取通知內容。");
+        note("TEST183：透明底色及精準疊合；原廠白字仍可能可見。鎖屏只允許明確辨識的時間日期標頭，可另開啟內屏左側通知標頭。不修改解鎖或讀取通知內容。");
         addCheckBox(ShadeTextGradient.ENABLE,"啟用下拉面板字體實驗",false);
         addCheckBox("shade_text_lock_quick","鎖屏下拉快速設定也顯示七彩",false);
         addCheckBox("shade_text_lock_inner_notice","內螢幕鎖屏左側通知時間／日期也顯示七彩",false);
@@ -400,7 +400,12 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addSlider("shade_text_clock_scale","下拉時間字體大小",80,50,100,"%");
         addSlider("shade_text_date_scale","下拉日期及固定文字大小",76,50,100,"%");
         addSlider("shade_text_cover_stroke","七彩文字覆蓋粗細（0＝原樣；每格約0.1 dp）",8,0,20,"");
-        LinearLayout headerAlignParent=beginSettingsSection("內外螢幕時間／日期精準疊合");
+        LinearLayout headerAlignParent=beginSettingsSection("自動定位與時間／日期精準疊合");
+        note("自動定位使用三星提供的時間及日期字元座標，不擷取螢幕。若系統未提供，沿用原有位置及手動校正。內外螢幕獨立開關。");
+        addCheckBox("shade_text_auto_outer","外螢幕時間／日期自動定位",false);
+        addCheckBox("shade_text_auto_inner","內螢幕時間／日期自動定位",false);
+        Button resetShadeAlign=new Button(this);resetShadeAlign.setText("恢復時間／日期手動校正預設值");root.addView(resetShadeAlign);
+        resetShadeAlign.setOnClickListener(v->{android.content.SharedPreferences.Editor ed=settings.edit();for(String display:new String[]{"outer","inner"})for(String part:new String[]{"clock","date"}){String prefix="shade_text_"+display+"_"+part+"_";ed.remove(prefix+"width").remove(prefix+"x").remove(prefix+"y");}ed.apply();recreate();});
         for(String display:new String[]{"outer","inner"}){heading(display.equals("outer")?"外螢幕":"內螢幕",16);for(String part:new String[]{"clock","date"}){String title=part.equals("clock")?"時間":"日期";String prefix="shade_text_"+display+"_"+part+"_";addSlider(prefix+"width",title+"字距／寬度",100,70,130,"%");addSlider(prefix+"x",title+"左右偏移",0,-8,8," dp");addSlider(prefix+"y",title+"上下偏移",0,-8,8," dp");}}
         root=headerAlignParent;
         Button shadeDiag=new Button(this);shadeDiag.setText("查看最近下拉面板診斷");root.addView(shadeDiag);shadeDiag.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("下拉面板診斷").setMessage(ShadeTextGradient.report).setPositiveButton("確定",null).show());
