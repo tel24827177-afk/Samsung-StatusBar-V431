@@ -426,7 +426,25 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
             root=parent;
         }
         root=headerAlignParent;
-        Button shadeDiag=new Button(this);shadeDiag.setText("查看最近下拉面板診斷");root.addView(shadeDiag);shadeDiag.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("下拉面板診斷").setMessage(ShadeTextGradient.report).setPositiveButton("確定",null).show());
+        Button shadeDiag=new Button(this);shadeDiag.setText("查看／複製下拉面板診斷");root.addView(shadeDiag);
+        shadeDiag.setOnClickListener(v->{
+            final String record="4.31-TEST214\n"+ShadeTextGradient.report;
+            android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
+                .setTitle("下拉面板診斷").setMessage(record)
+                .setNegativeButton("關閉",null).setPositiveButton("複製完整報告",null).create();
+            dialog.setOnShowListener(d->{
+                android.widget.TextView message=dialog.findViewById(android.R.id.message);
+                if(message!=null)message.setTextIsSelectable(true);
+                dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(button->{
+                    android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                    if(clipboard!=null){
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("下拉面板診斷",record));
+                        android.widget.Toast.makeText(this,"完整診斷報告已複製",android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                });
+            });
+            dialog.show();
+        });
         root=shadeParent;
         heading("底部七彩導覽列", 18);
         LinearLayout navGradientParent = beginSettingsSection("底部三鍵｜時鐘式漸層色彩");
