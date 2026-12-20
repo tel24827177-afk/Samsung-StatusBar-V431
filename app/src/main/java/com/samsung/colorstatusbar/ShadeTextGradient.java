@@ -90,7 +90,7 @@ final class ShadeTextGradient {
  private final LinkedHashMap<String,RectF> inkGlyphGeometry=new LinkedHashMap<>();
  private final LinkedHashMap<String,RectF[]> clockCellGeometry=new LinkedHashMap<>();
  private final LinkedHashMap<String,Rect[]> nodeClockDigits=new LinkedHashMap<>();
- private int nodeClockSamples,compressedRejects;
+ private int nodeClockSamples,compressedRejects,sharedInnerHits;
  private final LinkedHashMap<String,RectF> verifiedCharacterGeometry=new LinkedHashMap<>();
  private String currentGeometry(){
   if(Build.VERSION.SDK_INT<30)return "";
@@ -160,9 +160,9 @@ final class ShadeTextGradient {
   b.append("\n顯示幾何：").append(displayGeometry).append("；鎖屏旋轉重建：").append(SystemClock.uptimeMillis()<lockedRebindUntil?"進行中":"待命").append("；過渡重複標頭排除：").append(transitionRejects).append("\n鎖屏重建次數：").append(lockedRebuilds).append("；最近鎖屏幾何：").append(lastLockedGeometry).append("；鎖屏字元穩定保留：").append(retainedLockedGlyphs);
   b.append("\n動態追蹤移動次數：").append(liveMoves).append("；鎖屏視窗位置修正：").append(originRepairs).append("；排除讀取中移動標頭：").append(changedDuringRead);
    b.append("\n鎖屏現場讀取：").append(freshLockReads).append("；過期字元排除：").append(expiredLockGlyphs).append("；同標頭局部保留：").append(heldLocalGlyphs).append("；緩衝視窗重置：").append(anchorRecenters).append("；繪法切換：").append(routeChanges).append("；寬度變更字形保留：").append(flexGlyphHits).append("；寬度相容遮罩命中：").append(flexMaskHits);
-   b.append("\n內屏原廠數字分割樣本：").append(nodeClockSamples).append("；過渡縮小排除：").append(compressedRejects);
+   b.append("\n內屏原廠數字分割樣本：").append(nodeClockSamples).append("；過渡縮小排除：").append(compressedRejects).append("；內屏左右標頭相容字元命中：").append(sharedInnerHits);
    if(!driftEvents.isEmpty()){
-    b.append("\nTEST210 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
+    b.append("\nTEST211 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
     for(String event:driftEvents)b.append("\n").append(event);
    }
    if(!lockTrace.isEmpty()){
@@ -209,7 +209,7 @@ final class ShadeTextGradient {
  private static String id(AccessibilityNodeInfo n){String s=n.getViewIdResourceName();return s!=null&&s.startsWith("com.android.systemui:id/")?s.substring(s.lastIndexOf('/')+1):"";}
  private static boolean one(String s,String... names){for(String n:names)if(n.equals(s))return true;return false;}
  private static final class Target {
-  final int kind;final Rect box;boolean quick,inner;String nativeLabel="";RectF glyphBox;RectF[] characters;int windowId=-1;Rect windowBox;
+  final int kind;final Rect box;boolean quick,inner;String nativeLabel="",headerId="";RectF glyphBox;RectF[] characters;int windowId=-1;Rect windowBox;
   String geometryStatus="尚未取得字元";boolean changedDuringRead;long glyphAt;
   Target(int kind,Rect box){this.kind=kind;this.box=new Rect(box);}
  }
@@ -265,7 +265,7 @@ final class ShadeTextGradient {
     if(kind>=0&&r.width()>=dp(12)&&r.height()>=dp(10)&&r.height()<=dp(72)&&r.width()<=Math.min(panel.width(),dp(300))&&panel.contains(r)&&screen.contains(r)){
     boolean duplicate=false;for(Target t:result.targets)if(t.kind==kind&&Rect.intersects(t.box,r))duplicate=true;
     if(!duplicate&&result.targets.size()<12){
-     Target t=new Target(kind,r);
+     Target t=new Target(kind,r);t.headerId=id;
      // Only the already allowlisted SystemUI time/date label itself. Never
      // read notification rows, messages, settings buttons or credentials.
      if(kind<=1&&!result.credential){
@@ -507,16 +507,19 @@ final class ShadeTextGradient {
        else if(!agreeLocal(old.bounds,candidate.bounds)||!sameCells(old.characters,candidate.characters)){old=null;break;}
       }
      }
+     boolean shared=false;
+     if(old==null&&t.inner){old=sharedInnerShape(t);shared=old!=null;}
      if(old==null||old.bounds==null||!new RectF(0,0,t.box.width(),t.box.height()).contains(old.bounds))continue;
      t.glyphBox=new RectF(old.bounds);t.glyphBox.offset(t.box.left,t.box.top);
      t.characters=translateCharacters(old.characters,t.box.left,t.box.top);
-     t.glyphAt=old.at;t.geometryStatus="相符標頭局部字形備援（可跨方向）";flexGlyphHits++;
+     t.glyphAt=old.at;t.geometryStatus=shared?"內屏左右相容局部字元（估計，非本次取樣）":"相符標頭局部字形備援（可跨方向）";flexGlyphHits++;if(shared)sharedInnerHits++;
     }
    }
    // Learn local character bounds from stable, allowlisted locked headers too.
    // Absolute coordinates are never copied from the opposite orientation.
    if(lockedNow)for(Target t:render){
-    if(t.kind>1||t.glyphBox==null||t.nativeLabel.isEmpty()||!safeNodeRegion(t))continue;
+    if(t.kind>1||t.glyphBox==null||t.nativeLabel.isEmpty()||!safeNodeRegion(t)
+      ||t.geometryStatus.startsWith("內屏左右相容"))continue;
     RectF local=new RectF(t.glyphBox);local.offset(-t.box.left,-t.box.top);
     if(!new RectF(0,0,t.box.width(),t.box.height()).contains(local))continue;
     if(lockedCharacterGeometry.size()>=96)lockedCharacterGeometry.remove(lockedCharacterGeometry.keySet().iterator().next());
@@ -629,7 +632,33 @@ final class ShadeTextGradient {
   return true;
  }
  private String localShapeKey(Target t){
-  return displayGeometry+":"+t.windowId+":"+(t.inner?"i":"o")+(t.quick?"q":"n")+":"+t.kind+":"+t.box.height()+":"+service.getResources().getConfiguration().fontScale+":"+t.nativeLabel;
+  return displayGeometry+":"+t.windowId+":"+(t.inner?"i":"o")+(t.quick?"q":"n")+":"+t.kind+":"+t.headerId+":"+t.box.height()+":"+service.getResources().getConfiguration().fontScale+":"+t.nativeLabel;
+ }
+ // Only exact matching text and allowlisted identical native header ID.
+ // Both sides are anchored independently to current live node positions.
+ private GlyphSample sharedInnerShape(Target t){
+  if(!t.inner||!(t.kind==0?"header_clock":"header_date").equals(t.headerId))return null;
+  String suffix=":"+t.windowId+":"+(t.quick?"in":"iq")+":"+t.kind+":"+t.headerId+":"+t.box.height()+":"+service.getResources().getConfiguration().fontScale+":"+t.nativeLabel;
+  for(int pass=0;pass<2;pass++){
+   GlyphSample found=null;boolean conflict=false;
+   for(Map.Entry<String,GlyphSample> e:localLockedShapes.entrySet()){
+    String k=e.getKey();if(!k.endsWith(suffix))continue;
+    String geom=k.substring(0,k.length()-suffix.length());
+    if(!geom.endsWith(":"+service.getResources().getDisplayMetrics().densityDpi)||(pass==0)!=geom.equals(displayGeometry))continue;
+    GlyphSample candidate=e.getValue();RectF r=candidate.bounds;
+    if(r==null||candidate.characters==null||candidate.characters.length!=t.nativeLabel.length()
+      ||!new RectF(0,0,t.box.width(),t.box.height()).contains(r)||r.left>dp(2)
+      ||t.box.width()-r.right>(t.kind==0?dp(3):dp(55)))continue;
+    boolean valid=true;
+    for(RectF cell:candidate.characters)if(cell!=null&&!new RectF(0,0,t.box.width(),t.box.height()).contains(cell)){valid=false;break;}
+    if(!valid)continue;
+    if(found==null)found=candidate;
+    else if(!agreeLocal(found.bounds,r)||!sameCells(found.characters,candidate.characters)){conflict=true;break;}
+   }
+   if(conflict)return null;
+   if(found!=null)return found;
+  }
+  return null;
  }
  private String profile(boolean inner,boolean quick,int kind){
   return "shade_text_"+(inner?"inner_":"outer_")+(quick?"quick_":"notice_")+(kind==0?"clock_":"date_");
@@ -920,6 +949,30 @@ final class ShadeTextGradient {
   }
   return false;
  }
+ // The opposite inner panel may supply an exact native mask when its live
+ // glyph cells (or tightly matched node-only dimensions) validate the fit.
+ private String sharedInnerInkKey(boolean inner,boolean quick,int kind,Rect box,String value,RectF glyph){
+  if(!inner||value.isEmpty())return null;
+  String panel=":"+(quick?"in":"iq")+":"+kind+":";
+  String suffix="x"+box.height()+":"+service.getResources().getDisplayMetrics().densityDpi+":"+service.getResources().getConfiguration().fontScale+":"+value;
+  RectF local=glyph==null?null:new RectF(glyph);if(local!=null)local.offset(-box.left,-box.top);
+  for(int pass=0;pass<2;pass++){
+   String found=null;
+   for(Map.Entry<String,Ink> e:nodeInkCache.entrySet()){
+    String key=e.getKey();if(!key.contains(panel)||!key.endsWith(suffix)||(pass==0)!=key.startsWith(displayGeometry+panel))continue;
+    Ink ink=e.getValue();RectF r=new RectF(ink.bounds);
+    if(!new RectF(0,0,box.width(),box.height()).contains(r)||r.left>dp(3))continue;
+    if(kind==0&&Math.abs(ink.mask.getWidth()-box.width())>dp(3))continue;
+    if(local!=null){RectF tolerance=new RectF(local);tolerance.inset(-dp(2),-dp(2));if(!tolerance.contains(r))continue;}
+    else if(kind==0&&box.width()-r.right>dp(5))continue;
+    else if(kind==1&&box.width()-r.right>dp(55))continue;
+    if(found==null)found=key;
+    else if(!agreeLocal(new RectF(nodeInkCache.get(found).bounds),r))return null;
+   }
+   if(found!=null)return found;
+  }
+  return null;
+ }
  private boolean pixelEnabled(boolean inner){return prefs.getBoolean("shade_text_pixel_"+(inner?"inner":"outer"),false);}
  // Only an exact native header label and its local mask are held in RAM.
  private static final class Ink {
@@ -1156,6 +1209,7 @@ final class ShadeTextGradient {
    bounds.top=Math.min(bounds.top,y);bounds.bottom=Math.max(bounds.bottom,y+1);
   }
   String detail="（A="+maxAlpha+"，白="+maxWhite+"）";
+  if(maxAlpha==0&&maxWhite==0)return rejectInk("內屏標頭裁切全透明／黑色，保留既有樣本"+detail);
   if(strong<Math.max(8,area/200)||count<area*.012f||count>area*.55f)
    return rejectInk("內屏自適應對比不足"+detail);
   int iw=bounds.width(),ih=bounds.height();
@@ -1346,6 +1400,8 @@ final class ShadeTextGradient {
      if(lockedHeader){
       String key=widthCompatibleInkKey(inner,quick,kind,box,nativeLabel);
       if(key==null)key=lockedInkKey(inner,quick,kind,box,nativeLabel);
+      boolean sharedMask=false;
+      if(key==null){key=sharedInnerInkKey(inner,quick,kind,box,nativeLabel,glyphBox);sharedMask=key!=null;}
       ink=key==null?null:nodeInkCache.get(key);
       if(ink!=null){
        RectF before=inkGlyphGeometry.get(key);
@@ -1367,7 +1423,7 @@ final class ShadeTextGradient {
        if(valid&&new RectF(0,0,w,h).contains(fit)){
         if(ink.mask.getWidth()!=w&&!key.equals(lastFlexibleMask)){flexMaskHits++;lastFlexibleMask=key;}
         mappedInk=fit;
-        setRoute(now==null?"相同元件遮罩備援":before==null?"元件遮罩／字元驗證":"字元映射遮罩");
+        setRoute(sharedMask?"內屏左右相容原廠遮罩（估計）":now==null?"相同元件遮罩備援":before==null?"元件遮罩／字元驗證":"字元映射遮罩");
        }else ink=null;
       }
      }
