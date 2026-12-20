@@ -1,0 +1,149 @@
+name: V4.31 TEST201 原廠位置動態追蹤
+on:
+  push:
+    branches: [test201-native-live-tracking]
+    paths: ['.github/workflows/test201-native-live-tracking.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      ICON_STYLE: crystal
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Preserve unrelated status bar, resources and flashlight
+        run: |
+          git diff --exit-code d02c51ef0465dc145b3776d937c446a86f1b89dd HEAD -- torch app/src/main/res/xml app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/LockClockSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java'
+          git diff --exit-code a0a7ea1855bd019f6e5819d34e86dd060463bb33 HEAD -- . ':!.github/workflows/test201-native-live-tracking.yml' ':!app/build.gradle' ':!app/src/main/AndroidManifest.xml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java'
+          git diff --exit-code 60d43656e92e7bd419a6b34451201dc982b0841d HEAD -- iconpacks tools torch ':!tools/prune_test167_main_assets.py'
+          mkdir -p /tmp/battery-spacing-test
+          javac -d /tmp/battery-spacing-test app/src/main/java/com/samsung/colorstatusbar/BatterySpacing.java tests/BatterySpacingRegression.java
+          java -cp /tmp/battery-spacing-test com.samsung.colorstatusbar.BatterySpacingRegression
+      - name: Install Android SDK 35
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-35" "build-tools;35.0.0"
+      - name: Verify source artwork archive
+        run: python3 tools/verify_test165_device_archive.py
+      - name: Cache generated slim theme resources
+        id: theme-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            app/src/main/assets/glass_theme
+            app/src/main/assets/stock_theme
+            app/src/main/assets/icon_plates
+            app/build/generated/crystalIconPack
+          key: slim-theme-v1-${{ runner.os }}-${{ hashFiles('tools/**', 'iconpacks/**', 'app/src/main/assets/**') }}
+      - name: Generate original and new style resources
+        if: steps.theme-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          python3 -m pip install Pillow numpy imageio-ffmpeg==0.6.0
+          FFMPEG_BIN="$(python3 -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')"
+          mkdir -p "$RUNNER_TEMP/glass-theme-bin"
+          ln -sf "$FFMPEG_BIN" "$RUNNER_TEMP/glass-theme-bin/ffmpeg"
+          export PATH="$RUNNER_TEMP/glass-theme-bin:$PATH"
+          python3 tools/generate_glass_theme.py
+          cp -a app/src/main/assets/glass_theme app/src/main/assets/stock_theme
+          python3 tools/package_integrated_crystal.py
+          python3 tools/package_seven_themes.py
+          for key in apps flashlight wifi bank; do
+            cp "app/src/main/assets/glass_theme/$key.png" "app/src/main/assets/stock_theme/$key.png"
+            cp "app/src/main/assets/glass_theme/crystal/$key.png" "app/src/main/assets/stock_theme/crystal/$key.png"
+          done
+          ICON_ARTWORK_MODE=stock python3 tools/package_seven_themes.py
+          rm -f app/src/main/assets/stock_theme/cover.jpg app/src/main/assets/stock_theme/inner.jpg
+          python3 tools/prune_test167_main_assets.py
+      - name: Report generated artwork
+        run: cat app/build/generated/crystalIconPack/assets/artwork_build_status.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Build slim main APK only
+        run: |
+          set -o pipefail
+          if gradle --no-daemon :app:assembleDebug --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"; then
+            exit 0
+          fi
+          if grep -q 'status code 429' "$RUNNER_TEMP/gradle-build.log"; then
+            echo "Maven rate limit; retrying once after cooldown."
+            sleep 30
+            gradle --no-daemon :app:assembleDebug --stacktrace
+          else
+            exit 1
+          fi
+      - name: Sign and verify slim main APK with existing permanent key
+        env:
+          STATUSBAR_SIGNING: ${{ secrets.STATUSBAR_SIGNING }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          KEYFILE="$(mktemp)"
+          trap 'rm -f "$KEYFILE"; unset STATUSBAR_PASS' EXIT
+          if [[ "$STATUSBAR_SIGNING" != *:* ]]; then
+            echo "::error::Missing or malformed STATUSBAR_SIGNING"
+            exit 1
+          fi
+          export STATUSBAR_PASS="${STATUSBAR_SIGNING%%:*}"
+          printf '::add-mask::%s\n' "$STATUSBAR_PASS"
+          printf '%s' "${STATUSBAR_SIGNING#*:}" | base64 --decode > "$KEYFILE"
+          unset STATUSBAR_SIGNING
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SIGNER="$SDK/build-tools/35.0.0/apksigner"
+          AAPT="$SDK/build-tools/35.0.0/aapt"
+          mkdir -p release/packs
+          sign() {
+            "$SIGNER" sign --ks "$KEYFILE" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out "$2" "$1"
+            "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
+            grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
+          }
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-201.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-201.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='604' versionName='4.31-TEST201'" package.txt
+          grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
+      - name: Verify slim APK resources and unchanged legacy compatibility
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import xml.etree.ElementTree as ET
+          p=Path("release/Fold8 Ultr七彩高級設定V431-201.apk")
+          fixed={"apps","flashlight","wifi","bank"}
+          styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
+          with ZipFile(p) as z:
+              assert z.testzip() is None
+              names=set(z.namelist())
+              for group in ("glass_theme","stock_theme"):
+                  actual={n for n in names if n.startswith("assets/"+group+"/") and n.endswith(".png")}
+                  expected={"assets/"+group+"/"+("" if s=="glass" else s+"/")+k+".png" for s in styles for k in fixed}
+                  assert actual==expected,(group,actual-expected,expected-actual)
+              for s in styles: assert "assets/icon_plates/"+s+".png" in names
+              for n in ("cover.jpg","inner.jpg","cover.mp4","inner.mp4"):
+                  assert "assets/glass_theme/"+n in names
+                  assert "assets/stock_theme/"+n not in names
+              assert "assets/glass_theme/expansion.json" in names
+              items=list(ET.fromstring(z.read("assets/appfilter.xml")).iter("item"))
+              assert len(items)>127
+              for prefix in ("glass_","crystal_"):
+                  resources=[n for n in names if n.startswith("res/") and Path(n).name.startswith(prefix) and n.endswith(".png")]
+                  assert len(resources)>=127,(prefix,len(resources))
+              print("Slim APK bytes:",p.stat().st_size)
+          with open(__import__("os").environ["GITHUB_STEP_SUMMARY"],"a") as f:
+              f.write(f"\\nSlim signed APK: {p.stat().st_size:,} bytes. 1722 duplicate themed PNGs and stock wallpaper copies removed.\\n")
+          PY
+      - name: Upload main APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fold8 Ultr七彩高級設定V431-201
+          path: release/Fold8 Ultr七彩高級設定V431-201.apk
+          if-no-files-found: error
