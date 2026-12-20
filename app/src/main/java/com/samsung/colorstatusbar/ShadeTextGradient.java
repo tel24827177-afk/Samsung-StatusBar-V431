@@ -94,6 +94,10 @@ final class ShadeTextGradient {
  private final LinkedHashMap<String,RectF[]> clockCellGeometry=new LinkedHashMap<>();
  private final LinkedHashMap<String,Rect[]> nodeClockDigits=new LinkedHashMap<>();
  private int nodeClockSamples,compressedRejects,sharedInnerHits;
+ private final HashMap<Integer,Long> nativeCacheRefreshAt=new HashMap<>();
+ private final HashMap<Integer,Long> nativeCacheMinute=new HashMap<>();
+ private int nativeCacheRefreshes,nativeClockMoves,nativeDateMoves;
+ private final LinkedHashMap<String,String> nativeBoundsReport=new LinkedHashMap<>();
  private final LinkedHashMap<String,RectF> verifiedCharacterGeometry=new LinkedHashMap<>();
  private String currentGeometry(){
   if(Build.VERSION.SDK_INT<30)return "";
@@ -164,8 +168,10 @@ final class ShadeTextGradient {
   b.append("\n動態追蹤移動次數：").append(liveMoves).append("；鎖屏視窗位置修正：").append(originRepairs).append("；排除讀取中移動標頭：").append(changedDuringRead);
    b.append("\n鎖屏現場讀取：").append(freshLockReads).append("；過期字元排除：").append(expiredLockGlyphs).append("；同標頭局部保留：").append(heldLocalGlyphs).append("；緩衝視窗重置：").append(anchorRecenters).append("；繪法切換：").append(routeChanges).append("；寬度變更字形保留：").append(flexGlyphHits).append("；寬度相容遮罩命中：").append(flexMaskHits);
    b.append("\n內屏原廠數字分割樣本：").append(nodeClockSamples).append("；過渡縮小排除：").append(compressedRejects).append("；內屏左右標頭相容字元命中：").append(sharedInnerHits).append("\n獨立定位排除：時鐘 ").append(clockIndependentRejects).append("；日期 ").append(dateIndependentRejects);
-   if(!driftEvents.isEmpty()){
-    b.append("\nTEST213 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
+   b.append("\n原廠視窗快取刷新：").append(nativeCacheRefreshes).append("；原廠節點變動：時鐘 ").append(nativeClockMoves).append("；日期 ").append(nativeDateMoves);
+    for(Map.Entry<String,String> e:nativeBoundsReport.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
+    if(!driftEvents.isEmpty()){
+    b.append("\nTEST214 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
     for(String event:driftEvents)b.append("\n").append(event);
    }
    if(!lockTrace.isEmpty()){
@@ -214,6 +220,7 @@ final class ShadeTextGradient {
  private static final class Target {
   final int kind;final Rect box;boolean quick,inner;String nativeLabel="",headerId="";RectF glyphBox;RectF[] characters;int windowId=-1;Rect windowBox;
   String geometryStatus="尚未取得字元";boolean changedDuringRead;long glyphAt;
+  Rect nativeWindowLocal;
   Target(int kind,Rect box){this.kind=kind;this.box=new Rect(box);}
  }
  private static final class Scan {
@@ -269,6 +276,9 @@ final class ShadeTextGradient {
     boolean duplicate=false;for(Target t:result.targets)if(t.kind==kind&&Rect.intersects(t.box,r))duplicate=true;
     if(!duplicate&&result.targets.size()<12){
      Target t=new Target(kind,r);t.headerId=id;
+     if(kind<=1&&locked()&&Build.VERSION.SDK_INT>=34){
+      try{Rect local=new Rect();n.getBoundsInWindow(local);if(!local.isEmpty())t.nativeWindowLocal=local;}catch(RuntimeException ignored){}
+     }
      // Only the already allowlisted SystemUI time/date label itself. Never
      // read notification rows, messages, settings buttons or credentials.
      if(kind<=1&&!result.credential){
@@ -348,7 +358,7 @@ final class ShadeTextGradient {
  private boolean nearby(ArrayList<Rect> markers,Target t){for(Rect r:markers)if(t.box.centerX()>=r.left&&t.box.centerX()<r.right)return true;return false;}
  private void check(){
   scheduled=false;
-  if(!allowed()){driftEnd("服務暫停／螢幕非互動");resetVisit();clear();return;}
+  if(!allowed()){driftEnd("服務暫停／螢幕非互動");nativeCacheRefreshAt.clear();nativeCacheMinute.clear();resetVisit();clear();return;}
   String geometry=currentGeometry();if(!geometry.isEmpty()&&!geometry.equals(displayGeometry)){displayChanged();return;}
   boolean activePanel=false;
   boolean lockState=locked();if(lockState!=lastLockedState){driftEnd("鎖屏狀態切換");lastLockedState=lockState;stableHeaderKey="";stableHeaderAt=0;glyphCache.clear();resetVisit();clear();}
@@ -373,6 +383,16 @@ final class ShadeTextGradient {
     Rect panel=new Rect();win.getBoundsInScreen(panel);
     if(panel.top>screen.top+dp(96)||panel.width()<screen.width()*.30f||panel.height()<dp(160)||!screen.contains(panel))continue;
     AccessibilityNodeInfo node=win.getRoot();if(node==null)continue;
+     // Refresh only a previously tracked SystemUI panel subtree while locked.
+     // No screen capture, global cache disable or additional polling loop.
+     boolean refreshed=false;
+     if(lockedNow&&Build.VERSION.SDK_INT>=33&&sys(node)&&shouldRefreshNativeWindow(win.getId())){
+      try{refreshed=service.clearCachedSubtree(node);}catch(RuntimeException ignored){}
+     }
+     if(refreshed){
+      nativeCacheRefreshes++;glyphCache.clear();
+      node.recycle();node=win.getRoot();if(node==null)continue;
+     }
     Scan result=new Scan();
     try{if(!sys(node))continue;scan(node,panel,screen,result,0);}finally{node.recycle();}
     if(result.credential){credential=true;continue;}
@@ -476,7 +496,7 @@ final class ShadeTextGradient {
     for(Label l:views){
      if(!l.createdLocked||!l.geometryAtCreation.equals(displayGeometry)||l.windowId!=t.windowId
        ||l.kind!=t.kind||l.inner!=t.inner||l.quick!=t.quick
-       ||l.box.height()!=t.box.height()
+       ||l.box.height()!=t.box.height()||(t.kind==0&&l.box.width()!=t.box.width())
        ||!l.nativeLabel.equals(t.nativeLabel)||l.glyphBox==null)continue;
      // Same visible native window, geometry, label and component dimensions:
      // retain only LOCAL character shape for this visit, translating it with
@@ -653,16 +673,40 @@ final class ShadeTextGradient {
   }
   return ready;
  }
+ private boolean shouldRefreshNativeWindow(int id){
+  boolean tracked=false;
+  for(Label l:views)if(l.createdLocked&&l.windowId==id&&l.kind<=1){tracked=true;break;}
+  if(!tracked)return false;
+  long now=SystemClock.uptimeMillis(),minute=System.currentTimeMillis()/60000L;
+  long last=nativeCacheRefreshAt.getOrDefault(id,0L);
+  if(now-last<500L)return false;
+  if(now-last<2500L&&nativeCacheMinute.getOrDefault(id,-1L)==minute)return false;
+  if(nativeCacheRefreshAt.size()>=16&&!nativeCacheRefreshAt.containsKey(id)){nativeCacheRefreshAt.clear();nativeCacheMinute.clear();}
+  nativeCacheRefreshAt.put(id,now);nativeCacheMinute.put(id,minute);return true;
+ }
+ private void recordNativeBounds(Target t){
+  String key=panelName(t.inner,t.quick,true)+" "+(t.kind==0?"時":"日");
+  String value="螢幕"+t.box.toShortString()+" 原廠窗內"+(t.nativeWindowLocal==null?"未提供":t.nativeWindowLocal.toShortString())+" 原廠視窗"+(t.windowBox==null?"無":t.windowBox.toShortString());
+  if(!value.equals(nativeBoundsReport.get(key)))nativeBoundsReport.put(key,value);
+  while(nativeBoundsReport.size()>12)nativeBoundsReport.remove(nativeBoundsReport.keySet().iterator().next());
+ }
  private void reconcile(ArrayList<Target> targets,RainbowGradient quick,RainbowGradient notice){
    ArrayList<Label> old=new ArrayList<>(views),next=new ArrayList<>();
    for(Target t:targets){
-    Label l=null;
+    if(locked()&&t.kind<=1)recordNativeBounds(t);
+     Label l=null;
     for(Label candidate:old)if(sameLiveHeader(candidate,t)){l=candidate;break;}
     if(l!=null){
      old.remove(l);
      boolean moved=!l.box.equals(t.box);
      boolean glyphMoved=!Objects.equals(l.glyphBox,t.glyphBox);
      if(moved){
+       if(l.createdLocked&&t.kind<=1){
+        if(t.kind==0)nativeClockMoves++;else nativeDateMoves++;
+        if(Math.abs(t.box.left-l.box.left)>1||Math.abs(t.box.top-l.box.top)>1||Math.abs(t.box.width()-l.box.width())>2){
+         driftEvent(panelName(t.inner,t.quick,true)+" "+(t.kind==0?"時":"日")+" 原廠節點移動 "+l.box.toShortString()+" → "+t.box.toShortString()+" 窗內"+(t.nativeWindowLocal==null?"未提供":t.nativeWindowLocal.toShortString()));
+        }
+       }
       try{
        WindowManager.LayoutParams lp=(WindowManager.LayoutParams)l.getLayoutParams();
        if(!l.createdLocked){
