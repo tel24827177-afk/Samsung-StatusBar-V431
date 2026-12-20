@@ -34,9 +34,9 @@ final class ShadeTextGradient {
  private long lastPixelRequest;
  // TEST190: failed samples belong to a panel visit, not to the life of the service.
  private String panelVisit="";
- private int missingHeaderChecks,visitSamples,emptyPanelChecks;
+ private int missingHeaderChecks,visitSamples,emptyPanelChecks,partialHeaderChecks;
  private void resetVisit(){
-  panelVisit="";missingHeaderChecks=0;visitSamples=0;
+  panelVisit="";missingHeaderChecks=0;visitSamples=0;partialHeaderChecks=0;
   pixelSerial++;pixelBusy=false;pixelAttempts.clear();pixelAttemptCounts.clear();
   // Keep verified masks for the same text and geometry, including lockscreen reuse.
   glyphCache.entrySet().removeIf(e->e.getValue().bounds==null);
@@ -45,7 +45,7 @@ final class ShadeTextGradient {
   TreeSet<String> parts=new TreeSet<>();
   for(Target t:targets)if(t.kind<=1)parts.add((t.inner?"i":"o")+(t.quick?"q":"n")+":"+t.windowId);
   if(parts.isEmpty()){
-   if(!panelVisit.isEmpty()&&++missingHeaderChecks>=2)resetVisit();
+   if(!panelVisit.isEmpty()&&++missingHeaderChecks>=4)resetVisit();
    return;
   }
   missingHeaderChecks=0;
@@ -158,7 +158,8 @@ final class ShadeTextGradient {
        t.geometryStatus=t.glyphBox==null?"無精細字元座標":"字元座標成功";
       }
      }
-     result.targets.add(t);
+     // Ignore unverified inner header text rather than synthesizing a duplicate.
+     if(kind>1||Math.min(screen.width(),screen.height())<dp(600)||!t.nativeLabel.isEmpty())result.targets.add(t);
     }
    }
   }
@@ -268,10 +269,10 @@ final class ShadeTextGradient {
    ArrayList<Target> render=new ArrayList<>();
    for(Target t:selected)if((t.quick?quick:notice).enabled())render.add(t);
    int reset=prefs.getInt("shade_text_pixel_reset",0);
-   if(reset!=lastReset){lastReset=reset;pixelSerial++;pixelBusy=false;inkCache.clear();pixelAttempts.clear();pixelAttemptCounts.clear();glyphCache.clear();lastPanels.clear();lastPanel="等待重新辨識";pixelStatus("等待重新辨識");}
+   if(reset!=lastReset){lastReset=reset;resetVisit();inkCache.clear();pixelAttempts.clear();pixelAttemptCounts.clear();glyphCache.clear();lastPanels.clear();lastPanel="等待重新辨識";pixelStatus("等待重新辨識");}
    updateVisit(render,lockedNow,screen);
    reconcile(render,quick,notice);
-   int autoCount=0,headerCount=0,maskCount=0;StringBuilder geometryDetails=new StringBuilder();
+   int autoCount=0,headerCount=0,maskCount=0;boolean partialInner=false;StringBuilder geometryDetails=new StringBuilder();
    LinkedHashMap<String,int[]> counts=new LinkedHashMap<>();
    for(Target t:render){
     if(t.kind>1)continue;
@@ -280,18 +281,24 @@ final class ShadeTextGradient {
     boolean hasMask=pixelEnabled(t.inner)&&inkCache.containsKey(inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel));
     if(hasMask)maskCount++;
     int[] stats=counts.get(panelName(t.inner,t.quick,lockedNow));
-    if(stats==null){stats=new int[3];counts.put(panelName(t.inner,t.quick,lockedNow),stats);}
-    stats[0]++;if(t.glyphBox!=null)stats[1]++;if(hasMask)stats[2]++;
+    if(stats==null){stats=new int[4];counts.put(panelName(t.inner,t.quick,lockedNow),stats);}
+    stats[0]++;if(t.glyphBox!=null)stats[1]++;if(hasMask)stats[2]++;stats[3]|=1<<t.kind;
    }
    if(headerCount>0){
     lastPanel="最近有效定位： "+(lockedNow?"鎖屏":"已解鎖")+"\n自動文字定位："+autoCount+"/"+headerCount+"｜有效像素："+maskCount+"/"+headerCount+"\n快速設定標籤："+q+"｜通知標籤："+n+"｜繪製圖層："+views.size()+"\n系統資源名稱："+ids.toString()+geometryDetails.toString();
     for(Map.Entry<String,int[]> e:counts.entrySet()){
-     int[] v=e.getValue();lastPanels.put(e.getKey(),"字元 "+v[1]+"/"+v[0]+"；像素 "+v[2]+"/"+v[0]);
+     int[] v=e.getValue();boolean missing=e.getKey().startsWith("內")&&v[3]!=3;
+     partialInner|=missing;
+     lastPanels.put(e.getKey(),"字元 "+v[1]+"/"+v[0]+"；像素 "+v[2]+"/"+v[0]+(missing?"；缺少"+((v[3]&1)==0?"時間":"日期")+"標頭（預期2項）":""));
     }
     publishReport();
    }
    if(!lockedNow)requestPixel(render);
-   if(headerCount>0||!render.isEmpty()){emptyPanelChecks=0;schedule(350);}
+   if(headerCount>0||!render.isEmpty()){
+    emptyPanelChecks=0;
+    if(partialInner&&partialHeaderChecks++<12)schedule(200);
+    else{if(!partialInner)partialHeaderChecks=0;schedule(350);}
+   }
    else if(!panelVisit.isEmpty()||(activePanel&&emptyPanelChecks++<6))schedule(350);
    else if(!activePanel)emptyPanelChecks=0;
   }catch(RuntimeException ex){clear();pixelStatus("面板辨識失敗："+ex.getClass().getSimpleName());}
@@ -332,13 +339,15 @@ final class ShadeTextGradient {
  private void requestPixel(ArrayList<Target> targets){
   if(Build.VERSION.SDK_INT<34||locked()||!allowed()||pixelBusy)return;
   long now=SystemClock.uptimeMillis();
-  if(now-lastPixelRequest<4000||visitSamples>=8)return;
+  if(now-lastPixelRequest<1000||visitSamples>=8)return;
   ArrayList<Target> wanted=new ArrayList<>();int window=-1;
   for(Target t:targets){
    if(t.kind>1||!pixelEnabled(t.inner)||t.nativeLabel.isEmpty()||(!t.inner&&t.glyphBox==null)||t.windowId<0||t.windowBox==null)continue;
    if(t.inner&&t.glyphBox==null&&!safeNodeRegion(t))continue;
    String key=inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel);
-   if(inkCache.containsKey(key)||pixelAttemptCounts.getOrDefault(key,0)>=3||now-pixelAttempts.getOrDefault(key,-100000L)<5000)continue;
+   // Retry inner headers sooner while retaining outer-screen throttling.
+   if(!t.inner&&now-lastPixelRequest<4000)continue;
+   if(inkCache.containsKey(key)||pixelAttemptCounts.getOrDefault(key,0)>=(t.inner?4:3)||now-pixelAttempts.getOrDefault(key,-100000L)<(t.inner?1500:5000))continue;
    if(window<0)window=t.windowId;
    if(t.windowId==window)wanted.add(t);
   }
