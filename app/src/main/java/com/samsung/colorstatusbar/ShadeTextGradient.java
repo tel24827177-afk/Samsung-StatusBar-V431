@@ -32,6 +32,28 @@ final class ShadeTextGradient {
  private boolean closed,scheduled,pixelBusy;
  private int pixelSerial,lastReset;
  private long lastPixelRequest;
+ // TEST190: failed samples belong to a panel visit, not to the life of the service.
+ private String panelVisit="";
+ private int missingHeaderChecks,visitSamples;
+ private void resetVisit(){
+  panelVisit="";missingHeaderChecks=0;visitSamples=0;
+  pixelSerial++;pixelBusy=false;pixelAttempts.clear();pixelAttemptCounts.clear();
+  // Keep verified masks for the same text and geometry, including lockscreen reuse.
+  glyphCache.entrySet().removeIf(e->e.getValue().bounds==null);
+ }
+ private void updateVisit(ArrayList<Target> targets,boolean lockedNow,Rect screen){
+  TreeSet<String> parts=new TreeSet<>();
+  for(Target t:targets)if(t.kind<=1)parts.add((t.inner?"i":"o")+(t.quick?"q":"n")+":"+t.windowId);
+  if(parts.isEmpty()){
+   if(!panelVisit.isEmpty()&&++missingHeaderChecks>=2)resetVisit();
+   return;
+  }
+  missingHeaderChecks=0;
+  String next=(lockedNow?"L:":"U:")+screen.toShortString()+":"+parts.toString();
+  if(!next.equals(panelVisit)){
+   resetVisit();panelVisit=next;
+  }
+ }
  private String pixelReport="未啟用像素辨識";
  private final LinkedHashMap<String,Ink> inkCache=new LinkedHashMap<>();
  private final HashMap<String,Long> pixelAttempts=new HashMap<>();
@@ -60,7 +82,7 @@ final class ShadeTextGradient {
   keyguard=service.getSystemService(KeyguardManager.class);power=service.getSystemService(PowerManager.class);
  }
  void refresh(){if(closed)return;if(!prefs.getBoolean(ENABLE,false)){hide();return;}schedule(80);}
- void hide(){handler.removeCallbacks(checkTask);scheduled=false;pixelSerial++;pixelBusy=false;clear();}
+ void hide(){handler.removeCallbacks(checkTask);scheduled=false;resetVisit();clear();}
  void close(){closed=true;hide();}
  private int dp(float n){return Math.round(n*service.getResources().getDisplayMetrics().density);}
  private boolean locked(){return keyguard==null||keyguard.isKeyguardLocked();}
@@ -157,7 +179,7 @@ final class ShadeTextGradient {
   if(inner&&!label.equals(cleanHeader(raw,id(n).contains("date")?1:0,true)))return null;
   String key=(inner?"i:":"o:")+n.getWindowId()+":"+id(n)+":"+nodeBounds.toShortString()+":"+raw.toString();
   GlyphSample cached=glyphCache.get(key);
-  if(cached!=null&&SystemClock.uptimeMillis()-cached.at<1800)return cached.bounds==null?null:new RectF(cached.bounds);
+  if(cached!=null&&SystemClock.uptimeMillis()-cached.at<(cached.bounds==null?500L:1800L))return cached.bounds==null?null:new RectF(cached.bounds);
   RectF result=null;
   try{
    String extra=AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY;
@@ -189,7 +211,7 @@ final class ShadeTextGradient {
  private boolean nearby(ArrayList<Rect> markers,Target t){for(Rect r:markers)if(t.box.centerX()>=r.left&&t.box.centerX()<r.right)return true;return false;}
  private void check(){
   scheduled=false;
-  if(!allowed()){clear();return;}
+  if(!allowed()){resetVisit();clear();return;}
   boolean activePanel=false;
   try{
    Rect screen;
@@ -247,6 +269,7 @@ final class ShadeTextGradient {
    for(Target t:selected)if((t.quick?quick:notice).enabled())render.add(t);
    int reset=prefs.getInt("shade_text_pixel_reset",0);
    if(reset!=lastReset){lastReset=reset;pixelSerial++;pixelBusy=false;inkCache.clear();pixelAttempts.clear();pixelAttemptCounts.clear();glyphCache.clear();lastPanels.clear();lastPanel="等待重新辨識";pixelStatus("等待重新辨識");}
+   updateVisit(render,lockedNow,screen);
    reconcile(render,quick,notice);
    int autoCount=0,headerCount=0,maskCount=0;StringBuilder geometryDetails=new StringBuilder();
    LinkedHashMap<String,int[]> counts=new LinkedHashMap<>();
@@ -268,7 +291,7 @@ final class ShadeTextGradient {
     publishReport();
    }
    if(!lockedNow)requestPixel(render);
-   if(headerCount>0||!render.isEmpty())schedule(350);
+   if(headerCount>0||!render.isEmpty()||!panelVisit.isEmpty())schedule(350);
   }catch(RuntimeException ex){clear();pixelStatus("面板辨識失敗："+ex.getClass().getSimpleName());}
  }
  private void reconcile(ArrayList<Target> targets,RainbowGradient quick,RainbowGradient notice){
@@ -307,13 +330,13 @@ final class ShadeTextGradient {
  private void requestPixel(ArrayList<Target> targets){
   if(Build.VERSION.SDK_INT<34||locked()||!allowed()||pixelBusy)return;
   long now=SystemClock.uptimeMillis();
-  if(now-lastPixelRequest<4000)return;
+  if(now-lastPixelRequest<4000||visitSamples>=8)return;
   ArrayList<Target> wanted=new ArrayList<>();int window=-1;
   for(Target t:targets){
    if(t.kind>1||!pixelEnabled(t.inner)||t.nativeLabel.isEmpty()||(!t.inner&&t.glyphBox==null)||t.windowId<0||t.windowBox==null)continue;
    if(t.inner&&t.glyphBox==null&&!safeNodeRegion(t))continue;
    String key=inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel);
-   if(inkCache.containsKey(key)||pixelAttemptCounts.getOrDefault(key,0)>=2||now-pixelAttempts.getOrDefault(key,-100000L)<12000)continue;
+   if(inkCache.containsKey(key)||pixelAttemptCounts.getOrDefault(key,0)>=3||now-pixelAttempts.getOrDefault(key,-100000L)<5000)continue;
    if(window<0)window=t.windowId;
    if(t.windowId==window)wanted.add(t);
   }
@@ -324,7 +347,7 @@ final class ShadeTextGradient {
    pixelAttempts.put(k,now);pixelAttemptCounts.put(k,pixelAttemptCounts.getOrDefault(k,0)+1);
   }
   final int id=window,serial=++pixelSerial;
-  pixelBusy=true;lastPixelRequest=now;pixelStatus(panelName(wanted.get(0).inner,wanted.get(0).quick,false)+"：取樣中");
+  pixelBusy=true;lastPixelRequest=now;visitSamples++;pixelStatus(panelName(wanted.get(0).inner,wanted.get(0).quick,false)+"：取樣中（本次面板第 "+visitSamples+"/8 輪）");
   handler.postDelayed(()->{if(pixelSerial==serial&&pixelBusy){pixelBusy=false;pixelSerial++;pixelStatus("像素辨識逾時，沿用字元定位");}},1500);
   try{
    service.takeScreenshotOfWindow(id,service.getMainExecutor(),new AccessibilityService.TakeScreenshotCallback(){
@@ -358,7 +381,7 @@ final class ShadeTextGradient {
         if(ink==null&&t.inner)ink=makeInnerAdaptiveInk(px,r.width(),r.height(),t);
        details.append(t.kind==0?" 時間：":" 日期：").append(t.glyphBox==null?"元件範圍／":"字元範圍／").append(ink==null?pixelFailure:pixelFailure.isEmpty()?"成功":pixelFailure);
        if(ink!=null){
-        if(inkCache.size()>=24)inkCache.clear();
+        if(inkCache.size()>=48)inkCache.remove(inkCache.keySet().iterator().next());
         inkCache.put(inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel),ink);count++;
        }
       }
