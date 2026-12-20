@@ -407,7 +407,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         note("自動定位使用三星提供的時間及日期字元座標，不擷取螢幕。若系統未提供，沿用原有位置及手動校正。內外螢幕獨立開關。");
         addCheckBox("shade_text_auto_outer","外螢幕時間／日期自動定位",false);
         addCheckBox("shade_text_auto_inner","內螢幕時間／日期自動定位",false);
-        note("像素模式需另行啟用：Android 14 以上在解鎖時暫時擷取原廠面板視窗，只分析時間／日期範圍，不保存或上傳畫面。鎖屏不擷取；可沿用相同文字的記憶體輪廓。內螢幕即使未取得精細字元座標，也可用已確認且範圍合理的原廠時間日期元件進行像素辨識。外螢幕維持原方式；低信心仍沿用字元或手動定位。每個未辨識標籤最多兩次，間隔至少12秒。診斷保留各面板最近有效紀錄。");
+        note("像素模式需另行啟用：Android 14 以上在解鎖時暫時擷取原廠面板視窗，只分析時間／日期範圍，不保存或上傳畫面。鎖屏不擷取；可沿用相同文字的記憶體輪廓。內螢幕即使未取得精細字元座標，也可用已確認且範圍合理的原廠時間日期元件進行像素辨識。外螢幕維持原方式；低信心仍沿用字元或手動定位。每個未辨識標籤最多四次，解鎖面板每分鐘最多八輪，內外屏原廠數字輪廓可跨分鐘學習；鎖屏不取樣。診斷保留各面板最近有效紀錄。");
         addCheckBox("shade_text_pixel_outer","外螢幕原廠文字像素辨識",false);
         addCheckBox("shade_text_pixel_inner","內螢幕原廠文字像素辨識",false);
         Button pixelReset=new Button(this);pixelReset.setText("重新自動定位（下次開啟面板）");root.addView(pixelReset);pixelReset.setOnClickListener(v->settings.edit().putInt("shade_text_pixel_reset",settings.getInt("shade_text_pixel_reset",0)+1).apply());
@@ -431,7 +431,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         root=headerAlignParent;
         Button shadeDiag=new Button(this);shadeDiag.setText("查看／複製下拉面板診斷");root.addView(shadeDiag);
         shadeDiag.setOnClickListener(v->{
-            final String record="4.31-TEST216\n"+ShadeTextGradient.report;
+            final String record="4.31-TEST217\n"+ShadeTextGradient.report;
             android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
                 .setTitle("下拉面板診斷").setMessage(record)
                 .setNegativeButton("關閉",null).setPositiveButton("複製完整報告",null).create();
