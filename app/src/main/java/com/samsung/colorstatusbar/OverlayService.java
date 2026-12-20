@@ -68,6 +68,7 @@ public class OverlayService extends AccessibilityService {
     private String innerRotationBaseScene;
     private int innerRotationGeneration;
     private Rect[] shadeNavNodes;
+    private final java.util.LinkedHashMap<String,Rect[]> shadeNavConfirmedCenters=new java.util.LinkedHashMap<>();
     private String shadeNavGeometry="";
     private int shadeNavEpoch,shadeNavAttempts,shadeNavNodeRetries;
     private long shadeNavLastSample,shadeNavStableAt;
@@ -2219,12 +2220,31 @@ public class OverlayService extends AccessibilityService {
                 shadeNavDelta=buttons==null?null:shadeNavVerified.get(shadeNavKey());
             }
             if(buttons==null||now-shadeNavStableAt<160L){
+                Rect[] confirmed=shadeNavConfirmedCenters.get(geometry+":"+scene);
+                if(confirmed!=null){
+                    v.setPopupNativeCenters(confirmed);
+                    v.setPixelCorrection(0,0);v.setShadeTransitionHidden(false);
+                    pixelNavigationReport="下拉三鍵｜同方向同場景已驗證原廠圖案座標";
+                    if(shadeNavNodeRetries++<6){
+                        final int epoch=shadeNavEpoch;
+                        handler.postDelayed(()->{if(epoch==shadeNavEpoch&&navigationOverlay==v)syncNavigationOverlay();},350L);
+                    }
+                    return true;
+                }
                 v.setPopupNativeCenters(null);
                 // TEST198: native nodes may be unavailable for the entire
                 // landscape shade visit. Keep the current geometry's configured
                 // anchors visible, preferring a verified correction if present.
                 boolean restored=restorePixelCorrection(v,scene,bounds);
-                if(!restored)v.setPixelCorrection(0,0);
+                if(!restored){
+                    // TEST200: observed inner landscape Home shade offset on
+                    // the 2504 x 2256 / 420dpi device only. Never apply to LINE,
+                    // portrait, other displays or an already verified profile.
+                    boolean homeLandscape=bounds.width()==2504&&bounds.height()==2256
+                        &&getResources().getDisplayMetrics().densityDpi==420
+                        &&scene.endsWith("三星主畫面");
+                    v.setPixelCorrection(homeLandscape?-dp(8):0,0);
+                }
                 v.setShadeTransitionHidden(false);
                 pixelNavigationReport=restored?"下拉三鍵｜同版面已驗證座標備援":"下拉三鍵｜目前方向手動座標備援，等待原廠節點";
                 if(shadeNavNodeRetries++<6){
@@ -2241,6 +2261,8 @@ public class OverlayService extends AccessibilityService {
                     Rect[] corrected=new Rect[3];
                     for(int i=0;i<3;i++){corrected[i]=new Rect(buttons[i]);corrected[i].offset(shadeNavDelta[0],shadeNavDelta[1]);}
                     buttons=corrected;
+                    if(shadeNavConfirmedCenters.size()>=16)shadeNavConfirmedCenters.remove(shadeNavConfirmedCenters.keySet().iterator().next());
+                    shadeNavConfirmedCenters.put(geometry+":"+scene,corrected);
                 }
             }
         }else {if(!shadeNavGeometry.isEmpty())resetShadeNav();v.setShadeTransitionHidden(false);}
