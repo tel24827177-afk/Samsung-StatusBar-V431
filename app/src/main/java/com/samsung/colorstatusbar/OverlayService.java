@@ -69,7 +69,12 @@ public class OverlayService extends AccessibilityService {
     private int innerRotationGeneration;
     private Rect[] shadeNavNodes;
     private String shadeNavGeometry="";
-    private void resetShadeNav(){shadeNavNodes=null;shadeNavGeometry="";}
+    private int shadeNavEpoch,shadeNavAttempts;
+    private long shadeNavLastSample;
+    private boolean shadeNavSampling;
+    private int[] shadeNavDelta;
+    private final java.util.LinkedHashMap<String,int[]> shadeNavVerified=new java.util.LinkedHashMap<>();
+    private void resetShadeNav(){shadeNavNodes=null;shadeNavGeometry="";shadeNavEpoch++;shadeNavAttempts=0;shadeNavSampling=false;shadeNavDelta=null;}
     private String lastInnerAppIdentity = "";
     private static final String LINE_PACKAGE="jp.naver.line.android";
     private boolean lineScene(){return LINE_PACKAGE.equals(lastInnerAppIdentity);}
@@ -536,7 +541,7 @@ public class OverlayService extends AccessibilityService {
 
     @Override public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
-        if(shadeText!=null)shadeText.displayChanged();
+        if(shadeText!=null)shadeText.configurationChanged();
         resetShadeNav();
         if (config.screenWidthDp >= 600) navigationSawWide = true;
         scheduleRebuild();
@@ -2207,9 +2212,19 @@ public class OverlayService extends AccessibilityService {
         if(rotatedInnerShade){
             String geometry=bounds.toShortString()+":"+getResources().getDisplayMetrics().densityDpi+":"+area.toShortString();
             if(!geometry.equals(shadeNavGeometry)){resetShadeNav();shadeNavGeometry=geometry;}
-            if(buttons!=null)shadeNavNodes=buttons;
-            else buttons=shadeNavNodes;
-        }else resetShadeNav();
+            if(buttons!=null && !java.util.Arrays.equals(buttons,shadeNavNodes)){
+                shadeNavNodes=buttons;shadeNavEpoch++;shadeNavAttempts=0;shadeNavSampling=false;
+                shadeNavDelta=shadeNavVerified.get(shadeNavKey());
+            }else if(buttons==null)buttons=shadeNavNodes;
+            if(buttons!=null){
+                if(shadeNavDelta==null)sampleShadeNavigation(v,bounds,lookupArea,buttons);
+                if(shadeNavDelta!=null){
+                    Rect[] corrected=new Rect[3];
+                    for(int i=0;i<3;i++){corrected[i]=new Rect(buttons[i]);corrected[i].offset(shadeNavDelta[0],shadeNavDelta[1]);}
+                    buttons=corrected;
+                }
+            }
+        }else if(!shadeNavGeometry.isEmpty())resetShadeNav();
         boolean previouslyNative=v.setPopupNativeCenters(buttons);
         if(buttons!=null) {
             // Invalidate queued captures from the preceding normal scene. No new capture
@@ -2217,7 +2232,7 @@ public class OverlayService extends AccessibilityService {
             pixelCurrentKey=null;pixelPendingKey=null;pixelPendingView=null;
             pixelVerifiedCacheKey=null;
             v.setPixelCorrection(0,0);
-            pixelNavigationReport=(rotatedInnerShade?"內屏直橫向下拉":"浮窗")+"｜原廠三鍵節點中心（非像素辨識）｜"+java.util.Arrays.toString(buttons);
+            pixelNavigationReport=(rotatedInnerShade?"內屏直橫向下拉":"浮窗")+"｜"+(rotatedInnerShade&&shadeNavDelta!=null?"原廠三鍵圖案像素校正":"原廠三鍵節點中心（非像素辨識）")+"｜"+java.util.Arrays.toString(buttons);
             return true;
         }
         if(previouslyNative) {
@@ -2226,6 +2241,80 @@ public class OverlayService extends AccessibilityService {
             pixelRetryNeeded=false;
         }
         return false;
+    }
+
+    // TEST194: independent, opt-in native navigation-strip sampling. No shade,
+    // foreground app, full screen or locked screen image is requested here.
+    private String shadeNavKey(){return shadeNavGeometry+":"+java.util.Arrays.toString(shadeNavNodes);}
+    private int shadeNavigationWindow(Rect screen,Rect area,Rect[] nodes,Rect out){
+        int id=-1;
+        try{
+            for(android.view.accessibility.AccessibilityWindowInfo win:getWindows()){
+                if(win.getType()!=android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM||win.getDisplayId()!=android.view.Display.DEFAULT_DISPLAY)continue;
+                Rect r=new Rect();win.getBoundsInScreen(r);
+                if(!area.contains(r)||r.height()>dp(100)||r.height()<dp(16)||r.width()<screen.width()*.55f)continue;
+                Rect[] found=new Rect[3];android.view.accessibility.AccessibilityNodeInfo root=win.getRoot();
+                if(root==null)continue;
+                try{findNativeButtons(root,area,found,new int[]{0});}finally{root.recycle();}
+                if(!java.util.Arrays.equals(found,nodes))continue;
+                boolean valid=true;for(Rect b:found)if(b==null||!r.contains(b))valid=false;
+                if(!valid)continue;
+                if(id!=-1)return -1;
+                id=win.getId();out.set(r);
+            }
+        }catch(RuntimeException ignored){return -1;}
+        return id;
+    }
+    private boolean shadeNavValid(NavigationColorView v,Rect bounds,int epoch){
+        if(epoch!=shadeNavEpoch||shadeNavGeometry.isEmpty()||navigationOverlay!=v||!connected||!isScreenInteractive()||!show("navigation_inner_pixel_align",false))return false;
+        android.app.KeyguardManager kg=(android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);
+        if(kg==null||kg.isKeyguardLocked())return false;
+        try{return bounds.equals(wm.getCurrentWindowMetrics().getBounds())&&innerNavigationScene(bounds).startsWith("通知面板／");}catch(RuntimeException ignored){return false;}
+    }
+    private void sampleShadeNavigation(NavigationColorView v,Rect bounds,Rect area,Rect[] nodes){
+        if(Build.VERSION.SDK_INT<34||shadeNavSampling||pixelBusy||shadeNavAttempts>=3||!show("navigation_inner_pixel_align",false))return;
+        long now=android.os.SystemClock.elapsedRealtime();if(now-shadeNavLastSample<1800L)return;
+        final int epoch=shadeNavEpoch;
+        if(!shadeNavValid(v,bounds,epoch))return;
+        Rect window=new Rect();int id=shadeNavigationWindow(bounds,area,nodes,window);
+        if(id<0)return;
+        final Rect expected=new Rect(bounds),region=new Rect(area);
+        final String key=shadeNavKey();
+        final float density=getResources().getDisplayMetrics().density;
+        if(density<.75f||density>6f)return;
+        shadeNavSampling=true;shadeNavAttempts++;shadeNavLastSample=now;
+        handler.postDelayed(()->{if(epoch==shadeNavEpoch&&shadeNavSampling){shadeNavSampling=false;shadeNavEpoch++;}},1400L);
+        try{takeScreenshotOfWindow(id,getMainExecutor(),new AccessibilityService.TakeScreenshotCallback(){
+            @Override public void onSuccess(AccessibilityService.ScreenshotResult result){
+                android.hardware.HardwareBuffer buffer=result.getHardwareBuffer();
+                android.graphics.Bitmap hw=null,bmp=null;
+                try{
+                    if(!shadeNavSampling||!shadeNavValid(v,expected,epoch)||!key.equals(shadeNavKey()))return;
+                    Rect fresh=new Rect();if(shadeNavigationWindow(expected,region,nodes,fresh)!=id||!fresh.equals(window))return;
+                    hw=android.graphics.Bitmap.wrapHardwareBuffer(buffer,result.getColorSpace());
+                    if(hw==null||hw.getWidth()!=window.width()||hw.getHeight()!=window.height())return;
+                    bmp=hw.copy(android.graphics.Bitmap.Config.ARGB_8888,false);if(bmp==null)return;
+                    int radius=NativeNavigationMatcher.radius(density),side=radius*2+1;
+                    int[][] crops=new int[3][side*side];
+                    for(int k=0;k<3;k++){
+                        int left=Math.round(nodes[k].exactCenterX())-window.left-radius,top=Math.round(nodes[k].exactCenterY())-window.top-radius;
+                        int x=Math.max(0,left),y=Math.max(0,top),right=Math.min(bmp.getWidth(),left+side),bottom=Math.min(bmp.getHeight(),top+side);
+                        if(right<=x||bottom<=y)return;
+                        bmp.getPixels(crops[k],(y-top)*side+x-left,side,x,y,right-x,bottom-y);
+                        for(int n=0;n<crops[k].length;n++){int q=crops[k][n],a=q>>>24;crops[k][n]=0xff000000|((((q>>>16)&255)*a/255)<<16)|((((q>>>8)&255)*a/255)<<8)|((q&255)*a/255);}
+                    }
+                    int[] match=NativeNavigationMatcher.match(crops,side,density);
+                    if(match!=null&&shadeNavValid(v,expected,epoch)&&key.equals(shadeNavKey())){
+                        shadeNavDelta=new int[]{match[0],match[1]};
+                        if(shadeNavVerified.size()>=16)shadeNavVerified.remove(shadeNavVerified.keySet().iterator().next());
+                        shadeNavVerified.put(key,shadeNavDelta);
+                        handler.post(()->{if(shadeNavValid(v,expected,epoch))syncNavigationOverlay();});
+                    }
+                }catch(RuntimeException|OutOfMemoryError ignored){}
+                finally{if(bmp!=null)bmp.recycle();if(hw!=null)hw.recycle();buffer.close();if(epoch==shadeNavEpoch)shadeNavSampling=false;}
+            }
+            @Override public void onFailure(int error){if(epoch==shadeNavEpoch)shadeNavSampling=false;}
+        });}catch(RuntimeException ignored){if(epoch==shadeNavEpoch)shadeNavSampling=false;}
     }
 
     private void syncCoverSideNavigation(Rect screen, android.view.WindowInsets insets,
