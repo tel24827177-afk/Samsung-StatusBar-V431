@@ -32,7 +32,7 @@ final class ShadeTextGradient {
  private boolean closed,scheduled,pixelBusy;
  private long checkDue;
  private int originRepairs,changedDuringRead;
- private int freshLockReads,expiredLockGlyphs,heldLocalGlyphs,anchorRecenters,routeChanges;
+ private int freshLockReads,expiredLockGlyphs,heldLocalGlyphs,anchorRecenters,routeChanges,flexGlyphHits,flexMaskHits;
  private final LinkedHashMap<String,String> lockTrace=new LinkedHashMap<>();
  private int pixelSerial,lastReset;
  private String displayGeometry="";
@@ -47,6 +47,7 @@ final class ShadeTextGradient {
  private long lastLiveMove;
  private String lastLockedGeometry="尚未旋轉";
  private final LinkedHashMap<String,RectF> lockedCharacterGeometry=new LinkedHashMap<>();
+ private final LinkedHashMap<String,GlyphSample> localLockedShapes=new LinkedHashMap<>();
  private final LinkedHashMap<String,RectF> inkGeometry=new LinkedHashMap<>();
  private final LinkedHashMap<String,RectF> inkGlyphGeometry=new LinkedHashMap<>();
  private final LinkedHashMap<String,RectF> verifiedCharacterGeometry=new LinkedHashMap<>();
@@ -117,7 +118,7 @@ final class ShadeTextGradient {
   StringBuilder b=new StringBuilder(lastPanel);
   b.append("\n顯示幾何：").append(displayGeometry).append("；鎖屏旋轉重建：").append(SystemClock.uptimeMillis()<lockedRebindUntil?"進行中":"待命").append("；過渡重複標頭排除：").append(transitionRejects).append("\n鎖屏重建次數：").append(lockedRebuilds).append("；最近鎖屏幾何：").append(lastLockedGeometry).append("；鎖屏字元穩定保留：").append(retainedLockedGlyphs);
   b.append("\n動態追蹤移動次數：").append(liveMoves).append("；鎖屏視窗位置修正：").append(originRepairs).append("；排除讀取中移動標頭：").append(changedDuringRead);
-   b.append("\n鎖屏現場讀取：").append(freshLockReads).append("；過期字元排除：").append(expiredLockGlyphs).append("；同標頭局部保留：").append(heldLocalGlyphs).append("；緩衝視窗重置：").append(anchorRecenters).append("；繪法切換：").append(routeChanges);
+   b.append("\n鎖屏現場讀取：").append(freshLockReads).append("；過期字元排除：").append(expiredLockGlyphs).append("；同標頭局部保留：").append(heldLocalGlyphs).append("；緩衝視窗重置：").append(anchorRecenters).append("；繪法切換：").append(routeChanges).append("；寬度變更字形保留：").append(flexGlyphHits).append("；寬度相容遮罩命中：").append(flexMaskHits);
    if(!lockTrace.isEmpty()){
     b.append("\n鎖屏定位紀錄（依方向保留）：");
     for(Map.Entry<String,String> e:lockTrace.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
@@ -397,7 +398,7 @@ final class ShadeTextGradient {
     for(Target t:render){if(t.quick)q++;else n++;}
    }
    int reset=prefs.getInt("shade_text_pixel_reset",0);
-   if(reset!=lastReset){lastReset=reset;resetVisit();inkCache.clear();nodeInkCache.clear();pixelAttempts.clear();pixelAttemptCounts.clear();glyphCache.clear();inkGeometry.clear();inkGlyphGeometry.clear();verifiedCharacterGeometry.clear();lockedCharacterGeometry.clear();lastPanels.clear();lastPanel="等待重新辨識";pixelStatus("等待重新辨識");}
+   if(reset!=lastReset){lastReset=reset;resetVisit();inkCache.clear();nodeInkCache.clear();pixelAttempts.clear();pixelAttemptCounts.clear();glyphCache.clear();inkGeometry.clear();inkGlyphGeometry.clear();verifiedCharacterGeometry.clear();lockedCharacterGeometry.clear();localLockedShapes.clear();lastPanels.clear();lastPanel="等待重新辨識";pixelStatus("等待重新辨識");}
    updateVisit(render,lockedNow,screen);
    if(!lockedNow)for(Target t:render){
     if(t.kind>1||t.glyphBox==null||t.nativeLabel.isEmpty())continue;
@@ -412,7 +413,7 @@ final class ShadeTextGradient {
     for(Label l:views){
      if(!l.createdLocked||!l.geometryAtCreation.equals(displayGeometry)||l.windowId!=t.windowId
        ||l.kind!=t.kind||l.inner!=t.inner||l.quick!=t.quick
-       ||l.box.width()!=t.box.width()||l.box.height()!=t.box.height()
+       ||l.box.height()!=t.box.height()
        ||!l.nativeLabel.equals(t.nativeLabel)||l.glyphBox==null)continue;
      // Same visible native window, geometry, label and component dimensions:
      // retain only LOCAL character shape for this visit, translating it with
@@ -425,7 +426,26 @@ final class ShadeTextGradient {
       for(int i=0;i<l.characters.length;i++)if(l.characters[i]!=null){t.characters[i]=new RectF(l.characters[i]);t.characters[i].offset(dx,dy);}
      }
      t.glyphAt=l.glyphAt;
-     t.geometryStatus="同一標頭局部字元保留（非本次取樣）";retainedLockedGlyphs++;heldLocalGlyphs++;break;
+     t.geometryStatus="同一標頭局部字元保留（非本次取樣）";retainedLockedGlyphs++;heldLocalGlyphs++;if(l.box.width()!=t.box.width())flexGlyphHits++;break;
+    }
+   }
+   // Same current window, orientation, panel, text, height and font scale.
+   // Retain local glyph cells rather than the width of a TextView.
+   if(lockedNow)for(Target t:render){
+    if(t.kind>1||t.nativeLabel.isEmpty()||!safeNodeRegion(t))continue;
+    String key=localShapeKey(t);
+    if(t.glyphBox!=null&&"字元座標成功".equals(t.geometryStatus)){
+     RectF local=new RectF(t.glyphBox);local.offset(-t.box.left,-t.box.top);
+     if(!new RectF(0,0,t.box.width(),t.box.height()).contains(local))continue;
+     RectF[] chars=translateCharacters(t.characters,-t.box.left,-t.box.top);
+     if(localLockedShapes.size()>=96&&!localLockedShapes.containsKey(key))localLockedShapes.remove(localLockedShapes.keySet().iterator().next());
+     localLockedShapes.put(key,new GlyphSample(local,chars));
+    }else if(t.glyphBox==null){
+     GlyphSample old=localLockedShapes.get(key);
+     if(old==null||old.bounds==null||!new RectF(0,0,t.box.width(),t.box.height()).contains(old.bounds))continue;
+     t.glyphBox=new RectF(old.bounds);t.glyphBox.offset(t.box.left,t.box.top);
+     t.characters=translateCharacters(old.characters,t.box.left,t.box.top);
+     t.glyphAt=old.at;t.geometryStatus="相同方向標頭局部字形備援";flexGlyphHits++;
     }
    }
    // Learn local character bounds from stable, allowlisted locked headers too.
@@ -460,7 +480,7 @@ final class ShadeTextGradient {
     if(t.kind>1)continue;
     headerCount++;if(t.glyphBox!=null)autoCount++;
     if(t.kind<=1){geometryDetails.append("\n").append(t.kind==0?"時間：":"日期：").append(t.geometryStatus).append("；").append(t.glyphBox!=null?"字元範圍":safeNodeRegion(t)?"可用元件範圍":"無可用元件範圍");}
-    boolean hasMask=pixelEnabled(t.inner)&&(lockedNow?lockedInkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel)!=null:inkCache.containsKey(inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel)));
+    boolean hasMask=pixelEnabled(t.inner)&&(lockedNow?(widthCompatibleInkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel)!=null||lockedInkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel)!=null):inkCache.containsKey(inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel)));
     if(hasMask)maskCount++;
     else if(lockedNow){
      if(t.glyphBox!=null)geometryDetails.append("（鎖屏現場字元範圍）");
@@ -528,6 +548,15 @@ final class ShadeTextGradient {
    views.clear();views.addAll(next);
   }
 
+ private RectF[] translateCharacters(RectF[] source,int dx,int dy){
+  if(source==null)return null;
+  RectF[] copy=new RectF[source.length];
+  for(int i=0;i<source.length;i++)if(source[i]!=null){copy[i]=new RectF(source[i]);copy[i].offset(dx,dy);}
+  return copy;
+ }
+ private String localShapeKey(Target t){
+  return displayGeometry+":"+t.windowId+":"+(t.inner?"i":"o")+(t.quick?"q":"n")+":"+t.kind+":"+t.box.height()+":"+service.getResources().getConfiguration().fontScale+":"+t.nativeLabel;
+ }
  private String profile(boolean inner,boolean quick,int kind){
   return "shade_text_"+(inner?"inner_":"outer_")+(quick?"quick_":"notice_")+(kind==0?"clock_":"date_");
  }
@@ -605,15 +634,23 @@ final class ShadeTextGradient {
  private RectF sameLayoutClockInk(boolean inner,boolean quick,Rect box,String value){
   if(!value.matches("[0-9]{1,2}[:：][0-9]{2}"))return null;
   String suffix=inkGeometrySuffix(inner,quick,0,box,value);
-  String prefix=displayGeometry+suffix.substring(0,suffix.length()-value.length());
+  String prefix=displayGeometry+":"+(inner?"i":"o")+(quick?"q":"n")+":0:";
+   String middle="x"+box.height()+":"+service.getResources().getDisplayMetrics().densityDpi+":"+service.getResources().getConfiguration().fontScale+":";
+   Paint measure=new Paint(Paint.ANTI_ALIAS_FLAG);
+   measure.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));measure.setTextSize(box.height());
   RectF candidate=null;
   // Clock changes every minute. Same-direction native ink of the same
   // component size and clock length is a bounded estimate, not an exact mask.
   for(Map.Entry<String,RectF> e:inkGeometry.entrySet()){
    if(!e.getKey().startsWith(prefix))continue;
-   String previous=e.getKey().substring(prefix.length());
+   int split=e.getKey().indexOf(middle,prefix.length());if(split<0)continue;
+   String previous=e.getKey().substring(split+middle.length());
    if(previous.length()!=value.length()||!previous.matches("[0-9]{1,2}[:：][0-9]{2}"))continue;
-   RectF next=e.getValue();
+   RectF next=new RectF(e.getValue());
+   float ratio=measure.measureText(value)/Math.max(1f,measure.measureText(previous));
+   if(ratio<.9f||ratio>1.1f)continue;
+   next.right=next.left+next.width()*ratio;
+   if(!new RectF(0,0,box.width(),box.height()).contains(next))continue;
    if(candidate==null)candidate=new RectF(next);
    else if(!agreeLocal(candidate,next))return null;
   }
@@ -645,6 +682,21 @@ final class ShadeTextGradient {
    if(!e.getKey().endsWith(suffix))continue;
    if(found==null)found=e.getKey();
    else if(!agreeLocal(new RectF(nodeInkCache.get(found).bounds),new RectF(e.getValue().bounds)))return null;
+  }
+  return found;
+ }
+ private String widthCompatibleInkKey(boolean inner,boolean quick,int kind,Rect box,String value){
+  String exact=displayGeometry+inkGeometrySuffix(inner,quick,kind,box,value);
+  if(nodeInkCache.containsKey(exact))return exact;
+  String prefix=displayGeometry+":"+(inner?"i":"o")+(quick?"q":"n")+":"+kind+":";
+  String suffix="x"+box.height()+":"+service.getResources().getDisplayMetrics().densityDpi+":"+service.getResources().getConfiguration().fontScale+":"+value;
+  String found=null;
+  for(Map.Entry<String,Ink> e:nodeInkCache.entrySet()){
+   if(!e.getKey().startsWith(prefix)||!e.getKey().endsWith(suffix))continue;
+   Rect r=e.getValue().bounds;
+   if(r.left<0||r.top<0||r.right>box.width()||r.bottom>box.height())continue;
+   if(found==null)found=e.getKey();
+   else if(!agreeLocal(new RectF(nodeInkCache.get(found).bounds),new RectF(r)))return null;
   }
   return found;
  }
@@ -889,6 +941,7 @@ final class ShadeTextGradient {
   final boolean createdLocked=locked();
   final int[] screenOrigin=new int[2];
   long anchorRetryAt;
+  String lastFlexibleMask="";
   private void setRoute(String route){
    if(!route.equals(drawRoute)){if(!"尚未繪製".equals(drawRoute))routeChanges++;drawRoute=route;}
   }
@@ -971,14 +1024,15 @@ final class ShadeTextGradient {
     Ink ink=inkCache.get(inkKey(inner,quick,kind,box,nativeLabel));
      RectF mappedInk=null;
      if(lockedHeader){
-      String key=lockedInkKey(inner,quick,kind,box,nativeLabel);
+      String key=widthCompatibleInkKey(inner,quick,kind,box,nativeLabel);
+      if(key==null)key=lockedInkKey(inner,quick,kind,box,nativeLabel);
       ink=key==null?null:nodeInkCache.get(key);
       if(ink!=null){
        RectF before=inkGlyphGeometry.get(key);
        RectF now=glyphBox==null?null:new RectF(glyphBox);
        if(now!=null)now.offset(-box.left,-box.top);
        RectF fit=new RectF(ink.bounds);
-       boolean valid=ink.mask.getWidth()==w&&ink.mask.getHeight()==h;
+       boolean valid=ink.mask.getHeight()==h&&new RectF(0,0,w,h).contains(fit);
        if(now!=null&&before!=null&&before.width()>0&&before.height()>0){
         float sx=now.width()/before.width(),sy=now.height()/before.height();
         if(sx>=.85f&&sx<=1.15f&&sy>=.85f&&sy<=1.15f){
@@ -991,6 +1045,7 @@ final class ShadeTextGradient {
         valid=valid&&expanded.contains(fit);
        }
        if(valid&&new RectF(0,0,w,h).contains(fit)){
+        if(ink.mask.getWidth()!=w&&!key.equals(lastFlexibleMask)){flexMaskHits++;lastFlexibleMask=key;}
         mappedInk=fit;
         setRoute(now==null?"相同元件遮罩備援":before==null?"元件遮罩／字元驗證":"字元映射遮罩");
        }else ink=null;
