@@ -67,7 +67,7 @@ final class ShadeTextGradient {
     &&state.signature.endsWith(" "+l.drawRoute+" "+l.traceSource)&&l.nativeLabel.equals(state.value))return;
   if(!changed&&now-state.last<10000)return;
   String reason=state.signature.isEmpty()?"開始":changed?(!l.nativeLabel.equals(state.value)?"文字更新／變化":"變化"):"定期";
-  String detail=geom+" "+l.drawRoute+" "+l.traceSource;
+  String detail=geom+" "+l.drawRoute+" "+l.traceSource+" 原廠文字="+l.nativeLabel+" 筆畫補償px="+l.lockedInkMargin();
   if(changed&&!state.detail.isEmpty())driftEvent(key+" "+reason+" 前 "+state.detail);
   driftEvent(key+" "+reason+" 面板"+((now-state.start)/1000f)+"秒 "+detail);
   state.signature=sig;state.detail=detail;state.value=l.nativeLabel;state.last=now;
@@ -168,10 +168,11 @@ final class ShadeTextGradient {
   b.append("\n動態追蹤移動次數：").append(liveMoves).append("；鎖屏視窗位置修正：").append(originRepairs).append("；排除讀取中移動標頭：").append(changedDuringRead);
    b.append("\n鎖屏現場讀取：").append(freshLockReads).append("；過期字元排除：").append(expiredLockGlyphs).append("；同標頭局部保留：").append(heldLocalGlyphs).append("；緩衝視窗重置：").append(anchorRecenters).append("；繪法切換：").append(routeChanges).append("；寬度變更字形保留：").append(flexGlyphHits).append("；寬度相容遮罩命中：").append(flexMaskHits);
    b.append("\n內屏原廠數字分割樣本：").append(nodeClockSamples).append("；過渡縮小排除：").append(compressedRejects).append("；內屏左右標頭相容字元命中：").append(sharedInnerHits).append("\n獨立定位排除：時鐘 ").append(clockIndependentRejects).append("；日期 ").append(dateIndependentRejects);
-   b.append("\n原廠視窗快取刷新：").append(nativeCacheRefreshes).append("；原廠節點變動：時鐘 ").append(nativeClockMoves).append("；日期 ").append(nativeDateMoves);
+   b.append("\n鎖屏筆畫補償（0.1dp）：時鐘 ").append(prefs.getInt("shade_lock_clock_ink_margin",10)).append("；日期 ").append(prefs.getInt("shade_lock_date_ink_margin",4));
+    b.append("\n原廠視窗快取刷新：").append(nativeCacheRefreshes).append("；原廠節點變動：時鐘 ").append(nativeClockMoves).append("；日期 ").append(nativeDateMoves);
     for(Map.Entry<String,String> e:nativeBoundsReport.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
     if(!driftEvents.isEmpty()){
-    b.append("\nTEST214 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
+    b.append("\nTEST215 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
     for(String event:driftEvents)b.append("\n").append(event);
    }
    if(!lockTrace.isEmpty()){
@@ -1377,6 +1378,30 @@ final class ShadeTextGradient {
    schedule(180);
   }
   Label(Context c,Target t){super(c);box=new Rect(t.box);kind=t.kind;quick=t.quick;inner=t.inner;nativeLabel=t.nativeLabel;glyphBox=t.glyphBox;characters=t.characters;glyphAt=t.glyphAt;windowId=t.windowId;traceSource=t.geometryStatus;}
+  // Locked headers only: compensate small native ink/alpha discrepancies.
+  // Keep the background transparent and remain clipped to the validated node.
+  // No locked screenshots, no SystemUI modifications, no extra polling.
+  private float lockedInkMargin(){
+   if(!createdLocked||!locked()||kind>1)return 0f;
+   int units=prefs.getInt(kind==0?"shade_lock_clock_ink_margin":"shade_lock_date_ink_margin",kind==0?10:4);
+   return Math.max(0,Math.min(24,units))*.1f*service.getResources().getDisplayMetrics().density;
+  }
+  private final android.graphics.ColorMatrixColorFilter inkAlphaBoost=new android.graphics.ColorMatrixColorFilter(new float[]{
+   1,0,0,0,0, 0,1,0,0,0, 0,0,1,0,0, 0,0,0,1.65f,0
+  });
+  private void drawCoveredMask(Canvas canvas,Bitmap mask,Rect crop,RectF dest){
+   float r=lockedInkMargin();
+   if(r<=0){canvas.drawBitmap(mask,crop,dest,p);return;}
+   android.graphics.ColorFilter prior=p.getColorFilter();
+   p.setColorFilter(inkAlphaBoost);
+   canvas.drawBitmap(mask,crop,dest,p);
+   for(int ix=-1;ix<=1;ix++)for(int iy=-1;iy<=1;iy++){
+    if(ix==0&&iy==0)continue;
+    float step=ix!=0&&iy!=0?r*.70710678f:r;
+    int save=canvas.save();canvas.translate(ix*step,iy*step);canvas.drawBitmap(mask,crop,dest,p);canvas.restoreToCount(save);
+   }
+   p.setColorFilter(prior);
+  }
   private boolean drawNodeClock(Canvas canvas,String value,int w,int h,RectF fit){
     if(!inner||kind!=0||glyphBox!=null||fit==null||!value.matches("[0-9]{1,2}[:：][0-9]{2}"))return false;
     String panel=clockPanel(inner,quick),height=clockHeight(box);
@@ -1408,7 +1433,7 @@ final class ShadeTextGradient {
     float x=fit.left;
     for(ClockSlice slice:slices){
      RectF dest=new RectF(slice.dest);dest.offset(x,fit.top);
-     canvas.drawBitmap(slice.mask,slice.crop,dest,p);
+     drawCoveredMask(canvas,slice.mask,slice.crop,dest);
      x+=slice.dest.width()+gap;
     }
     p.setFilterBitmap(false);
@@ -1436,7 +1461,7 @@ final class ShadeTextGradient {
   if(slices.size()<3||painted.isEmpty())return false;
   int layer=canvas.saveLayer(0,0,w,h,null);
   p.setShader(null);p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setFilterBitmap(true);
-  for(ClockSlice slice:slices)canvas.drawBitmap(slice.mask,slice.crop,slice.dest,p);
+  for(ClockSlice slice:slices)drawCoveredMask(canvas,slice.mask,slice.crop,slice.dest);
   p.setFilterBitmap(false);
   spec.paint(p,Color.WHITE,painted.left,painted.top,painted.width(),painted.height(),0);
   p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
@@ -1460,7 +1485,7 @@ final class ShadeTextGradient {
     if(painted.isEmpty())return false;
     int layer=canvas.saveLayer(0,0,w,h,null);
     p.setShader(null);p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setFilterBitmap(true);
-    for(ClockSlice slice:slices)canvas.drawBitmap(slice.mask,slice.crop,slice.dest,p);
+    for(ClockSlice slice:slices)drawCoveredMask(canvas,slice.mask,slice.crop,slice.dest);
     p.setFilterBitmap(false);
     spec.paint(p,Color.WHITE,painted.left,painted.top,painted.width(),painted.height(),0);
     p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
@@ -1515,13 +1540,14 @@ final class ShadeTextGradient {
    int common=prefs.getInt("shade_text_cover_stroke",8);
    int chosen=prefs.getInt(profile(inner,quick,kind)+"stroke",common);
    float stroke=service.getResources().getDisplayMetrics().density*Math.max(0,Math.min(20,chosen))/10f;
-   if(stroke>0){p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeWidth(stroke);p.setStyle(Paint.Style.FILL_AND_STROKE);}
+   stroke+=2f*lockedInkMargin();
+    if(stroke>0){p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeWidth(stroke);p.setStyle(Paint.Style.FILL_AND_STROKE);}
    for(int i=0;i<value.length();i++){
     RectF r=characters[i];if(r==null)continue;
     ClockSlice nativeSlice=nativeCount>0?nativeSlices.get(i):null;
     if(nativeSlice!=null){
      Paint.Style prior=p.getStyle();p.setStyle(Paint.Style.FILL);p.setFilterBitmap(true);
-     canvas.drawBitmap(nativeSlice.mask,nativeSlice.crop,nativeSlice.dest,p);
+     drawCoveredMask(canvas,nativeSlice.mask,nativeSlice.crop,nativeSlice.dest);
      p.setFilterBitmap(false);p.setStyle(prior);painted.union(nativeSlice.dest);continue;
     }
     String ch=value.substring(i,i+1);
@@ -1610,7 +1636,7 @@ final class ShadeTextGradient {
       p.setShader(null);p.setAlpha(255);
       RectF painted=mappedInk==null?new RectF(ink.bounds):mappedInk;
       if(mappedInk==null)canvas.drawBitmap(ink.mask,0,0,p);
-      else{p.setFilterBitmap(true);canvas.drawBitmap(ink.mask,ink.bounds,mappedInk,p);p.setFilterBitmap(false);}
+      else{p.setFilterBitmap(true);drawCoveredMask(canvas,ink.mask,ink.bounds,mappedInk);p.setFilterBitmap(false);}
       spec.paint(p,Color.WHITE,painted.left,painted.top,painted.width(),painted.height(),0);
       p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));canvas.drawRect(0,0,w,h,p);p.setXfermode(null);p.setShader(null);canvas.restoreToCount(layer);
       if(lockedHeader)driftDraw(this,painted);
@@ -1693,6 +1719,7 @@ final class ShadeTextGradient {
    int commonStroke=prefs.getInt("shade_text_cover_stroke",8);
    int chosenStroke=kind<=1?prefs.getInt(profile(inner,quick,kind)+"stroke",commonStroke):commonStroke;
    float stroke=service.getResources().getDisplayMetrics().density*Math.max(0,Math.min(20,chosenStroke))/10f;
+   if(lockedHeader)stroke+=2f*lockedInkMargin();
    if(kind<=1&&stroke>0){p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeWidth(stroke);p.setStyle(Paint.Style.FILL_AND_STROKE);}
    if(lockedHeader){Rect bounds=new Rect();p.getTextBounds(value,0,value.length(),bounds);driftDraw(this,new RectF(x+bounds.left,y+bounds.top,x+bounds.right,y+bounds.bottom));}
    canvas.drawText(value,x,y,p);p.setShader(null);p.setStyle(Paint.Style.FILL);p.setTextScaleX(1f);
