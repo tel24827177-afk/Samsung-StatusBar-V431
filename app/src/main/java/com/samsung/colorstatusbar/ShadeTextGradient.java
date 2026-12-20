@@ -414,7 +414,7 @@ final class ShadeTextGradient {
  }
  private String inkGeometrySuffix(boolean inner,boolean quick,int kind,Rect box,String value){
   // Only validated SystemUI headers; reuse local geometry, never old text.
-  return ":"+(inner?"i":"o")+(quick?"q":"n")+":"+kind+":"+box.width()+"x"+box.height()+":"+service.getResources().getDisplayMetrics().densityDpi+":"+service.getResources().getConfiguration().fontScale+":"+(kind==0?"clock"+value.length():value);
+  return ":"+(inner?"i":"o")+(quick?"q":"n")+":"+kind+":"+box.width()+"x"+box.height()+":"+service.getResources().getDisplayMetrics().densityDpi+":"+service.getResources().getConfiguration().fontScale+":"+value;
  }
  private RectF learnedInkGeometry(boolean inner,boolean quick,int kind,Rect box,String value){
   String suffix=inkGeometrySuffix(inner,quick,kind,box,value);
@@ -436,8 +436,8 @@ final class ShadeTextGradient {
  private RectF exactLocalInk(boolean inner,boolean quick,int kind,Rect box,String value,RectF currentGlyph){
   if(value.isEmpty())return null;
   String key=displayGeometry+inkGeometrySuffix(inner,quick,kind,box,value);
-  RectF learned=learnedInkGeometry(inner,quick,kind,box,value);
-  if(currentGlyph==null)return learned;
+  RectF learned=inkGeometry.get(key);if(learned!=null)learned=new RectF(learned);
+  if(currentGlyph==null)return inkGeometry.containsKey(key)?learned:null;
   RectF now=new RectF(currentGlyph);now.offset(-box.left,-box.top);
   RectF before=inkGlyphGeometry.get(key);
   if(learned!=null&&before!=null&&before.width()>0&&before.height()>0){
@@ -708,6 +708,40 @@ final class ShadeTextGradient {
   final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);RainbowGradient spec;
   final int[] screenOrigin=new int[2];
   Label(Context c,Target t){super(c);box=new Rect(t.box);kind=t.kind;quick=t.quick;inner=t.inner;nativeLabel=t.nativeLabel;glyphBox=t.glyphBox;characters=t.characters;windowId=t.windowId;}
+  private boolean drawLockedCharacters(Canvas canvas,String value,int w,int h){
+   RectF line=new RectF(glyphBox);line.offset(-box.left,-box.top);
+   if(line.isEmpty()||!new RectF(0,0,w,h).contains(line))return false;
+   int visible=0;
+   for(int i=0;i<value.length();i++){
+    char ch=value.charAt(i);
+    if(Character.isWhitespace(ch)||Character.isSpaceChar(ch)||Character.getType(ch)==Character.FORMAT)continue;
+    RectF r=characters[i];
+    if(r==null||r.isEmpty()||!new RectF(box).contains(r))return false;
+    visible++;
+   }
+   if(visible<3)return false;
+   p.setTextScaleX(1f);p.setTextSize(h);
+   float height=Math.max(1f,p.descent()-p.ascent());
+   p.setTextSize(h*line.height()/height);
+   float baseline=line.centerY()-(p.ascent()+p.descent())*.5f;
+   spec.paint(p,Color.WHITE,line.left,line.top,line.width(),line.height(),0);
+   int common=prefs.getInt("shade_text_cover_stroke",8);
+   int chosen=prefs.getInt(profile(inner,quick,kind)+"stroke",common);
+   float stroke=service.getResources().getDisplayMetrics().density*Math.max(0,Math.min(20,chosen))/10f;
+   if(stroke>0){p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeWidth(stroke);p.setStyle(Paint.Style.FILL_AND_STROKE);}
+   for(int i=0;i<value.length();i++){
+    RectF r=characters[i];if(r==null)continue;
+    String ch=value.substring(i,i+1);
+    p.setTextScaleX(1f);
+    float advance=p.measureText(ch);
+    if(advance<=0)continue;
+    p.setTextScaleX(Math.max(.45f,Math.min(2f,r.width()/advance)));
+    canvas.drawText(ch,r.left-box.left,baseline,p);
+   }
+   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setTextScaleX(1f);
+   if(isShown()&&getWindowVisibility()==View.VISIBLE)postInvalidateDelayed(spec.animated()?80L:1000L);
+   return true;
+  }
   @Override protected void onDraw(Canvas canvas){
    super.onDraw(canvas);
    if(!allowed()||spec==null||!spec.enabled()||!geometryAtCreation.equals(displayGeometry))return;
@@ -756,6 +790,11 @@ final class ShadeTextGradient {
    float x=kind<=1?0:Math.max(0,(w-tw)*.5f);
    if(kind<=1){
     boolean autoEnabled=prefs.getBoolean("shade_text_auto_"+(inner?"inner":"outer"),false);
+    // TEST198: when the current locked header publishes individual character
+    // cells, use their positions directly instead of applying unlocked width
+    // and offset sliders a second time. Never sample the locked display.
+    if(lockedHeader&&autoEnabled&&characters!=null&&characters.length==value.length()&&glyphBox!=null
+        &&drawLockedCharacters(canvas,value,w,h))return;
     RectF learned=lockedHeader&&autoEnabled&&pixelEnabled(inner)?exactLocalInk(inner,quick,kind,box,nativeLabel,glyphBox):null;
     RectF localGlyph=null;
     if(autoEnabled&&glyphBox!=null&&!nativeLabel.isEmpty()){localGlyph=new RectF(glyphBox);localGlyph.offset(-box.left,-box.top);}
@@ -795,7 +834,7 @@ final class ShadeTextGradient {
     float stretch=Math.max(70,Math.min(130,prefs.getInt(panelPrefix+"width",prefs.getInt(prefix+"width",100))))/100f;
     // An ink-verified lockscreen target is already fitted; avoid double
     // scaling or offsets from the unlocked manual calibration.
-    if(!preciseInk){
+    if(!preciseInk&&!(lockedHeader&&autoEnabled&&localGlyph!=null)){
      p.setTextScaleX(p.getTextScaleX()*stretch);tw=p.measureText(value);
      float room=Math.max(1f,w-Math.max(0f,x));
      if(tw>room*.99f){p.setTextScaleX(p.getTextScaleX()*room*.99f/tw);tw=p.measureText(value);}

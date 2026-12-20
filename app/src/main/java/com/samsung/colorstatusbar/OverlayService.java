@@ -69,12 +69,12 @@ public class OverlayService extends AccessibilityService {
     private int innerRotationGeneration;
     private Rect[] shadeNavNodes;
     private String shadeNavGeometry="";
-    private int shadeNavEpoch,shadeNavAttempts;
+    private int shadeNavEpoch,shadeNavAttempts,shadeNavNodeRetries;
     private long shadeNavLastSample,shadeNavStableAt;
     private boolean shadeNavSampling;
     private int[] shadeNavDelta;
     private final java.util.LinkedHashMap<String,int[]> shadeNavVerified=new java.util.LinkedHashMap<>();
-    private void resetShadeNav(){shadeNavStableAt=0;shadeNavNodes=null;shadeNavGeometry="";shadeNavEpoch++;shadeNavAttempts=0;shadeNavSampling=false;shadeNavDelta=null;}
+    private void resetShadeNav(){shadeNavStableAt=0;shadeNavNodes=null;shadeNavGeometry="";shadeNavEpoch++;shadeNavAttempts=0;shadeNavNodeRetries=0;shadeNavSampling=false;shadeNavDelta=null;}
     private String lastInnerAppIdentity = "";
     private static final String LINE_PACKAGE="jp.naver.line.android";
     private boolean lineScene(){return LINE_PACKAGE.equals(lastInnerAppIdentity);}
@@ -2220,13 +2220,20 @@ public class OverlayService extends AccessibilityService {
             }
             if(buttons==null||now-shadeNavStableAt<160L){
                 v.setPopupNativeCenters(null);
-                // If the exact underlying profile is already calibrated, retain it.
-                // Otherwise wait for the real native buttons, never use old shade nodes.
+                // TEST198: native nodes may be unavailable for the entire
+                // landscape shade visit. Keep the current geometry's configured
+                // anchors visible, preferring a verified correction if present.
                 boolean restored=restorePixelCorrection(v,scene,bounds);
-                v.setShadeTransitionHidden(!restored);
-                if(buttons!=null){final int epoch=shadeNavEpoch;handler.postDelayed(()->{if(epoch==shadeNavEpoch&&navigationOverlay==v)syncNavigationOverlay();},180L);}
+                if(!restored)v.setPixelCorrection(0,0);
+                v.setShadeTransitionHidden(false);
+                pixelNavigationReport=restored?"下拉三鍵｜同版面已驗證座標備援":"下拉三鍵｜目前方向手動座標備援，等待原廠節點";
+                if(shadeNavNodeRetries++<6){
+                    final int epoch=shadeNavEpoch;
+                    handler.postDelayed(()->{if(epoch==shadeNavEpoch&&navigationOverlay==v)syncNavigationOverlay();},buttons==null?350L:180L);
+                }
                 return true;
             }
+            shadeNavNodeRetries=0;
             v.setShadeTransitionHidden(false);
             if(buttons!=null){
                 if(shadeNavDelta==null)sampleShadeNavigation(v,bounds,lookupArea,buttons);
