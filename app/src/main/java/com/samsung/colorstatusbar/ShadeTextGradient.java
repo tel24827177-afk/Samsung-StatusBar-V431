@@ -70,6 +70,7 @@ final class ShadeTextGradient {
  private static boolean one(String s,String... names){for(String n:names)if(n.equals(s))return true;return false;}
  private static final class Target {
   final int kind;final Rect box;boolean quick,inner;String nativeLabel="";RectF glyphBox;int windowId=-1;Rect windowBox;
+  String geometryStatus="尚未取得字元";
   Target(int kind,Rect box){this.kind=kind;this.box=new Rect(box);}
  }
  private static final class Scan {
@@ -78,6 +79,20 @@ final class ShadeTextGradient {
   final LinkedHashSet<String> ids=new LinkedHashSet<>();
   int visited;
   boolean credential;
+ }
+ private static String cleanHeader(CharSequence raw,int kind,boolean inner){
+  if(raw==null||raw.length()>40)return "";
+  String v=raw.toString().trim().replace("\u200e","").replace("\u200f","");
+  if(inner){
+   v=v.replaceAll("[\\u061c\\u202a-\\u202e\\u2066-\\u2069\\ufeff]","");
+   v=v.replace('\u00a0',' ').replace('\u202f',' ').replace('\u3000',' ').trim();
+  }
+  if(kind==0&&v.matches("[0-9]{1,2}[:：][0-9]{2}"))return v;
+  if(kind==1){
+   String test=inner?v.replaceAll(" +",""):v;
+   if(test.matches("[0-9]{1,2}月[0-9]{1,2}日[ \\u00A0]*(星期|週|周)?[一二三四五六日天]?"))return v;
+  }
+  return "";
  }
  private void scan(AccessibilityNodeInfo n,Rect panel,Rect screen,Scan result,int depth){
   if(n==null||!sys(n)||depth>22||result.visited++>=260)return;
@@ -106,14 +121,19 @@ final class ShadeTextGradient {
      // Only the already allowlisted SystemUI time/date label itself. Never
      // read notification rows, messages, settings buttons or credentials.
      if(kind<=1&&!result.credential){
+      boolean innerDisplay=Math.min(screen.width(),screen.height())>=dp(600);
       CharSequence value=n.getText();
-      if(value!=null&&value.length()<=32){
-       String candidate=value.toString().trim().replace("\u200e","").replace("\u200f","");
-       if(kind==0&&candidate.matches("[0-9]{1,2}[:：][0-9]{2}"))t.nativeLabel=candidate;
-       else if(kind==1&&candidate.matches("[0-9]{1,2}月[0-9]{1,2}日[ \\u00A0]*(星期|週|周)?[一二三四五六日天]?"))t.nativeLabel=candidate;
-       boolean innerDisplay=Math.min(screen.width(),screen.height())>=dp(600);
-       if(!t.nativeLabel.isEmpty()&&prefs.getBoolean("shade_text_auto_"+(innerDisplay?"inner":"outer"),false))
-        t.glyphBox=characterBounds(n,r,t.nativeLabel,value);
+      t.nativeLabel=cleanHeader(value,kind,innerDisplay);
+      if(innerDisplay&&t.nativeLabel.isEmpty()){
+       // Only this already allowlisted, non-password clock/date node.
+       // Accept description only if it is exactly a validated clock/date string.
+       CharSequence description=n.getContentDescription();
+       t.nativeLabel=cleanHeader(description,kind,true);
+      }
+      t.geometryStatus=t.nativeLabel.isEmpty()?"標頭文字未提供或格式不符":"標頭文字已確認";
+      if(!t.nativeLabel.isEmpty()&&prefs.getBoolean("shade_text_auto_"+(innerDisplay?"inner":"outer"),false)){
+       t.glyphBox=characterBounds(n,r,t.nativeLabel,value,innerDisplay);
+       t.geometryStatus=t.glyphBox==null?"無精細字元座標":"字元座標成功";
       }
      }
      result.targets.add(t);
@@ -132,9 +152,10 @@ final class ShadeTextGradient {
  private final LinkedHashMap<String,GlyphSample> glyphCache=new LinkedHashMap<>();
  // Android's optional per-character layout geometry, not a screen capture.
  // Only known time/date nodes with validated text reach this method.
- private RectF characterBounds(AccessibilityNodeInfo n,Rect nodeBounds,String label,CharSequence raw){
-  if(Build.VERSION.SDK_INT<26||n.isPassword()||raw==null||!label.contentEquals(raw)||label.length()<3||label.length()>32)return null;
-  String key=id(n)+":"+nodeBounds.toShortString()+":"+label;
+ private RectF characterBounds(AccessibilityNodeInfo n,Rect nodeBounds,String label,CharSequence raw,boolean inner){
+  if(Build.VERSION.SDK_INT<26||n.isPassword()||raw==null||label.length()<3||raw.length()>40||(!inner&&!label.contentEquals(raw)))return null;
+  if(inner&&!label.equals(cleanHeader(raw,id(n).contains("date")?1:0,true)))return null;
+  String key=(inner?"i:":"o:")+n.getWindowId()+":"+id(n)+":"+nodeBounds.toShortString()+":"+raw.toString();
   GlyphSample cached=glyphCache.get(key);
   if(cached!=null&&SystemClock.uptimeMillis()-cached.at<1800)return cached.bounds==null?null:new RectF(cached.bounds);
   RectF result=null;
@@ -144,13 +165,13 @@ final class ShadeTextGradient {
    if(available!=null&&available.contains(extra)){
     Bundle args=new Bundle();
     args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX,0);
-    args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH,label.length());
+    args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH,raw.length());
     if(n.refreshWithExtraData(extra,args)){
      Parcelable[] boxes=n.getExtras().getParcelableArray(extra);
-     if(boxes!=null&&boxes.length==label.length()){
+     if(boxes!=null&&boxes.length==raw.length()){
       RectF union=new RectF();int count=0;
       for(int i=0;i<boxes.length;i++){
-       if(Character.isWhitespace(label.charAt(i)))continue;
+       char ch=raw.charAt(i);if(Character.isWhitespace(ch)||(inner&&(Character.isSpaceChar(ch)||Character.getType(ch)==Character.FORMAT)))continue;
        if(!(boxes[i] instanceof RectF)){count=-100;break;}
        RectF r=(RectF)boxes[i];
        if(r.isEmpty()||!new RectF(nodeBounds).contains(r)){count=-100;break;}
@@ -227,11 +248,12 @@ final class ShadeTextGradient {
    int reset=prefs.getInt("shade_text_pixel_reset",0);
    if(reset!=lastReset){lastReset=reset;pixelSerial++;pixelBusy=false;inkCache.clear();pixelAttempts.clear();pixelAttemptCounts.clear();glyphCache.clear();lastPanels.clear();lastPanel="等待重新辨識";pixelStatus("等待重新辨識");}
    reconcile(render,quick,notice);
-   int autoCount=0,headerCount=0,maskCount=0;
+   int autoCount=0,headerCount=0,maskCount=0;StringBuilder geometryDetails=new StringBuilder();
    LinkedHashMap<String,int[]> counts=new LinkedHashMap<>();
    for(Target t:render){
     if(t.kind>1)continue;
     headerCount++;if(t.glyphBox!=null)autoCount++;
+    if(t.inner){geometryDetails.append("\n").append(t.kind==0?"時間：":"日期：").append(t.geometryStatus).append("；").append(t.glyphBox!=null?"字元範圍":safeNodeRegion(t)?"可用元件範圍":"無可用元件範圍");}
     boolean hasMask=pixelEnabled(t.inner)&&inkCache.containsKey(inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel));
     if(hasMask)maskCount++;
     int[] stats=counts.get(panelName(t.inner,t.quick,lockedNow));
@@ -239,7 +261,7 @@ final class ShadeTextGradient {
     stats[0]++;if(t.glyphBox!=null)stats[1]++;if(hasMask)stats[2]++;
    }
    if(headerCount>0){
-    lastPanel="最近有效定位： "+(lockedNow?"鎖屏":"已解鎖")+"\n自動文字定位："+autoCount+"/"+headerCount+"｜有效像素："+maskCount+"/"+headerCount+"\n快速設定標籤："+q+"｜通知標籤："+n+"｜繪製圖層："+views.size()+"\n系統資源名稱："+ids.toString();
+    lastPanel="最近有效定位： "+(lockedNow?"鎖屏":"已解鎖")+"\n自動文字定位："+autoCount+"/"+headerCount+"｜有效像素："+maskCount+"/"+headerCount+"\n快速設定標籤："+q+"｜通知標籤："+n+"｜繪製圖層："+views.size()+"\n系統資源名稱："+ids.toString()+geometryDetails.toString();
     for(Map.Entry<String,int[]> e:counts.entrySet()){
      int[] v=e.getValue();lastPanels.put(e.getKey(),"字元 "+v[1]+"/"+v[0]+"；像素 "+v[2]+"/"+v[0]);
     }
@@ -288,7 +310,8 @@ final class ShadeTextGradient {
   if(now-lastPixelRequest<4000)return;
   ArrayList<Target> wanted=new ArrayList<>();int window=-1;
   for(Target t:targets){
-   if(t.kind>1||!pixelEnabled(t.inner)||t.nativeLabel.isEmpty()||t.glyphBox==null||t.windowId<0||t.windowBox==null)continue;
+   if(t.kind>1||!pixelEnabled(t.inner)||t.nativeLabel.isEmpty()||(!t.inner&&t.glyphBox==null)||t.windowId<0||t.windowBox==null)continue;
+   if(t.inner&&t.glyphBox==null&&!safeNodeRegion(t))continue;
    String key=inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel);
    if(inkCache.containsKey(key)||pixelAttemptCounts.getOrDefault(key,0)>=2||now-pixelAttempts.getOrDefault(key,-100000L)<12000)continue;
    if(window<0)window=t.windowId;
@@ -332,7 +355,7 @@ final class ShadeTextGradient {
        int[] px=new int[r.width()*r.height()];
        copy.getPixels(px,0,r.width(),r.left,r.top,r.width(),r.height());
        Ink ink=makeInk(px,r.width(),r.height(),t);
-       details.append(t.kind==0?" 時間：":" 日期：").append(ink==null?pixelFailure:"成功");
+       details.append(t.kind==0?" 時間：":" 日期：").append(t.glyphBox==null?"元件範圍／":"字元範圍／").append(ink==null?pixelFailure:"成功");
        if(ink!=null){
         if(inkCache.size()>=24)inkCache.clear();
         inkCache.put(inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel),ink);count++;
@@ -347,10 +370,19 @@ final class ShadeTextGradient {
    });
   }catch(RuntimeException e){pixelBusy=false;pixelStatus("視窗取樣不可用，沿用字元定位");}
  }
+ private boolean safeNodeRegion(Target t){
+  if(t.kind>1||!t.inner||t.nativeLabel.isEmpty()||t.windowBox==null||!t.windowBox.contains(t.box))return false;
+  int minWidth=dp(t.kind==0?20:30),maxWidth=dp(t.kind==0?140:240);
+  return t.box.width()>=minWidth&&t.box.width()<=maxWidth&&t.box.height()>=dp(12)&&t.box.height()<=dp(56)
+    &&t.box.width()>t.box.height()*.65f&&((long)t.box.width()*t.box.height())<=200000;
+ }
  private int neutralLevel(int p){return Math.min((p>>>16)&255,Math.min((p>>>8)&255,p&255));}
  private Ink rejectInk(String why){pixelFailure=why;return null;}
  private Ink makeInk(int[] px,int w,int h,Target t){
-  RectF local=new RectF(t.glyphBox);local.offset(-t.box.left,-t.box.top);
+  boolean nodeOnly=t.glyphBox==null;
+  if(nodeOnly&&!safeNodeRegion(t))return rejectInk("標頭元件範圍不適合像素辨識");
+  RectF local=nodeOnly?new RectF(0,0,w,h):new RectF(t.glyphBox);
+  if(!nodeOnly)local.offset(-t.box.left,-t.box.top);
   int left=Math.max(0,(int)Math.floor(local.left)-1),right=Math.min(w,(int)Math.ceil(local.right)+1);
   int top=Math.max(0,(int)Math.floor(local.top)-1),bottom=Math.min(h,(int)Math.ceil(local.bottom)+1);
   if(right-left<4||bottom-top<4)return rejectInk("字元範圍過小");
@@ -388,7 +420,18 @@ final class ShadeTextGradient {
   }
   if(strong<8)return rejectInk("白字對比不足");
   if(nonzero<area*.018f||nonzero>area*.67f)return rejectInk("輪廓面積不合理");
-  if(inkBounds.width()<local.width()*.62f||inkBounds.height()<local.height()*.27f)return rejectInk("輪廓尺寸不足");
+  if(!nodeOnly&&(inkBounds.width()<local.width()*.62f||inkBounds.height()<local.height()*.27f))return rejectInk("輪廓尺寸不足");
+  if(nodeOnly){
+   // A node may have padding. Use conservative evidence of a single row of
+   // text within its own bounds, rather than requiring ink to fill the node.
+   int iw=inkBounds.width(),ih=inkBounds.height();
+   if(iw<Math.max(dp(t.kind==0?16:24),w*.22f)||ih<Math.max(dp(7),h*.20f)||iw<ih*1.3f||ih>h*.92f)return rejectInk("元件內文字尺寸不合理");
+   int[] cols=new int[w],rows=new int[h];
+   for(int y=inkBounds.top;y<inkBounds.bottom;y++)for(int x=inkBounds.left;x<inkBounds.right;x++)if(core[y*w+x]>200){cols[x]++;rows[y]++;}
+   int occupied=0;for(int x=inkBounds.left;x<inkBounds.right;x++)if(cols[x]>0)occupied++;
+   int occupiedRows=0;for(int y=inkBounds.top;y<inkBounds.bottom;y++)if(rows[y]>0)occupiedRows++;
+   if(occupied<iw*.48f||occupiedRows<ih*.70f||nonzero>iw*ih*.72f)return rejectInk("元件內筆畫分布信心不足");
+  }
   // Only expand into adjacent pixels with actual white-edge evidence, avoiding
   // a blanket rectangular fill and keeping the original background transparent.
   int[] mask=new int[w*h];

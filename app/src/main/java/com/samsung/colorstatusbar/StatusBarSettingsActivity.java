@@ -390,7 +390,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         root = batteryGradientParent;
         heading("下拉面板與通知", 18);
         LinearLayout shadeParent=beginSettingsSection("下拉面板／通知｜字體漸層（實驗）");
-        note("TEST185：透明底色及精準疊合；原廠白字仍可能可見。鎖屏只允許明確辨識的時間日期標頭，可另開啟內屏左側通知標頭。不修改解鎖或讀取通知內容。");
+        note("TEST186：透明底色及精準疊合；原廠白字仍可能可見。鎖屏只允許明確辨識的時間日期標頭，可另開啟內屏左側通知標頭。不修改解鎖或讀取通知內容。");
         addCheckBox(ShadeTextGradient.ENABLE,"啟用下拉面板字體實驗",false);
         addCheckBox("shade_text_lock_quick","鎖屏下拉快速設定也顯示七彩",false);
         addCheckBox("shade_text_lock_inner_notice","內螢幕鎖屏左側通知時間／日期也顯示七彩",false);
@@ -404,7 +404,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         note("自動定位使用三星提供的時間及日期字元座標，不擷取螢幕。若系統未提供，沿用原有位置及手動校正。內外螢幕獨立開關。");
         addCheckBox("shade_text_auto_outer","外螢幕時間／日期自動定位",false);
         addCheckBox("shade_text_auto_inner","內螢幕時間／日期自動定位",false);
-        note("像素模式需另行啟用：Android 14 以上在解鎖時暫時擷取原廠面板視窗，只分析時間／日期範圍，不保存或上傳畫面。鎖屏不擷取；可沿用相同文字的記憶體輪廓。深淺背景採局部對比辨識；低信心仍沿用字元定位。每個未辨識標籤最多兩次，間隔至少12秒。診斷保留各面板最近有效紀錄。");
+        note("像素模式需另行啟用：Android 14 以上在解鎖時暫時擷取原廠面板視窗，只分析時間／日期範圍，不保存或上傳畫面。鎖屏不擷取；可沿用相同文字的記憶體輪廓。內螢幕即使未取得精細字元座標，也可用已確認且範圍合理的原廠時間日期元件進行像素辨識。外螢幕維持原方式；低信心仍沿用字元或手動定位。每個未辨識標籤最多兩次，間隔至少12秒。診斷保留各面板最近有效紀錄。");
         addCheckBox("shade_text_pixel_outer","外螢幕原廠文字像素辨識",false);
         addCheckBox("shade_text_pixel_inner","內螢幕原廠文字像素辨識",false);
         Button pixelReset=new Button(this);pixelReset.setText("重新自動定位（下次開啟面板）");root.addView(pixelReset);pixelReset.setOnClickListener(v->settings.edit().putInt("shade_text_pixel_reset",settings.getInt("shade_text_pixel_reset",0)+1).apply());
