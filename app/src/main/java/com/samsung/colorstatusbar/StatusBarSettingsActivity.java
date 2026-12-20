@@ -400,6 +400,9 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addSlider("shade_text_clock_scale","下拉時間字體大小",80,50,100,"%");
         addSlider("shade_text_date_scale","下拉日期及固定文字大小",76,50,100,"%");
         addSlider("shade_text_cover_stroke","七彩文字覆蓋粗細（0＝原樣；每格約0.1 dp）",8,0,20,"");
+        note("鎖屏專用筆畫補償：時間、日期分開設定，只補足白色筆畫邊緣，不改原廠座標或底色。0＝關閉補償。");
+        addSlider("shade_lock_clock_ink_margin","鎖屏時鐘白邊補償（每格0.1 dp）",10,0,24,"");
+        addSlider("shade_lock_date_ink_margin","鎖屏日期白邊補償（每格0.1 dp）",4,0,24,"");
         LinearLayout headerAlignParent=beginSettingsSection("自動定位與時間／日期精準疊合");
         note("自動定位使用三星提供的時間及日期字元座標，不擷取螢幕。若系統未提供，沿用原有位置及手動校正。內外螢幕獨立開關。");
         addCheckBox("shade_text_auto_outer","外螢幕時間／日期自動定位",false);
@@ -428,7 +431,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         root=headerAlignParent;
         Button shadeDiag=new Button(this);shadeDiag.setText("查看／複製下拉面板診斷");root.addView(shadeDiag);
         shadeDiag.setOnClickListener(v->{
-            final String record="4.31-TEST214\n"+ShadeTextGradient.report;
+            final String record="4.31-TEST215\n"+ShadeTextGradient.report;
             android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
                 .setTitle("下拉面板診斷").setMessage(record)
                 .setNegativeButton("關閉",null).setPositiveButton("複製完整報告",null).create();
