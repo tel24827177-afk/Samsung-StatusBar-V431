@@ -80,6 +80,9 @@ final class ShadeTextGradient {
  private int lockRebindGeneration;
  private String stableHeaderKey="";
  private long stableHeaderAt,rotationQuietUntil;
+ private final HashMap<String,String> independentHeaderKeys=new HashMap<>();
+ private final HashMap<String,Long> independentHeaderSince=new HashMap<>();
+ private int clockIndependentRejects,dateIndependentRejects;
  private int transitionRejects,lockedRebuilds,retainedLockedGlyphs;
  private int liveMoves;
  private long lastLiveMove;
@@ -160,9 +163,9 @@ final class ShadeTextGradient {
   b.append("\n顯示幾何：").append(displayGeometry).append("；鎖屏旋轉重建：").append(SystemClock.uptimeMillis()<lockedRebindUntil?"進行中":"待命").append("；過渡重複標頭排除：").append(transitionRejects).append("\n鎖屏重建次數：").append(lockedRebuilds).append("；最近鎖屏幾何：").append(lastLockedGeometry).append("；鎖屏字元穩定保留：").append(retainedLockedGlyphs);
   b.append("\n動態追蹤移動次數：").append(liveMoves).append("；鎖屏視窗位置修正：").append(originRepairs).append("；排除讀取中移動標頭：").append(changedDuringRead);
    b.append("\n鎖屏現場讀取：").append(freshLockReads).append("；過期字元排除：").append(expiredLockGlyphs).append("；同標頭局部保留：").append(heldLocalGlyphs).append("；緩衝視窗重置：").append(anchorRecenters).append("；繪法切換：").append(routeChanges).append("；寬度變更字形保留：").append(flexGlyphHits).append("；寬度相容遮罩命中：").append(flexMaskHits);
-   b.append("\n內屏原廠數字分割樣本：").append(nodeClockSamples).append("；過渡縮小排除：").append(compressedRejects).append("；內屏左右標頭相容字元命中：").append(sharedInnerHits);
+   b.append("\n內屏原廠數字分割樣本：").append(nodeClockSamples).append("；過渡縮小排除：").append(compressedRejects).append("；內屏左右標頭相容字元命中：").append(sharedInnerHits).append("\n獨立定位排除：時鐘 ").append(clockIndependentRejects).append("；日期 ").append(dateIndependentRejects);
    if(!driftEvents.isEmpty()){
-    b.append("\nTEST211 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
+    b.append("\nTEST212 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
     for(String event:driftEvents)b.append("\n").append(event);
    }
    if(!lockTrace.isEmpty()){
@@ -405,7 +408,15 @@ final class ShadeTextGradient {
    for(Target t:selected)if((t.quick?quick:notice).enabled())render.add(t);
    // Do not draw two sets of headers while Samsung animates between panels.
    // One header of each kind per panel, or one per kind on the cover display.
-   if(lockedNow||SystemClock.uptimeMillis()<recoverUntil){
+   if(lockedNow){
+    if(SystemClock.uptimeMillis()<rotationQuietUntil){
+     driftEnd("旋轉過渡");clear();schedule(180);return;
+    }
+    render=independentLockedHeaders(render);
+    q=0;n=0;
+    for(Target t:render){if(t.quick)q++;else n++;}
+    if(render.isEmpty()&&views.isEmpty()&&activePanel)schedule(180);
+   }else if(SystemClock.uptimeMillis()<recoverUntil){
     TreeMap<String,Target> unique=new TreeMap<>();
     boolean conflict=false;
     for(Target t:render){
@@ -578,6 +589,69 @@ final class ShadeTextGradient {
    else if(SystemClock.uptimeMillis()<recoverUntil||(lockedNow&&SystemClock.uptimeMillis()<lockedRebindUntil)||!panelVisit.isEmpty()||(activePanel&&(lockedNow||emptyPanelChecks++<6)))schedule(lockedNow?500:350);
    else if(!activePanel)emptyPanelChecks=0;
   }catch(RuntimeException ex){clear();pixelStatus("面板辨識失敗："+ex.getClass().getSimpleName());if(SystemClock.uptimeMillis()<recoverUntil)schedule(350);}
+ }
+ // TEST212: stability, clipping and conflicts are evaluated per native label.
+ // Global credential/display/lock-state checks remain in the caller.
+ private String independentKey(Target t){
+  return (t.inner?(t.quick?"iq":"in"):"outer")+":"+t.kind;
+ }
+ private boolean individuallyTrackable(Target t){
+  for(Label l:views)if(sameLiveHeader(l,t)&&Math.abs(l.box.centerX()-t.box.centerX())<=dp(48)
+    &&Math.abs(l.box.centerY()-t.box.centerY())<=dp(48))return true;
+  return false;
+ }
+ private void rejectIndependent(Target t,String reason){
+  if(t.kind==0)clockIndependentRejects++;else dateIndependentRejects++;
+  String key=panelName(t.inner,t.quick,true)+" "+(t.kind==0?"時":"日");
+  if(driftStates.remove(key)!=null)driftEvent(key+" 獨立暫停／"+reason);
+ }
+ private ArrayList<Target> independentLockedHeaders(ArrayList<Target> targets){
+  TreeMap<String,Target> unique=new TreeMap<>();HashSet<String> conflicts=new HashSet<>();
+  for(Target t:targets){
+   if(t.kind>1)continue;
+   String key=independentKey(t);Target old=unique.get(key);
+   if(old==null)unique.put(key,t);
+   else if(!old.box.equals(t.box)||!old.nativeLabel.equals(t.nativeLabel)||old.quick!=t.quick||old.windowId!=t.windowId)conflicts.add(key);
+   else if(old.glyphBox==null&&t.glyphBox!=null)unique.put(key,t);
+  }
+  // Do not attach a clock from another native window to a valid date.
+  // Reject the ambiguous clock only; the independently validated date remains.
+  for(Target a:unique.values())for(Target b:unique.values()){
+   if(a.kind==0&&b.kind==1&&a.inner==b.inner&&(!a.inner||a.quick==b.quick)){
+    if(a.windowId!=b.windowId||a.quick!=b.quick||Math.abs(a.box.centerY()-b.box.centerY())>dp(18)
+      ||b.box.left<a.box.left||b.box.left-a.box.right>dp(60))conflicts.add(independentKey(a));
+   }
+  }
+  independentHeaderKeys.keySet().retainAll(unique.keySet());
+  independentHeaderSince.keySet().retainAll(unique.keySet());
+  long now=SystemClock.uptimeMillis();
+  ArrayList<Target> ready=new ArrayList<>();
+  for(Map.Entry<String,Target> e:unique.entrySet()){
+   String key=e.getKey();Target t=e.getValue();
+   if(conflicts.contains(key)){
+    independentHeaderKeys.remove(key);independentHeaderSince.remove(key);
+    rejectIndependent(t,"元件衝突");transitionRejects++;schedule(150);continue;
+   }
+   String signature=displayGeometry+":"+t.windowId+":"+t.quick+":"+t.box.toShortString();
+   if(!signature.equals(independentHeaderKeys.get(key))){
+    independentHeaderKeys.put(key,signature);independentHeaderSince.put(key,now);lastLiveMove=now;
+   }
+   long age=now-independentHeaderSince.getOrDefault(key,now);
+   if(age<700L&&compressedHeader(t)){
+    compressedRejects++;rejectIndependent(t,"縮小過渡");schedule(150);continue;
+   }
+   if(age<150L&&!individuallyTrackable(t)){
+    rejectIndependent(t,"等待個別座標穩定");schedule(150);continue;
+   }
+   ready.add(t);
+  }
+  // End only the missing label's timeline. Reconcile removes only its view.
+  HashSet<String> present=new HashSet<>();
+  for(Target t:ready)present.add(panelName(t.inner,t.quick,true)+" "+(t.kind==0?"時":"日"));
+  for(String key:new ArrayList<>(driftStates.keySet()))if(!present.contains(key)){
+   driftStates.remove(key);driftEvent(key+" 獨立結束／標頭未就緒");
+  }
+  return ready;
  }
  private void reconcile(ArrayList<Target> targets,RainbowGradient quick,RainbowGradient notice){
    ArrayList<Label> old=new ArrayList<>(views),next=new ArrayList<>();
@@ -1227,7 +1301,7 @@ final class ShadeTextGradient {
   return new Ink(Bitmap.createBitmap(mask,w,h,Bitmap.Config.ARGB_8888),bounds);
  }
 
- private void clear(){for(Label l:views)try{wm.removeViewImmediate(l);}catch(RuntimeException ignored){}views.clear();}
+ private void clear(){independentHeaderKeys.clear();independentHeaderSince.clear();for(Label l:views)try{wm.removeViewImmediate(l);}catch(RuntimeException ignored){}views.clear();}
  private final class Label extends View {
   final Rect box;final int kind;final boolean quick,inner;final String geometryAtCreation=displayGeometry;String nativeLabel;RectF glyphBox;RectF[] characters;int windowId;long glyphAt;String drawRoute="尚未繪製";
   final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);RainbowGradient spec;
