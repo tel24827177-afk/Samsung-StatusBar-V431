@@ -35,6 +35,24 @@ final class ShadeTextGradient {
  private String pixelReport="未啟用像素辨識";
  private final LinkedHashMap<String,Ink> inkCache=new LinkedHashMap<>();
  private final HashMap<String,Long> pixelAttempts=new HashMap<>();
+ private final HashMap<String,Integer> pixelAttemptCounts=new HashMap<>();
+ private final LinkedHashMap<String,String> lastPanels=new LinkedHashMap<>();
+ private String lastPanel="尚未取得有效標頭";
+ private String pixelFailure="";
+ private void publishReport(){
+  StringBuilder b=new StringBuilder(lastPanel);
+  b.append("\n最近像素取樣：").append(pixelReport);
+  if(!lastPanels.isEmpty()){
+   b.append("\n各面板最近有效紀錄：");
+   for(Map.Entry<String,String> e:lastPanels.entrySet())b.append("\n").append(e.getKey()).append("：").append(e.getValue());
+  }
+  b.append("\n收合面板不清除有效紀錄；只分析時間日期，不儲存或上傳畫面。");
+  report=b.toString();
+ }
+ private void pixelStatus(String message){pixelReport=message;publishReport();}
+ private String panelName(boolean inner,boolean quick,boolean lockedNow){
+  return (inner?"內":"外")+"屏"+(quick?"快速設定":"通知")+(lockedNow?"（鎖屏）":"（解鎖）");
+ }
  private void schedule(long delay){if(!scheduled&&!closed){scheduled=true;handler.postDelayed(checkTask,delay);}}
  private final Runnable checkTask=this::check;
  ShadeTextGradient(AccessibilityService service,SharedPreferences prefs){
@@ -201,19 +219,35 @@ final class ShadeTextGradient {
      if(selected.size()<8)selected.add(t);
     }
    }
-   if(credential){clear();report="驗證畫面：已隱藏實驗圖層";return;}
+   if(credential){hide();return;}
    RainbowGradient quick=new RainbowGradient(prefs,QUICK);
    RainbowGradient notice=prefs.getInt(NOTIFY+"mode",0)==4?quick:new RainbowGradient(prefs,NOTIFY);
    ArrayList<Target> render=new ArrayList<>();
    for(Target t:selected)if((t.quick?quick:notice).enabled())render.add(t);
    int reset=prefs.getInt("shade_text_pixel_reset",0);
-   if(reset!=lastReset){lastReset=reset;pixelSerial++;pixelBusy=false;inkCache.clear();pixelAttempts.clear();glyphCache.clear();pixelReport="等待重新辨識";}
+   if(reset!=lastReset){lastReset=reset;pixelSerial++;pixelBusy=false;inkCache.clear();pixelAttempts.clear();pixelAttemptCounts.clear();glyphCache.clear();lastPanels.clear();lastPanel="等待重新辨識";pixelStatus("等待重新辨識");}
    reconcile(render,quick,notice);
-   if(!lockedNow)requestPixel(render);else pixelReport="鎖屏：使用字元定位或同字元已驗證的記憶體像素";
-   int autoCount=0;for(Target t:render)if(t.glyphBox!=null)autoCount++;
-   if(activePanel)report="自動文字定位："+autoCount+"/"+render.size()+"（未取得字元座標時沿用手動）\n"+(lockedNow?"鎖屏":"已解鎖")+"｜快速設定標籤："+q+"｜通知標籤："+n+"｜繪製圖層："+views.size()+"\n系統資源名稱："+(ids.isEmpty()?"未提供":ids.toString())+"\n像素定位："+pixelReport+"\n只處理時間日期；視窗取樣不儲存、不上傳。";
-   if(activePanel)schedule(350);
-  }catch(RuntimeException ex){clear();report="面板辨識失敗："+ex.getClass().getSimpleName();}
+   int autoCount=0,headerCount=0,maskCount=0;
+   LinkedHashMap<String,int[]> counts=new LinkedHashMap<>();
+   for(Target t:render){
+    if(t.kind>1)continue;
+    headerCount++;if(t.glyphBox!=null)autoCount++;
+    boolean hasMask=pixelEnabled(t.inner)&&inkCache.containsKey(inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel));
+    if(hasMask)maskCount++;
+    int[] stats=counts.get(panelName(t.inner,t.quick,lockedNow));
+    if(stats==null){stats=new int[3];counts.put(panelName(t.inner,t.quick,lockedNow),stats);}
+    stats[0]++;if(t.glyphBox!=null)stats[1]++;if(hasMask)stats[2]++;
+   }
+   if(headerCount>0){
+    lastPanel="最近有效定位： "+(lockedNow?"鎖屏":"已解鎖")+"\n自動文字定位："+autoCount+"/"+headerCount+"｜有效像素："+maskCount+"/"+headerCount+"\n快速設定標籤："+q+"｜通知標籤："+n+"｜繪製圖層："+views.size()+"\n系統資源名稱："+ids.toString();
+    for(Map.Entry<String,int[]> e:counts.entrySet()){
+     int[] v=e.getValue();lastPanels.put(e.getKey(),"字元 "+v[1]+"/"+v[0]+"；像素 "+v[2]+"/"+v[0]);
+    }
+    publishReport();
+   }
+   if(!lockedNow)requestPixel(render);
+   if(headerCount>0||!render.isEmpty())schedule(350);
+  }catch(RuntimeException ex){clear();pixelStatus("面板辨識失敗："+ex.getClass().getSimpleName());}
  }
  private void reconcile(ArrayList<Target> targets,RainbowGradient quick,RainbowGradient notice){
   boolean same=targets.size()==views.size();
@@ -251,24 +285,27 @@ final class ShadeTextGradient {
  private void requestPixel(ArrayList<Target> targets){
   if(Build.VERSION.SDK_INT<34||locked()||!allowed()||pixelBusy)return;
   long now=SystemClock.uptimeMillis();
-  if(now-lastPixelRequest<1800)return;
+  if(now-lastPixelRequest<4000)return;
   ArrayList<Target> wanted=new ArrayList<>();int window=-1;
   for(Target t:targets){
    if(t.kind>1||!pixelEnabled(t.inner)||t.nativeLabel.isEmpty()||t.glyphBox==null||t.windowId<0||t.windowBox==null)continue;
    String key=inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel);
-   if(inkCache.containsKey(key)||now-pixelAttempts.getOrDefault(key,-100000L)<15000)continue;
+   if(inkCache.containsKey(key)||pixelAttemptCounts.getOrDefault(key,0)>=2||now-pixelAttempts.getOrDefault(key,-100000L)<12000)continue;
    if(window<0)window=t.windowId;
    if(t.windowId==window)wanted.add(t);
   }
   if(wanted.isEmpty())return;
-  if(pixelAttempts.size()>64)pixelAttempts.clear();
-  for(Target t:wanted)pixelAttempts.put(inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel),now);
+  if(pixelAttempts.size()>128){pixelAttempts.clear();pixelAttemptCounts.clear();}
+  for(Target t:wanted){
+   String k=inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel);
+   pixelAttempts.put(k,now);pixelAttemptCounts.put(k,pixelAttemptCounts.getOrDefault(k,0)+1);
+  }
   final int id=window,serial=++pixelSerial;
-  pixelBusy=true;lastPixelRequest=now;pixelReport="原廠視窗局部辨識中";
-  handler.postDelayed(()->{if(pixelSerial==serial&&pixelBusy){pixelBusy=false;pixelSerial++;pixelReport="像素辨識逾時，沿用字元定位";}},1500);
+  pixelBusy=true;lastPixelRequest=now;pixelStatus(panelName(wanted.get(0).inner,wanted.get(0).quick,false)+"：取樣中");
+  handler.postDelayed(()->{if(pixelSerial==serial&&pixelBusy){pixelBusy=false;pixelSerial++;pixelStatus("像素辨識逾時，沿用字元定位");}},1500);
   try{
    service.takeScreenshotOfWindow(id,service.getMainExecutor(),new AccessibilityService.TakeScreenshotCallback(){
-    @Override public void onFailure(int code){if(serial==pixelSerial){pixelBusy=false;pixelReport="像素辨識不可用（"+code+"），沿用字元定位";}}
+    @Override public void onFailure(int code){if(serial==pixelSerial){pixelBusy=false;pixelStatus("像素辨識不可用（"+code+"），沿用字元定位");}}
     @Override public void onSuccess(AccessibilityService.ScreenshotResult result){
      android.hardware.HardwareBuffer buffer=result.getHardwareBuffer();Bitmap hw=null,copy=null;
      try{
@@ -283,11 +320,11 @@ final class ShadeTextGradient {
        AccessibilityNodeInfo node=win.getRoot();
        if(node!=null)try{valid=sys(node);}finally{node.recycle();}
       }
-      if(!valid)return;
+      if(!valid){pixelStatus("視窗已變更，取消取樣");return;}
       hw=Bitmap.wrapHardwareBuffer(buffer,result.getColorSpace());
-      if(hw==null||hw.getWidth()!=bounds.width()||hw.getHeight()!=bounds.height())return;
-      copy=hw.copy(Bitmap.Config.ARGB_8888,false);if(copy==null)return;
-      int count=0;
+      if(hw==null||hw.getWidth()!=bounds.width()||hw.getHeight()!=bounds.height()){pixelStatus("視窗尺寸不符，沿用字元定位");return;}
+      copy=hw.copy(Bitmap.Config.ARGB_8888,false);if(copy==null){pixelStatus("無法讀取視窗像素");return;}
+      int count=0;StringBuilder details=new StringBuilder();
       for(Target t:wanted){
        if(!matching(t)||!pixelEnabled(t.inner)||locked())continue;
        Rect r=new Rect(t.box);r.offset(-bounds.left,-bounds.top);
@@ -295,53 +332,79 @@ final class ShadeTextGradient {
        int[] px=new int[r.width()*r.height()];
        copy.getPixels(px,0,r.width(),r.left,r.top,r.width(),r.height());
        Ink ink=makeInk(px,r.width(),r.height(),t);
+       details.append(t.kind==0?" 時間：":" 日期：").append(ink==null?pixelFailure:"成功");
        if(ink!=null){
         if(inkCache.size()>=24)inkCache.clear();
         inkCache.put(inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel),ink);count++;
        }
       }
-      pixelReport=count+"/"+wanted.size()+" 個像素輪廓成功（低信心時沿用字元定位）";
+      pixelStatus(panelName(wanted.get(0).inner,wanted.get(0).quick,false)+" "+count+"/"+wanted.size()+" 個像素輪廓成功。"+details.toString());
+      schedule(350);
       for(Label v:views)v.invalidate();
-     }catch(RuntimeException|OutOfMemoryError e){pixelReport="像素辨識未完成，沿用字元定位";}
+     }catch(RuntimeException|OutOfMemoryError e){pixelStatus("像素辨識未完成，沿用字元定位");}
      finally{if(copy!=null)copy.recycle();if(hw!=null)hw.recycle();buffer.close();if(serial==pixelSerial)pixelBusy=false;}
     }
    });
-  }catch(RuntimeException e){pixelBusy=false;pixelReport="視窗取樣不可用，沿用字元定位";}
+  }catch(RuntimeException e){pixelBusy=false;pixelStatus("視窗取樣不可用，沿用字元定位");}
  }
+ private int neutralLevel(int p){return Math.min((p>>>16)&255,Math.min((p>>>8)&255,p&255));}
+ private Ink rejectInk(String why){pixelFailure=why;return null;}
  private Ink makeInk(int[] px,int w,int h,Target t){
   RectF local=new RectF(t.glyphBox);local.offset(-t.box.left,-t.box.top);
   int left=Math.max(0,(int)Math.floor(local.left)-1),right=Math.min(w,(int)Math.ceil(local.right)+1);
   int top=Math.max(0,(int)Math.floor(local.top)-1),bottom=Math.min(h,(int)Math.ceil(local.bottom)+1);
-  if(right-left<4||bottom-top<4)return null;
-  // Estimate background from perimeter. Reject bright or nonuniform backgrounds
-  // instead of guessing; only neutral white foreground is supported this pass.
-  int min=255,max=0,count=0,transparent=0;long sum=0;
-  for(int y=top;y<bottom;y++)for(int x=left;x<right;x++){
-   if(x!=left&&x!=right-1&&y!=top&&y!=bottom-1)continue;
-   int p=px[y*w+x],a=p>>>24;
-   if(a<24)transparent++;
-   int v=Math.max((p>>>16)&255,Math.max((p>>>8)&255,p&255));
-   if(a<24)v=0;
-   min=Math.min(min,v);max=Math.max(max,v);sum+=v;count++;
+  if(right-left<4||bottom-top<4)return rejectInk("字元範圍過小");
+  int area=(right-left)*(bottom-top),transparent=0;
+  for(int y=top;y<bottom;y++)for(int x=left;x<right;x++)if((px[y*w+x]>>>24)<24)transparent++;
+  boolean alphaBackground=transparent>area*.35f;
+  // Use a local lower percentile instead of one global dark-background cutoff.
+  // White glyphs are brighter than their immediate surroundings even on many
+  // light themes. Reject weak contrast or oversized masks rather than painting
+  // unrelated pixels. No notification text recognition is performed.
+  int[] bg=new int[w],noise=new int[w],samples=new int[(bottom-top)*5];
+  for(int x=left;x<right;x++){
+   int n=0;
+   for(int xx=Math.max(left,x-2);xx<Math.min(right,x+3);xx++)for(int y=top;y<bottom;y++)samples[n++]=neutralLevel(px[y*w+xx]);
+   Arrays.sort(samples,0,n);bg[x]=samples[n/5];noise[x]=Math.max(0,samples[n*2/5]-bg[x]);
   }
-  if(count==0)return null;
-  boolean alphaBackground=transparent>count*.8f;
-  float bg=sum/(float)count;
-  if(!alphaBackground&&(bg>155||max-min>65))return null;
-  int[] mask=new int[w*h];Rect inkBounds=new Rect(w,h,0,0);int strong=0,nonzero=0;
+  int[] core=new int[w*h];int strong=0,nonzero=0;
+  Rect inkBounds=new Rect(w,h,0,0);
   for(int y=top;y<bottom;y++)for(int x=left;x<right;x++){
    int p=px[y*w+x],a=p>>>24,r=(p>>>16)&255,g=(p>>>8)&255,b=p&255;
    int hi=Math.max(r,Math.max(g,b)),lo=Math.min(r,Math.min(g,b));
-   if(hi-lo>45||hi<160)continue;
-   float coverage=alphaBackground?a/255f:(lo-bg)/Math.max(1f,255-bg);
-   if(coverage<.30f)continue;
-   int opacity=coverage>.50f?255:Math.round(coverage*510);
-   mask[y*w+x]=(Math.min(255,opacity)<<24)|0xffffff;
-   nonzero++;if(coverage>.75f)strong++;
+   if(hi-lo>45||hi<145)continue;
+   float coverage;
+   if(alphaBackground){coverage=a/255f;}
+   else{
+    int contrast=255-bg[x],delta=lo-bg[x];
+    if(contrast<24||delta<Math.max(12,noise[x]+5))continue;
+    coverage=delta/(float)contrast;
+   }
+   if(coverage<.23f)continue;
+   core[y*w+x]=coverage>.46f?255:Math.min(255,Math.round(coverage*550));
+   if(coverage>.68f)strong++;
+   nonzero++;
    inkBounds.left=Math.min(inkBounds.left,x);inkBounds.top=Math.min(inkBounds.top,y);inkBounds.right=Math.max(inkBounds.right,x+1);inkBounds.bottom=Math.max(inkBounds.bottom,y+1);
   }
-  int area=(right-left)*(bottom-top);
-  if(strong<8||nonzero<area*.025f||nonzero>area*.65f||inkBounds.width()<local.width()*.65f||inkBounds.height()<local.height()*.30f)return null;
+  if(strong<8)return rejectInk("白字對比不足");
+  if(nonzero<area*.018f||nonzero>area*.67f)return rejectInk("輪廓面積不合理");
+  if(inkBounds.width()<local.width()*.62f||inkBounds.height()<local.height()*.27f)return rejectInk("輪廓尺寸不足");
+  // Only expand into adjacent pixels with actual white-edge evidence, avoiding
+  // a blanket rectangular fill and keeping the original background transparent.
+  int[] mask=new int[w*h];
+  for(int y=top;y<bottom;y++)for(int x=left;x<right;x++){
+   int i=y*w+x,opacity=core[i];
+   if(opacity==0){
+    boolean neighbor=(x>left&&core[i-1]>200)||(x+1<right&&core[i+1]>200)||(y>top&&core[i-w]>200)||(y+1<bottom&&core[i+w]>200);
+    if(neighbor){
+     int p=px[i],lo=neutralLevel(p),hi=Math.max((p>>>16)&255,Math.max((p>>>8)&255,p&255));
+     float cv=alphaBackground?(p>>>24)/255f:(lo-bg[x])/(float)Math.max(24,255-bg[x]);
+     if(hi-lo<=50&&cv>.10f&&(alphaBackground||lo-bg[x]>=Math.max(7,noise[x]+3)))opacity=Math.min(255,Math.round(cv*650));
+    }
+   }
+   if(opacity>0)mask[i]=(opacity<<24)|0xffffff;
+  }
+  pixelFailure="";
   return new Ink(Bitmap.createBitmap(mask,w,h,Bitmap.Config.ARGB_8888),inkBounds);
  }
 
