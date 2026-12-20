@@ -76,9 +76,14 @@ public class OverlayService extends AccessibilityService {
     private int[] shadeNavDelta;
     private final java.util.LinkedHashMap<String,int[]> shadeNavVerified=new java.util.LinkedHashMap<>();
     private final Runnable shadeNavLiveCheck=this::runShadeNavLive;
-    private void runShadeNavLive(){if(!shadeNavGeometry.isEmpty()&&connected&&navigationOverlay!=null&&isScreenInteractive())syncNavigationOverlay();}
-    private void scheduleShadeNavLive(long delay){handler.removeCallbacks(shadeNavLiveCheck);handler.postDelayed(shadeNavLiveCheck,delay);}
-    private void resetShadeNav(){handler.removeCallbacks(shadeNavLiveCheck);shadeNavStableAt=0;shadeNavNodes=null;shadeNavGeometry="";shadeNavEpoch++;shadeNavAttempts=0;shadeNavNodeRetries=0;shadeNavSampling=false;shadeNavDelta=null;}
+    private long shadeNavLiveDue;
+    private void runShadeNavLive(){shadeNavLiveDue=0;if(!shadeNavGeometry.isEmpty()&&connected&&navigationOverlay!=null&&isScreenInteractive())syncNavigationOverlay();}
+    private void scheduleShadeNavLive(long delay){
+        long due=android.os.SystemClock.uptimeMillis()+delay;
+        if(shadeNavLiveDue!=0&&shadeNavLiveDue<=due)return;
+        handler.removeCallbacks(shadeNavLiveCheck);shadeNavLiveDue=due;handler.postAtTime(shadeNavLiveCheck,due);
+    }
+    private void resetShadeNav(){handler.removeCallbacks(shadeNavLiveCheck);shadeNavLiveDue=0;shadeNavStableAt=0;shadeNavNodes=null;shadeNavGeometry="";shadeNavEpoch++;shadeNavAttempts=0;shadeNavNodeRetries=0;shadeNavSampling=false;shadeNavDelta=null;}
     private String lastInnerAppIdentity = "";
     private static final String LINE_PACKAGE="jp.naver.line.android";
     private boolean lineScene(){return LINE_PACKAGE.equals(lastInnerAppIdentity);}
@@ -2214,7 +2219,7 @@ public class OverlayService extends AccessibilityService {
         if(rotatedInnerShade)lookupArea.top=Math.max(bounds.top,area.top-dp(32));
         Rect[] buttons=(popup||rotatedInnerShade)?readPopupNavigationBounds(lookupArea,side):null;
         if(rotatedInnerShade){
-            String geometry=bounds.toShortString()+":"+wm.getDefaultDisplay().getRotation()+":"+getResources().getDisplayMetrics().densityDpi+":"+area.toShortString();
+            String geometry=bounds.toShortString()+":"+wm.getDefaultDisplay().getRotation()+":"+getResources().getDisplayMetrics().densityDpi+":"+area.toShortString()+":"+scene;
             if(!geometry.equals(shadeNavGeometry)){resetShadeNav();shadeNavGeometry=geometry;}
             long now=android.os.SystemClock.elapsedRealtime();
             if(!java.util.Arrays.equals(buttons,shadeNavNodes)){
