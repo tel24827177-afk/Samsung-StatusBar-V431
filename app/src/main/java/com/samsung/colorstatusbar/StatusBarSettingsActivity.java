@@ -390,14 +390,19 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         root = batteryGradientParent;
         heading("下拉面板與通知", 18);
         LinearLayout shadeParent=beginSettingsSection("下拉面板／通知｜字體漸層（實驗）");
-        note("TEST181：透明底色優先，原廠白字可能仍可見；可調整局部背景透明度及字體大小。鎖屏只允許已辨識的快速設定標頭，不修改解鎖機制或讀取通知內容。");
+        note("TEST182：透明底色及精準疊合；原廠白字仍可能可見。鎖屏只允許明確辨識的時間日期標頭，可另開啟內屏左側通知標頭。不修改解鎖或讀取通知內容。");
         addCheckBox(ShadeTextGradient.ENABLE,"啟用下拉面板字體實驗",false);
         addCheckBox("shade_text_lock_quick","鎖屏下拉快速設定也顯示七彩",false);
+        addCheckBox("shade_text_lock_inner_notice","內螢幕鎖屏左側通知時間／日期也顯示七彩",false);
         addGradientSettings(ShadeTextGradient.QUICK,"快速設定面板");
         addGradientSettings(ShadeTextGradient.NOTIFY,"通知面板");
         addGradientColor("shade_text_backdrop","實驗文字局部底色／透明度",0xff505050);
         addSlider("shade_text_clock_scale","下拉時間字體大小",80,50,100,"%");
         addSlider("shade_text_date_scale","下拉日期及固定文字大小",76,50,100,"%");
+        addSlider("shade_text_cover_stroke","七彩文字覆蓋粗細（0＝原樣；每格約0.1 dp）",8,0,20,"");
+        LinearLayout headerAlignParent=beginSettingsSection("內外螢幕時間／日期精準疊合");
+        for(String display:new String[]{"outer","inner"}){heading(display.equals("outer")?"外螢幕":"內螢幕",16);for(String part:new String[]{"clock","date"}){String title=part.equals("clock")?"時間":"日期";String prefix="shade_text_"+display+"_"+part+"_";addSlider(prefix+"width",title+"字距／寬度",100,70,130,"%");addSlider(prefix+"x",title+"左右偏移",0,-8,8," dp");addSlider(prefix+"y",title+"上下偏移",0,-8,8," dp");}}
+        root=headerAlignParent;
         Button shadeDiag=new Button(this);shadeDiag.setText("查看最近下拉面板診斷");root.addView(shadeDiag);shadeDiag.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("下拉面板診斷").setMessage(ShadeTextGradient.report).setPositiveButton("確定",null).show());
         root=shadeParent;
         heading("底部七彩導覽列", 18);
