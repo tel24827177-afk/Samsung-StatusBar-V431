@@ -204,7 +204,7 @@ final class ShadeTextGradient {
   for(int pass=0;pass<2;pass++)for(int i=0;i<value.length();i++){
    if((pass==0)!=(i==index))continue;
    NativeDigit d=savedDigits.get(digitKey(profile,value.charAt(index),value.length(),i));
-   if(d==null||(tier==2&&Math.abs(d.width-box.width())>dp(6))||Math.abs(d.inkBottom-d.inkTop-fit.height())>dp(1)
+   if(d==null||(tier==2&&Math.abs(d.width-box.width())>dp(12))||Math.abs(d.inkBottom-d.inkTop-fit.height())>dp(1)
       ||Math.abs(d.inkTop-fit.top)>dp(1)||Math.abs(d.left-fit.left)>dp(1)
       ||Math.abs(d.right-(box.width()-fit.right))>dp(1))continue;
    RectF local=new RectF(0,d.top-d.inkTop,d.mask.getWidth(),d.top-d.inkTop+d.mask.getHeight());
@@ -352,7 +352,7 @@ final class ShadeTextGradient {
     b.append("\n原廠視窗快取刷新：").append(nativeCacheRefreshes).append("；原廠節點變動：時鐘 ").append(nativeClockMoves).append("；日期 ").append(nativeDateMoves);
     for(Map.Entry<String,String> e:nativeBoundsReport.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
     if(!driftEvents.isEmpty()){
-    b.append("\nTEST221 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
+    b.append("\nTEST222 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
     for(String event:driftEvents)b.append("\n").append(event);
    }
    if(!lockTrace.isEmpty()){
@@ -840,7 +840,7 @@ final class ShadeTextGradient {
     independentHeaderKeys.put(key,signature);independentHeaderSince.put(key,now);lastLiveMove=now;
    }
    long age=now-independentHeaderSince.getOrDefault(key,now);
-   if(age<700L&&compressedHeader(t)){
+   if((t.inner||age<700L)&&compressedHeader(t)){
     compressedRejects++;rejectIndependent(t,"縮小過渡");schedule(150);continue;
    }
    if(age<150L&&!individuallyTrackable(t)){
@@ -1309,7 +1309,15 @@ final class ShadeTextGradient {
   return null;
  }
  private boolean compressedHeader(Target t){
-  if(t.inner||t.kind>1||t.glyphBox!=null||!pixelEnabled(false))return false;
+  if(t.kind>1)return false;
+  // Inner expanded headers have normal TextView heights of 83/59 px at 420 dpi.
+  // Reject both clipped and anomalously expanded bounds throughout collapse,
+  // even if accessibility supplies character cells during the transition.
+  if(t.inner){
+   int nominal=dp(t.kind==0?83f/2.625f:59f/2.625f);
+   return t.box.height()<nominal*.90f||t.box.height()>nominal*1.12f;
+  }
+  if(t.glyphBox!=null||!pixelEnabled(false))return false;
   String panel=displayGeometry+":"+(t.quick?"oq":"on")+":"+t.kind+":";
   String suffix=":"+service.getResources().getDisplayMetrics().densityDpi+":"+service.getResources().getConfiguration().fontScale+":"+t.nativeLabel;
   for(Map.Entry<String,Ink> e:nodeInkCache.entrySet()){
@@ -1696,7 +1704,7 @@ final class ShadeTextGradient {
       if(pass>=2&&(ink.mask.getHeight()!=h||Math.abs(ink.bounds.left-fit.left)>dp(1)
          ||Math.abs(ink.bounds.top-fit.top)>dp(1)||Math.abs(ink.bounds.bottom-fit.bottom)>dp(1)
          ||Math.abs((ink.mask.getWidth()-ink.bounds.right)-(w-fit.right))>dp(1)
-         ||Math.abs(ink.mask.getWidth()-w)>dp(6)))continue;
+         ||Math.abs(ink.mask.getWidth()-w)>dp(12)))continue;
       for(int m=0;m<old.length();m++)if(old.charAt(m)==value.charAt(i)&&(positionPass==0)==(m==i)){
        Rect r=digits[m];
        RectF local=new RectF(0,r.top-ink.bounds.top,r.width(),r.bottom-ink.bounds.top);
