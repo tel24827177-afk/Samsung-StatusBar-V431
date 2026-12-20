@@ -34,7 +34,7 @@ final class ShadeTextGradient {
  private long lastPixelRequest;
  // TEST190: failed samples belong to a panel visit, not to the life of the service.
  private String panelVisit="";
- private int missingHeaderChecks,visitSamples;
+ private int missingHeaderChecks,visitSamples,emptyPanelChecks;
  private void resetVisit(){
   panelVisit="";missingHeaderChecks=0;visitSamples=0;
   pixelSerial++;pixelBusy=false;pixelAttempts.clear();pixelAttemptCounts.clear();
@@ -291,7 +291,9 @@ final class ShadeTextGradient {
     publishReport();
    }
    if(!lockedNow)requestPixel(render);
-   if(headerCount>0||!render.isEmpty()||!panelVisit.isEmpty())schedule(350);
+   if(headerCount>0||!render.isEmpty()){emptyPanelChecks=0;schedule(350);}
+   else if(!panelVisit.isEmpty()||(activePanel&&emptyPanelChecks++<6))schedule(350);
+   else if(!activePanel)emptyPanelChecks=0;
   }catch(RuntimeException ex){clear();pixelStatus("面板辨識失敗："+ex.getClass().getSimpleName());}
  }
  private void reconcile(ArrayList<Target> targets,RainbowGradient quick,RainbowGradient notice){
