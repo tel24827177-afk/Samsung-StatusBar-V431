@@ -159,13 +159,32 @@ final class ShadeTextGradient {
   }
   if(changed)editor.apply();
  }
+ // Prefer the current display/panel; allow only identical font and height
+ // profiles on another orientation, then the opposite INNER panel.
+ // The persisted masks contain no absolute screen coordinates.
+ private ArrayList<String> savedProfiles(boolean inner,boolean quick,Rect box,int tier){
+  ArrayList<String> profiles=new ArrayList<>();
+  String exact=digitProfile(inner,quick,box);
+  if(tier==0){profiles.add(exact);return profiles;}
+  if(tier==2&&!inner)return profiles;
+  String panel=clockPanel(inner,tier==2?!quick:quick);
+  String tail=panel+clockHeight(box)+Build.FINGERPRINT+"|"+
+    (Build.VERSION.SDK_INT>=31?service.getResources().getConfiguration().fontWeightAdjustment:0)+"|";
+  for(String key:savedDigits.keySet()){
+   int n=key.indexOf(tail);if(n<0)continue;
+   String profile=key.substring(0,n+tail.length());
+   if(!profile.equals(exact)&&!profiles.contains(profile))profiles.add(profile);
+  }
+  return profiles;
+ }
  private ClockSlice savedCellSlice(boolean inner,boolean quick,Rect box,char ch,RectF cell,int index){
   if(cell==null||cell.isEmpty())return null;
-  String profile=digitProfile(inner,quick,box);
+  for(int tier=0;tier<3;tier++)for(String profile:savedProfiles(inner,quick,box,tier))
   for(int pass=0;pass<2;pass++)for(int len:new int[]{5,4})for(int i=0;i<len;i++){
    if((pass==0)!=(i==index))continue;
    NativeDigit d=savedDigits.get(digitKey(profile,ch,len,i));if(d==null)continue;
    float x,y,w=d.mask.getWidth(),h=d.mask.getHeight();
+   if(tier==2&&(d.cw<=0||d.ch<=0))continue;
    if(d.cw>0&&d.ch>0){
     float sx=cell.width()/d.cw,sy=cell.height()/d.ch;
     if(sx<.85f||sx>1.15f||sy<.90f||sy>1.10f)continue;
@@ -181,11 +200,11 @@ final class ShadeTextGradient {
   return null;
  }
  private ClockSlice savedNodeSlice(boolean inner,boolean quick,Rect box,String value,int index,RectF fit){
-  String profile=digitProfile(inner,quick,box);
+  for(int tier=0;tier<3;tier++)for(String profile:savedProfiles(inner,quick,box,tier))
   for(int pass=0;pass<2;pass++)for(int i=0;i<value.length();i++){
    if((pass==0)!=(i==index))continue;
    NativeDigit d=savedDigits.get(digitKey(profile,value.charAt(index),value.length(),i));
-   if(d==null||Math.abs(d.inkBottom-d.inkTop-fit.height())>dp(1)
+   if(d==null||(tier==2&&Math.abs(d.width-box.width())>dp(6))||Math.abs(d.inkBottom-d.inkTop-fit.height())>dp(1)
       ||Math.abs(d.inkTop-fit.top)>dp(1)||Math.abs(d.left-fit.left)>dp(1)
       ||Math.abs(d.right-(box.width()-fit.right))>dp(1))continue;
    RectF local=new RectF(0,d.top-d.inkTop,d.mask.getWidth(),d.top-d.inkTop+d.mask.getHeight());
@@ -194,16 +213,52 @@ final class ShadeTextGradient {
   return null;
  }
  private RectF savedNodeFit(boolean inner,boolean quick,Rect box,String value){
-  String profile=digitProfile(inner,quick,box);RectF fit=null;
-  for(int i=0;i<value.length();i++){
-   NativeDigit d=savedDigits.get(digitKey(profile,value.charAt(i),value.length(),i));
-   if(d==null||Math.abs(d.width-box.width())>dp(12)||d.left>dp(6)||d.right>dp(6)
-       ||d.inkBottom-d.inkTop<box.height()*.35f)continue;
-   RectF next=new RectF(d.left,d.inkTop,box.width()-d.right,d.inkBottom);
-   if(next.isEmpty()||!new RectF(0,0,box.width(),box.height()).contains(next))continue;
-   if(fit==null)fit=next;else if(!agreeLocal(fit,next))return null;
+  if(!inner||!value.matches("[0-9]{1,2}[:：][0-9]{2}"))return null;
+  for(int tier=0;tier<3;tier++){
+   RectF fit=null;boolean conflict=false;
+   for(String profile:savedProfiles(inner,quick,box,tier)){
+    for(Map.Entry<String,NativeDigit> e:savedDigits.entrySet()){
+     String key=e.getKey();if(!key.startsWith(profile+value.length()+"|"))continue;
+     NativeDigit d=e.getValue();
+     if(Math.abs(d.width-box.width())>dp(tier==2?6:12)||d.left>dp(6)||d.right>dp(6)
+        ||d.inkBottom-d.inkTop<box.height()*.35f)continue;
+     RectF next=new RectF(d.left,d.inkTop,box.width()-d.right,d.inkBottom);
+     if(next.isEmpty()||!new RectF(0,0,box.width(),box.height()).contains(next))continue;
+     if(fit==null)fit=next;else if(!agreeLocal(fit,next)){conflict=true;break;}
+    }
+    if(conflict)break;
+   }
+   if(fit!=null&&!conflict)return fit;
   }
-  return fit;
+  return null;
+ }
+ // When full column segmentation fails, independently learn only confirmed
+ // nonoverlapping cells whose measured alpha ink has a plausible glyph shape.
+ private Rect[] verifiedDigitCells(Target t,Ink ink,RectF[] cells){
+  if(cells==null||cells.length!=t.nativeLabel.length())return null;
+  Rect[] out=new Rect[cells.length];boolean any=false;
+  for(int i=0;i<cells.length;i++){
+   Rect crop=clockCellCrop(cells[i],ink.mask);if(crop==null)continue;
+   boolean overlap=false;
+   for(int j=0;j<cells.length;j++)if(j!=i){
+    Rect other=clockCellCrop(cells[j],ink.mask);
+    if(other!=null&&Rect.intersects(crop,other)){overlap=true;break;}
+   }
+   if(overlap)continue;
+   Rect bounds=new Rect(crop.right,crop.bottom,crop.left,crop.top);int core=0;
+   for(int y=crop.top;y<crop.bottom;y++)for(int x=crop.left;x<crop.right;x++){
+    int alpha=ink.mask.getPixel(x,y)>>>24;
+    if(alpha>0){bounds.left=Math.min(bounds.left,x);bounds.top=Math.min(bounds.top,y);bounds.right=Math.max(bounds.right,x+1);bounds.bottom=Math.max(bounds.bottom,y+1);}
+    if(alpha>64)core++;
+   }
+   boolean colon=t.nativeLabel.charAt(i)==':'||t.nativeLabel.charAt(i)=='：';
+   if(bounds.isEmpty()||core<4||bounds.width()<2||bounds.height()<ink.bounds.height()*(colon?.30f:.70f)
+     ||bounds.width()>ink.bounds.height()*(colon?.40f:.95f))continue;
+   // Reject a crop with ink outside the independently verified cell.
+   if(bounds.left<ink.bounds.left||bounds.top<ink.bounds.top||bounds.right>ink.bounds.right||bounds.bottom>ink.bounds.bottom)continue;
+   out[i]=bounds;any=true;
+  }
+  return any?out:null;
  }
  private String persistentInventory(){
   StringBuilder out=new StringBuilder();
@@ -297,7 +352,7 @@ final class ShadeTextGradient {
     b.append("\n原廠視窗快取刷新：").append(nativeCacheRefreshes).append("；原廠節點變動：時鐘 ").append(nativeClockMoves).append("；日期 ").append(nativeDateMoves);
     for(Map.Entry<String,String> e:nativeBoundsReport.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
     if(!driftEvents.isEmpty()){
-    b.append("\nTEST220 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
+    b.append("\nTEST221 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
     for(String event:driftEvents)b.append("\n").append(event);
    }
    if(!lockTrace.isEmpty()){
@@ -328,7 +383,7 @@ final class ShadeTextGradient {
  private final Runnable checkTask=this::check;
  ShadeTextGradient(AccessibilityService service,SharedPreferences prefs){
   this.service=service;this.prefs=prefs;wm=service.getSystemService(WindowManager.class);
-  keyguard=service.getSystemService(KeyguardManager.class);power=service.getSystemService(PowerManager.class);loadNativeDigits();
+  keyguard=service.getSystemService(KeyguardManager.class);power=service.getSystemService(PowerManager.class);lastReset=prefs.getInt("shade_text_pixel_reset",0);loadNativeDigits();
  }
  void refresh(){if(closed)return;if(!prefs.getBoolean(ENABLE,false)){hide();return;}schedule(80);}
   private boolean sameLiveHeader(Label l,Target t){return l.kind==t.kind&&l.quick==t.quick&&l.inner==t.inner&&l.windowId==t.windowId&&l.createdLocked==locked()&&l.geometryAtCreation.equals(displayGeometry);}
@@ -609,7 +664,7 @@ final class ShadeTextGradient {
     for(Target t:render){if(t.quick)q++;else n++;}
    }
    int reset=prefs.getInt("shade_text_pixel_reset",0);
-   if(reset!=lastReset){lastReset=reset;resetVisit();inkCache.clear();nodeInkCache.clear();pixelAttempts.clear();pixelAttemptCounts.clear();glyphCache.clear();inkGeometry.clear();inkGlyphGeometry.clear();clockCellGeometry.clear();nodeClockDigits.clear();savedDigits.clear();if(digitPrefs!=null)digitPrefs.edit().clear().apply();verifiedCharacterGeometry.clear();lockedCharacterGeometry.clear();localLockedShapes.clear();lastPanels.clear();lastPanel="等待重新辨識";pixelStatus("等待重新辨識");}
+   if(reset!=lastReset){lastReset=reset;resetVisit();inkCache.clear();nodeInkCache.clear();pixelAttempts.clear();pixelAttemptCounts.clear();glyphCache.clear();inkGeometry.clear();inkGlyphGeometry.clear();clockCellGeometry.clear();nodeClockDigits.clear();/* TEST221: a position reset is not a digit-library deletion. */verifiedCharacterGeometry.clear();lockedCharacterGeometry.clear();localLockedShapes.clear();lastPanels.clear();lastPanel="等待重新辨識";pixelStatus("等待重新辨識");}
    updateVisit(render,lockedNow,screen);
    if(!lockedNow)for(Target t:render){
     if(t.kind>1||t.glyphBox==null||t.nativeLabel.isEmpty())continue;
@@ -707,7 +762,7 @@ final class ShadeTextGradient {
     if(t.kind>1)continue;
     headerCount++;if(t.glyphBox!=null)autoCount++;
     if(t.kind<=1){geometryDetails.append("\n").append(t.kind==0?"時間：":"日期：").append(t.geometryStatus).append("；").append(t.glyphBox!=null?"字元範圍":safeNodeRegion(t)?"可用元件範圍":"無可用元件範圍");}
-    boolean hasMask=pixelEnabled(t.inner)&&(lockedNow?(widthCompatibleInkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel)!=null||lockedInkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel)!=null):inkCache.containsKey(inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel)));
+    boolean hasMask=pixelEnabled(t.inner)&&(lockedNow?(widthCompatibleInkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel)!=null||lockedInkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel)!=null||sharedInnerInkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel,t.glyphBox)!=null):inkCache.containsKey(inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel)));
     if(hasMask)maskCount++;
     else if(lockedNow){
      if(t.glyphBox!=null)geometryDetails.append("（鎖屏現場字元範圍）");
@@ -1078,8 +1133,8 @@ final class ShadeTextGradient {
  private ClockSlice findClockSlice(boolean inner,boolean quick,Rect box,char digit,RectF destCell,int index){
   ClockSlice exact=findHeaderSlice(inner,quick,0,box,digit,destCell,null,index);
    if(exact!=null)return exact;
-   ClockSlice saved=savedCellSlice(inner,quick,box,digit,destCell,index);
-   return saved!=null?saved:findSegmentedClockSlice(inner,quick,box,digit,destCell,index);
+   ClockSlice segmented=findSegmentedClockSlice(inner,quick,box,digit,destCell,index);
+   return segmented!=null?segmented:savedCellSlice(inner,quick,box,digit,destCell,index);
  }
  // TEST218: use validated segmented native ink even without source character cells.
  private ClockSlice findSegmentedClockSlice(boolean inner,boolean quick,Rect box,char digit,RectF destCell,int index){
@@ -1234,14 +1289,15 @@ final class ShadeTextGradient {
  private RectF nodeClockFit(boolean inner,boolean quick,Rect box,String value){
   if(!inner||!value.matches("[0-9]{1,2}[:：][0-9]{2}"))return null;
   String panel=clockPanel(inner,quick),height=clockHeight(box);
-  for(int pass=0;pass<2;pass++){
+  for(int pass=0;pass<4;pass++){
+   String sourcePanel=pass<2?panel:clockPanel(true,!quick);
    RectF result=null;boolean disagree=false;
    for(Map.Entry<String,Ink> e:nodeInkCache.entrySet()){
-    String key=e.getKey();String previous=clockSampleText(key,panel,height);
-    if(previous==null||previous.length()!=value.length()||(pass==0)!=key.startsWith(displayGeometry+panel))continue;
+    String key=e.getKey();String previous=clockSampleText(key,sourcePanel,height);
+    if(previous==null||previous.length()!=value.length()||((pass%2)==0)!=key.startsWith(displayGeometry+sourcePanel))continue;
     Ink ink=e.getValue();Rect r=ink.bounds;
     int oldWidth=ink.mask.getWidth(),rightInset=oldWidth-r.right;
-    if(ink.mask.getHeight()!=box.height()||Math.abs(oldWidth-box.width())>dp(12)
+    if(ink.mask.getHeight()!=box.height()||Math.abs(oldWidth-box.width())>dp(pass>=2?6:12)
       ||r.left<0||r.left>dp(6)||rightInset<0||rightInset>dp(6)||r.height()<box.height()*.35f)continue;
     RectF candidate=new RectF(r.left,r.top,box.width()-rightInset,r.bottom);
     if(candidate.isEmpty()||!new RectF(0,0,box.width(),box.height()).contains(candidate))continue;
@@ -1379,7 +1435,7 @@ final class ShadeTextGradient {
          if(t.kind==0){
           Rect[] digits=splitNativeClock(ink,t.nativeLabel);
           if(digits!=null){nodeClockDigits.put(geoKey,digits);nodeClockSamples++;rememberNativeDigits(t,ink,digits,clockCellGeometry.get(geoKey));}
-          else nodeClockDigits.remove(geoKey);
+          else {nodeClockDigits.remove(geoKey);if(t.inner)rememberNativeDigits(t,ink,verifiedDigitCells(t,ink,clockCellGeometry.get(geoKey)),clockCellGeometry.get(geoKey));}
          }
          nodeClockDigits.keySet().retainAll(nodeInkCache.keySet());
          if(t.glyphBox!=null){
