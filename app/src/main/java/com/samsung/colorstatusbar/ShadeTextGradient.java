@@ -42,7 +42,7 @@ final class ShadeTextGradient {
   long start,last;String signature="",detail="",value="";
  }
  private void driftEvent(String message){
-  if(driftEvents.size()>=24)driftEvents.removeFirst();
+  if(driftEvents.size()>=64)driftEvents.removeFirst();
   driftEvents.addLast("+"+((SystemClock.elapsedRealtime()-driftStart)/1000f)+"秒 "+message);
  }
  private void driftEnd(String why){
@@ -158,7 +158,7 @@ final class ShadeTextGradient {
   b.append("\n動態追蹤移動次數：").append(liveMoves).append("；鎖屏視窗位置修正：").append(originRepairs).append("；排除讀取中移動標頭：").append(changedDuringRead);
    b.append("\n鎖屏現場讀取：").append(freshLockReads).append("；過期字元排除：").append(expiredLockGlyphs).append("；同標頭局部保留：").append(heldLocalGlyphs).append("；緩衝視窗重置：").append(anchorRecenters).append("；繪法切換：").append(routeChanges).append("；寬度變更字形保留：").append(flexGlyphHits).append("；寬度相容遮罩命中：").append(flexMaskHits);
    if(!driftEvents.isEmpty()){
-    b.append("\nTEST207 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
+    b.append("\nTEST208 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
     for(String event:driftEvents)b.append("\n").append(event);
    }
    if(!lockTrace.isEmpty()){
@@ -485,10 +485,23 @@ final class ShadeTextGradient {
      localLockedShapes.put(key,new GlyphSample(local,chars));
     }else if(t.glyphBox==null){
      GlyphSample old=localLockedShapes.get(key);
+     if(old==null){
+      // Same window and panel, height, font scale, density and exact text;
+      // never transfer screen coordinates. Ambiguous local cells are rejected.
+      String suffix=key.substring(displayGeometry.length());
+      for(Map.Entry<String,GlyphSample> e:localLockedShapes.entrySet()){
+       String k=e.getKey();if(!k.endsWith(suffix))continue;
+       String geom=k.substring(0,k.length()-suffix.length());
+       if(!geom.endsWith(":"+service.getResources().getDisplayMetrics().densityDpi))continue;
+       GlyphSample candidate=e.getValue();if(candidate.bounds==null)continue;
+       if(old==null)old=candidate;
+       else if(!agreeLocal(old.bounds,candidate.bounds)||!sameCells(old.characters,candidate.characters)){old=null;break;}
+      }
+     }
      if(old==null||old.bounds==null||!new RectF(0,0,t.box.width(),t.box.height()).contains(old.bounds))continue;
      t.glyphBox=new RectF(old.bounds);t.glyphBox.offset(t.box.left,t.box.top);
      t.characters=translateCharacters(old.characters,t.box.left,t.box.top);
-     t.glyphAt=old.at;t.geometryStatus="相同方向標頭局部字形備援";flexGlyphHits++;
+     t.glyphAt=old.at;t.geometryStatus="相符標頭局部字形備援（可跨方向）";flexGlyphHits++;
     }
    }
    // Learn local character bounds from stable, allowlisted locked headers too.
@@ -597,6 +610,15 @@ final class ShadeTextGradient {
   for(int i=0;i<source.length;i++)if(source[i]!=null){copy[i]=new RectF(source[i]);copy[i].offset(dx,dy);}
   return copy;
  }
+ private boolean sameCells(RectF[] a,RectF[] b){
+  if(a==null||b==null)return a==b;
+  if(a.length!=b.length)return false;
+  for(int i=0;i<a.length;i++){
+   if(a[i]==null||b[i]==null){if(a[i]!=b[i])return false;}
+   else if(!agreeLocal(a[i],b[i]))return false;
+  }
+  return true;
+ }
  private String localShapeKey(Target t){
   return displayGeometry+":"+t.windowId+":"+(t.inner?"i":"o")+(t.quick?"q":"n")+":"+t.kind+":"+t.box.height()+":"+service.getResources().getConfiguration().fontScale+":"+t.nativeLabel;
  }
@@ -633,6 +655,8 @@ final class ShadeTextGradient {
   RectF learned=inkGeometry.get(key);if(learned!=null)learned=new RectF(learned);
   if(currentGlyph==null){
    if(learned!=null)return learned;
+   String compatible=widthCompatibleInkKey(inner,quick,kind,box,value);
+   if(compatible!=null){Ink local=nodeInkCache.get(compatible);if(local!=null)return new RectF(local.bounds);}
    // Exact date or clock text from an identical native component may
    // retain its local ink geometry when rotated. No old absolute position.
    learned=learnedInkGeometry(inner,quick,kind,box,value);
@@ -677,16 +701,20 @@ final class ShadeTextGradient {
  private RectF sameLayoutClockInk(boolean inner,boolean quick,Rect box,String value){
   if(!value.matches("[0-9]{1,2}[:：][0-9]{2}"))return null;
   String suffix=inkGeometrySuffix(inner,quick,0,box,value);
-  String prefix=displayGeometry+":"+(inner?"i":"o")+(quick?"q":"n")+":0:";
+  String prefix=":"+(inner?"i":"o")+(quick?"q":"n")+":0:";
    String middle="x"+box.height()+":"+service.getResources().getDisplayMetrics().densityDpi+":"+service.getResources().getConfiguration().fontScale+":";
    Paint measure=new Paint(Paint.ANTI_ALIAS_FLAG);
    measure.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));measure.setTextSize(box.height());
   RectF candidate=null;
-  // Clock changes every minute. Same-direction native ink of the same
-  // component size and clock length is a bounded estimate, not an exact mask.
+  // Clock changes every minute. Local ink estimates may transfer between
+  // rotations only for the same panel, density, font scale and height.
+  // Prefer same-direction measurements; reject disagreement within a tier.
+  boolean sameDirection=false;
   for(Map.Entry<String,RectF> e:inkGeometry.entrySet()){
-   if(!e.getKey().startsWith(prefix))continue;
-   int split=e.getKey().indexOf(middle,prefix.length());if(split<0)continue;
+   int start=e.getKey().indexOf(prefix);if(start<0)continue;
+   int split=e.getKey().indexOf(middle,start+prefix.length());if(split<0)continue;
+   boolean same=e.getKey().startsWith(displayGeometry+prefix);
+   if(sameDirection&&!same)continue;
    String previous=e.getKey().substring(split+middle.length());
    if(previous.length()!=value.length()||!previous.matches("[0-9]{1,2}[:：][0-9]{2}"))continue;
    RectF next=new RectF(e.getValue());
@@ -694,6 +722,7 @@ final class ShadeTextGradient {
    if(ratio<.9f||ratio>1.1f)continue;
    next.right=next.left+next.width()*ratio;
    if(!new RectF(0,0,box.width(),box.height()).contains(next))continue;
+   if(same&&!sameDirection){candidate=null;sameDirection=true;}
    if(candidate==null)candidate=new RectF(next);
    else if(!agreeLocal(candidate,next))return null;
   }
@@ -734,14 +763,21 @@ final class ShadeTextGradient {
   String prefix=displayGeometry+":"+(inner?"i":"o")+(quick?"q":"n")+":"+kind+":";
   String suffix="x"+box.height()+":"+service.getResources().getDisplayMetrics().densityDpi+":"+service.getResources().getConfiguration().fontScale+":"+value;
   String found=null;
-  for(Map.Entry<String,Ink> e:nodeInkCache.entrySet()){
-   if(!e.getKey().startsWith(prefix)||!e.getKey().endsWith(suffix))continue;
-   Rect r=e.getValue().bounds;
-   if(r.left<0||r.top<0||r.right>box.width()||r.bottom>box.height())continue;
-   if(found==null)found=e.getKey();
-   else if(!agreeLocal(new RectF(nodeInkCache.get(found).bounds),new RectF(r)))return null;
+  for(int pass=0;pass<2;pass++){
+   String panel=":"+(inner?"i":"o")+(quick?"q":"n")+":"+kind+":";
+   for(Map.Entry<String,Ink> e:nodeInkCache.entrySet()){
+    String k=e.getKey();
+    if(!k.endsWith(suffix))continue;
+    if(pass==0&&!k.startsWith(prefix))continue;
+    if(pass==1&&(k.startsWith(prefix)||!k.contains(panel)))continue;
+    Rect r=e.getValue().bounds;
+    if(r.left<0||r.top<0||r.right>box.width()||r.bottom>box.height())continue;
+    if(found==null)found=k;
+    else if(!agreeLocal(new RectF(nodeInkCache.get(found).bounds),new RectF(r)))return null;
+   }
+   if(found!=null)return found;
   }
-  return found;
+  return null;
  }
  private boolean pixelEnabled(boolean inner){return prefs.getBoolean("shade_text_pixel_"+(inner?"inner":"outer"),false);}
  // Only an exact native header label and its local mask are held in RAM.
