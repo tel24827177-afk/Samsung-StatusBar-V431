@@ -64,6 +64,9 @@ public class OverlayService extends AccessibilityService {
     private int navigationDisplayProfile=-1, coverRotationGeneration;
     // TEST115: keep the underlying scene while SystemUI overlays it.
     private String lastInnerBaseScene;
+    // TEST192: preserve the underlying profile only across a same-inner-display rotation.
+    private String innerRotationBaseScene;
+    private int innerRotationGeneration;
     private String lastInnerAppIdentity = "";
     private static final String LINE_PACKAGE="jp.naver.line.android";
     private boolean lineScene(){return LINE_PACKAGE.equals(lastInnerAppIdentity);}
@@ -533,6 +536,14 @@ public class OverlayService extends AccessibilityService {
         if(shadeText!=null){shadeText.hide();shadeText.refresh();}
         if (config.screenWidthDp >= 600) navigationSawWide = true;
         scheduleRebuild();
+        final int generation=++innerRotationGeneration;
+        if(config.smallestScreenWidthDp>=600 && show("navigation_inner_enabled",false)) {
+            for(long delay:new long[]{500L,1000L,1800L,3000L}) handler.postDelayed(()->{
+                if(generation!=innerRotationGeneration||!connected||overlay==null||!canRender()||!isScreenInteractive())return;
+                int[] dims=getScreenSize();
+                if(Math.min(dims[0],dims[1])>=dp(600))checkDisplayGeometry();
+            },delay);
+        }
     }
 
     private void scheduleRebuild() {
@@ -1305,6 +1316,10 @@ public class OverlayService extends AccessibilityService {
     // Use only window metadata and root package; never inspect app text or pixels.
     private String innerNavigationScene(Rect screen) {
         if (lastInnerSceneWidth != screen.width() || lastInnerSceneHeight != screen.height()) {
+            boolean sameInner=Math.min(lastInnerSceneWidth,lastInnerSceneHeight)>=dp(600)
+                && Math.min(screen.width(),screen.height())>=dp(600);
+            if(!sameInner)innerRotationBaseScene=null;
+            else if(lastInnerBaseScene!=null)innerRotationBaseScene=lastInnerBaseScene;
             lastInnerBaseScene = null;
             pendingInnerWakeScene = null;
             pendingInnerWakeAt = 0L;
@@ -1399,7 +1414,7 @@ public class OverlayService extends AccessibilityService {
             // The shade is not a new app layout. Keep the last confirmed base
             // because Samsung may temporarily drop or reorder underlying windows.
             if (shadeLayer != Integer.MIN_VALUE && (shadeFocused || shadeLayer >= baseLayer)) {
-                String retained = lastInnerBaseScene != null ? lastInnerBaseScene : base;
+                String retained = lastInnerBaseScene != null ? lastInnerBaseScene : (base!=null?base:innerRotationBaseScene);
                 return "通知面板／" + (retained != null ? retained : "背景未確認");
             }
             if (base != null) {
@@ -1420,6 +1435,7 @@ public class OverlayService extends AccessibilityService {
                 pendingInnerWakeScene = null;
                 pendingInnerWakeAt = 0L;
                 lastInnerBaseScene = base;
+                innerRotationBaseScene=null;
                 lastInnerAppIdentity = newLauncher ? "" : appIdentity;
                 return base;
             }
@@ -1625,6 +1641,10 @@ public class OverlayService extends AccessibilityService {
                 if (scene.startsWith("過渡") && restorePixelCorrection(v,scene,bounds)) return;
                 if (!scene.startsWith("過渡") && restoreInnerPopupProfile(v,scene,bounds)) return;
             }
+            // When the shade remains open across inner rotation, reuse only a
+            // verified correction for this exact geometry and underlying profile.
+            if(scene!=null&&scene.startsWith("通知面板／")&&bounds.width()>bounds.height()
+                    && restorePixelCorrection(v,scene,bounds)) return;
             // Retain a successful underlying correction while the shade/popup is open.
             // Never initiate a screenshot in these transient scenes.
             if (scene==null || (visit!=null && (visit.startsWith("app:") || visit.startsWith("split:"))
@@ -2173,7 +2193,12 @@ public class OverlayService extends AccessibilityService {
         if(scene==null) scene=innerNavigationScene(bounds);
         boolean popup=innerPopupPresent && scene!=null && !scene.startsWith("通知面板")
             && !scene.contains("預覽關閉");
-        Rect[] buttons=popup?readPopupNavigationBounds(area,side):null;
+        boolean rotatedInnerShade=!side && navigationOverlayInner && bounds.width()>bounds.height()
+            && Math.min(bounds.width(),bounds.height())>=dp(600)
+            && scene!=null && scene.startsWith("通知面板／");
+        Rect lookupArea=new Rect(area);
+        if(rotatedInnerShade)lookupArea.top=Math.max(bounds.top,area.top-dp(32));
+        Rect[] buttons=(popup||rotatedInnerShade)?readPopupNavigationBounds(lookupArea,side):null;
         boolean previouslyNative=v.setPopupNativeCenters(buttons);
         if(buttons!=null) {
             // Invalidate queued captures from the preceding normal scene. No new capture
@@ -2181,7 +2206,7 @@ public class OverlayService extends AccessibilityService {
             pixelCurrentKey=null;pixelPendingKey=null;pixelPendingView=null;
             pixelVerifiedCacheKey=null;
             v.setPixelCorrection(0,0);
-            pixelNavigationReport="浮窗｜原廠三鍵節點中心（非像素辨識）｜"+java.util.Arrays.toString(buttons);
+            pixelNavigationReport=(rotatedInnerShade?"內屏橫向下拉":"浮窗")+"｜原廠三鍵節點中心（非像素辨識）｜"+java.util.Arrays.toString(buttons);
             return true;
         }
         if(previouslyNative) {

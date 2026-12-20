@@ -277,7 +277,7 @@ final class ShadeTextGradient {
    for(Target t:render){
     if(t.kind>1)continue;
     headerCount++;if(t.glyphBox!=null)autoCount++;
-    if(t.inner){geometryDetails.append("\n").append(t.kind==0?"時間：":"日期：").append(t.geometryStatus).append("；").append(t.glyphBox!=null?"字元範圍":safeNodeRegion(t)?"可用元件範圍":"無可用元件範圍");}
+    if(t.kind<=1){geometryDetails.append("\n").append(t.kind==0?"時間：":"日期：").append(t.geometryStatus).append("；").append(t.glyphBox!=null?"字元範圍":safeNodeRegion(t)?"可用元件範圍":"無可用元件範圍");}
     boolean hasMask=pixelEnabled(t.inner)&&inkCache.containsKey(inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel));
     if(hasMask)maskCount++;
     int[] stats=counts.get(panelName(t.inner,t.quick,lockedNow));
@@ -342,12 +342,12 @@ final class ShadeTextGradient {
   if(now-lastPixelRequest<1000||visitSamples>=8)return;
   ArrayList<Target> wanted=new ArrayList<>();int window=-1;
   for(Target t:targets){
-   if(t.kind>1||!pixelEnabled(t.inner)||t.nativeLabel.isEmpty()||(!t.inner&&t.glyphBox==null)||t.windowId<0||t.windowBox==null)continue;
-   if(t.inner&&t.glyphBox==null&&!safeNodeRegion(t))continue;
+   if(t.kind>1||!pixelEnabled(t.inner)||t.nativeLabel.isEmpty()||t.windowId<0||t.windowBox==null)continue;
+   if(t.glyphBox==null&&!safeNodeRegion(t))continue;
    String key=inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel);
    // Retry inner headers sooner while retaining outer-screen throttling.
-   if(!t.inner&&now-lastPixelRequest<4000)continue;
-   if(inkCache.containsKey(key)||pixelAttemptCounts.getOrDefault(key,0)>=(t.inner?4:3)||now-pixelAttempts.getOrDefault(key,-100000L)<(t.inner?1500:5000))continue;
+   if(!t.inner&&now-lastPixelRequest<2000)continue;
+   if(inkCache.containsKey(key)||pixelAttemptCounts.getOrDefault(key,0)>=4||now-pixelAttempts.getOrDefault(key,-100000L)<(t.inner?1500:2500))continue;
    if(window<0)window=t.windowId;
    if(t.windowId==window)wanted.add(t);
   }
@@ -406,7 +406,7 @@ final class ShadeTextGradient {
   }catch(RuntimeException e){pixelBusy=false;pixelStatus("視窗取樣不可用，沿用字元定位");}
  }
  private boolean safeNodeRegion(Target t){
-  if(t.kind>1||!t.inner||t.nativeLabel.isEmpty()||t.windowBox==null||!t.windowBox.contains(t.box))return false;
+  if(t.kind>1||t.nativeLabel.isEmpty()||t.windowBox==null||!t.windowBox.contains(t.box))return false;
   int minWidth=dp(t.kind==0?20:30),maxWidth=dp(t.kind==0?140:240);
   return t.box.width()>=minWidth&&t.box.width()<=maxWidth&&t.box.height()>=dp(12)&&t.box.height()<=dp(56)
     &&t.box.width()>t.box.height()*.65f&&((long)t.box.width()*t.box.height())<=200000;
