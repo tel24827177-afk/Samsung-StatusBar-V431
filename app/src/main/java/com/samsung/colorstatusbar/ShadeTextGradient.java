@@ -14,7 +14,8 @@ import java.util.*;
 
 /**
  * Opt-in experiment: only redraw known, non-sensitive SystemUI header labels.
- * No notification messages, notification titles, screenshots, or
+ * No notification messages or titles are read. Optional unlocked window sampling
+ * processes only allowlisted clock/date rectangles, without saving images or
  * actions. All windows are non-touchable. Locked headers require explicit opt-in. Only allowlisted header text is used.
  */
 final class ShadeTextGradient {
@@ -28,7 +29,12 @@ final class ShadeTextGradient {
  private final PowerManager power;
  private final Handler handler=new Handler(Looper.getMainLooper());
  private final ArrayList<Label> views=new ArrayList<>();
- private boolean closed,scheduled;
+ private boolean closed,scheduled,pixelBusy;
+ private int pixelSerial,lastReset;
+ private long lastPixelRequest;
+ private String pixelReport="未啟用像素辨識";
+ private final LinkedHashMap<String,Ink> inkCache=new LinkedHashMap<>();
+ private final HashMap<String,Long> pixelAttempts=new HashMap<>();
  private void schedule(long delay){if(!scheduled&&!closed){scheduled=true;handler.postDelayed(checkTask,delay);}}
  private final Runnable checkTask=this::check;
  ShadeTextGradient(AccessibilityService service,SharedPreferences prefs){
@@ -36,7 +42,7 @@ final class ShadeTextGradient {
   keyguard=service.getSystemService(KeyguardManager.class);power=service.getSystemService(PowerManager.class);
  }
  void refresh(){if(closed)return;if(!prefs.getBoolean(ENABLE,false)){hide();return;}schedule(80);}
- void hide(){handler.removeCallbacks(checkTask);scheduled=false;clear();}
+ void hide(){handler.removeCallbacks(checkTask);scheduled=false;pixelSerial++;pixelBusy=false;clear();}
  void close(){closed=true;hide();}
  private int dp(float n){return Math.round(n*service.getResources().getDisplayMetrics().density);}
  private boolean locked(){return keyguard==null||keyguard.isKeyguardLocked();}
@@ -45,7 +51,7 @@ final class ShadeTextGradient {
  private static String id(AccessibilityNodeInfo n){String s=n.getViewIdResourceName();return s!=null&&s.startsWith("com.android.systemui:id/")?s.substring(s.lastIndexOf('/')+1):"";}
  private static boolean one(String s,String... names){for(String n:names)if(n.equals(s))return true;return false;}
  private static final class Target {
-  final int kind;final Rect box;boolean quick,inner;String nativeLabel="";RectF glyphBox;
+  final int kind;final Rect box;boolean quick,inner;String nativeLabel="";RectF glyphBox;int windowId=-1;Rect windowBox;
   Target(int kind,Rect box){this.kind=kind;this.box=new Rect(box);}
  }
  private static final class Scan {
@@ -176,7 +182,7 @@ final class ShadeTextGradient {
     activePanel=true;ids.addAll(result.ids);
     for(Target t:result.targets){
      boolean quick=nearby(result.quickMarkers,t),notice=nearby(result.noticeMarkers,t);
-     t.inner=inner;
+     t.inner=inner;t.windowId=win.getId();t.windowBox=new Rect(panel);
      if(t.kind>=2){if(!notice||lockedNow)continue;t.quick=false;}
      else if(inner&&t.box.centerX()<screen.centerX()&&notice)t.quick=false;
      else if(quick&&!notice)t.quick=true;
@@ -200,9 +206,12 @@ final class ShadeTextGradient {
    RainbowGradient notice=prefs.getInt(NOTIFY+"mode",0)==4?quick:new RainbowGradient(prefs,NOTIFY);
    ArrayList<Target> render=new ArrayList<>();
    for(Target t:selected)if((t.quick?quick:notice).enabled())render.add(t);
+   int reset=prefs.getInt("shade_text_pixel_reset",0);
+   if(reset!=lastReset){lastReset=reset;pixelSerial++;pixelBusy=false;inkCache.clear();pixelAttempts.clear();glyphCache.clear();pixelReport="等待重新辨識";}
    reconcile(render,quick,notice);
+   if(!lockedNow)requestPixel(render);else pixelReport="鎖屏：使用字元定位或同字元已驗證的記憶體像素";
    int autoCount=0;for(Target t:render)if(t.glyphBox!=null)autoCount++;
-   if(activePanel)report="自動文字定位："+autoCount+"/"+render.size()+"（未取得字元座標時沿用手動）\n"+(lockedNow?"鎖屏":"已解鎖")+"｜快速設定標籤："+q+"｜通知標籤："+n+"｜繪製圖層："+views.size()+"\n系統資源名稱："+(ids.isEmpty()?"未提供":ids.toString())+"\n只辨識系統元件位置，未讀取通知內容；僅使用已確認的時間日期標籤。";
+   if(activePanel)report="自動文字定位："+autoCount+"/"+render.size()+"（未取得字元座標時沿用手動）\n"+(lockedNow?"鎖屏":"已解鎖")+"｜快速設定標籤："+q+"｜通知標籤："+n+"｜繪製圖層："+views.size()+"\n系統資源名稱："+(ids.isEmpty()?"未提供":ids.toString())+"\n像素定位："+pixelReport+"\n只處理時間日期；視窗取樣不儲存、不上傳。";
    if(activePanel)schedule(350);
   }catch(RuntimeException ex){clear();report="面板辨識失敗："+ex.getClass().getSimpleName();}
  }
@@ -220,13 +229,127 @@ final class ShadeTextGradient {
     l.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
     try{wm.addView(l,lp);views.add(l);}catch(RuntimeException ignored){}
    }
-  }else for(int i=0;i<views.size();i++){Label l=views.get(i);l.spec=l.quick?quick:notice;l.nativeLabel=targets.get(i).nativeLabel;l.glyphBox=targets.get(i).glyphBox;l.invalidate();}
+  }else for(int i=0;i<views.size();i++){Label l=views.get(i);l.spec=l.quick?quick:notice;l.nativeLabel=targets.get(i).nativeLabel;l.glyphBox=targets.get(i).glyphBox;l.windowId=targets.get(i).windowId;l.invalidate();}
  }
+
+ private String profile(boolean inner,boolean quick,int kind){
+  return "shade_text_"+(inner?"inner_":"outer_")+(quick?"quick_":"notice_")+(kind==0?"clock_":"date_");
+ }
+ private String inkKey(boolean inner,boolean quick,int kind,Rect box,String value){
+  return (inner?"i":"o")+(quick?"q":"n")+":"+kind+":"+box.width()+"x"+box.height()+":"+value;
+ }
+ private boolean pixelEnabled(boolean inner){return prefs.getBoolean("shade_text_pixel_"+(inner?"inner":"outer"),false);}
+ // Only an exact native header label and its local mask are held in RAM.
+ private static final class Ink {
+  final Bitmap mask;final Rect bounds;
+  Ink(Bitmap m,Rect b){mask=m;bounds=b;}
+ }
+ private boolean matching(Target t){
+  for(Label v:views)if(v.windowId==t.windowId&&v.kind==t.kind&&v.inner==t.inner&&v.quick==t.quick&&v.box.equals(t.box)&&v.nativeLabel.equals(t.nativeLabel))return true;
+  return false;
+ }
+ private void requestPixel(ArrayList<Target> targets){
+  if(Build.VERSION.SDK_INT<34||locked()||!allowed()||pixelBusy)return;
+  long now=SystemClock.uptimeMillis();
+  if(now-lastPixelRequest<1800)return;
+  ArrayList<Target> wanted=new ArrayList<>();int window=-1;
+  for(Target t:targets){
+   if(t.kind>1||!pixelEnabled(t.inner)||t.nativeLabel.isEmpty()||t.glyphBox==null||t.windowId<0||t.windowBox==null)continue;
+   String key=inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel);
+   if(inkCache.containsKey(key)||now-pixelAttempts.getOrDefault(key,-100000L)<15000)continue;
+   if(window<0)window=t.windowId;
+   if(t.windowId==window)wanted.add(t);
+  }
+  if(wanted.isEmpty())return;
+  if(pixelAttempts.size()>64)pixelAttempts.clear();
+  for(Target t:wanted)pixelAttempts.put(inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel),now);
+  final int id=window,serial=++pixelSerial;
+  pixelBusy=true;lastPixelRequest=now;pixelReport="原廠視窗局部辨識中";
+  handler.postDelayed(()->{if(pixelSerial==serial&&pixelBusy){pixelBusy=false;pixelSerial++;pixelReport="像素辨識逾時，沿用字元定位";}},1500);
+  try{
+   service.takeScreenshotOfWindow(id,service.getMainExecutor(),new AccessibilityService.TakeScreenshotCallback(){
+    @Override public void onFailure(int code){if(serial==pixelSerial){pixelBusy=false;pixelReport="像素辨識不可用（"+code+"），沿用字元定位";}}
+    @Override public void onSuccess(AccessibilityService.ScreenshotResult result){
+     android.hardware.HardwareBuffer buffer=result.getHardwareBuffer();Bitmap hw=null,copy=null;
+     try{
+      if(serial!=pixelSerial||!pixelBusy||!allowed()||locked())return;
+      Rect bounds=wanted.get(0).windowBox;
+      // Recheck the original window is still present and has the same geometry.
+      boolean valid=false;
+      for(AccessibilityWindowInfo win:service.getWindows()){
+       if(win.getId()!=id)continue;
+       Rect fresh=new Rect();win.getBoundsInScreen(fresh);
+       if(!fresh.equals(bounds)||!(win.isActive()||win.isFocused()))continue;
+       AccessibilityNodeInfo node=win.getRoot();
+       if(node!=null)try{valid=sys(node);}finally{node.recycle();}
+      }
+      if(!valid)return;
+      hw=Bitmap.wrapHardwareBuffer(buffer,result.getColorSpace());
+      if(hw==null||hw.getWidth()!=bounds.width()||hw.getHeight()!=bounds.height())return;
+      copy=hw.copy(Bitmap.Config.ARGB_8888,false);if(copy==null)return;
+      int count=0;
+      for(Target t:wanted){
+       if(!matching(t)||!pixelEnabled(t.inner)||locked())continue;
+       Rect r=new Rect(t.box);r.offset(-bounds.left,-bounds.top);
+       if(r.left<0||r.top<0||r.right>copy.getWidth()||r.bottom>copy.getHeight()||r.width()*r.height()>200000)continue;
+       int[] px=new int[r.width()*r.height()];
+       copy.getPixels(px,0,r.width(),r.left,r.top,r.width(),r.height());
+       Ink ink=makeInk(px,r.width(),r.height(),t);
+       if(ink!=null){
+        if(inkCache.size()>=24)inkCache.clear();
+        inkCache.put(inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel),ink);count++;
+       }
+      }
+      pixelReport=count+"/"+wanted.size()+" 個像素輪廓成功（低信心時沿用字元定位）";
+      for(Label v:views)v.invalidate();
+     }catch(RuntimeException|OutOfMemoryError e){pixelReport="像素辨識未完成，沿用字元定位";}
+     finally{if(copy!=null)copy.recycle();if(hw!=null)hw.recycle();buffer.close();if(serial==pixelSerial)pixelBusy=false;}
+    }
+   });
+  }catch(RuntimeException e){pixelBusy=false;pixelReport="視窗取樣不可用，沿用字元定位";}
+ }
+ private Ink makeInk(int[] px,int w,int h,Target t){
+  RectF local=new RectF(t.glyphBox);local.offset(-t.box.left,-t.box.top);
+  int left=Math.max(0,(int)Math.floor(local.left)-1),right=Math.min(w,(int)Math.ceil(local.right)+1);
+  int top=Math.max(0,(int)Math.floor(local.top)-1),bottom=Math.min(h,(int)Math.ceil(local.bottom)+1);
+  if(right-left<4||bottom-top<4)return null;
+  // Estimate background from perimeter. Reject bright or nonuniform backgrounds
+  // instead of guessing; only neutral white foreground is supported this pass.
+  int min=255,max=0,count=0,transparent=0;long sum=0;
+  for(int y=top;y<bottom;y++)for(int x=left;x<right;x++){
+   if(x!=left&&x!=right-1&&y!=top&&y!=bottom-1)continue;
+   int p=px[y*w+x],a=p>>>24;
+   if(a<24)transparent++;
+   int v=Math.max((p>>>16)&255,Math.max((p>>>8)&255,p&255));
+   if(a<24)v=0;
+   min=Math.min(min,v);max=Math.max(max,v);sum+=v;count++;
+  }
+  if(count==0)return null;
+  boolean alphaBackground=transparent>count*.8f;
+  float bg=sum/(float)count;
+  if(!alphaBackground&&(bg>155||max-min>65))return null;
+  int[] mask=new int[w*h];Rect inkBounds=new Rect(w,h,0,0);int strong=0,nonzero=0;
+  for(int y=top;y<bottom;y++)for(int x=left;x<right;x++){
+   int p=px[y*w+x],a=p>>>24,r=(p>>>16)&255,g=(p>>>8)&255,b=p&255;
+   int hi=Math.max(r,Math.max(g,b)),lo=Math.min(r,Math.min(g,b));
+   if(hi-lo>45||hi<160)continue;
+   float coverage=alphaBackground?a/255f:(lo-bg)/Math.max(1f,255-bg);
+   if(coverage<.30f)continue;
+   int opacity=coverage>.50f?255:Math.round(coverage*510);
+   mask[y*w+x]=(Math.min(255,opacity)<<24)|0xffffff;
+   nonzero++;if(coverage>.75f)strong++;
+   inkBounds.left=Math.min(inkBounds.left,x);inkBounds.top=Math.min(inkBounds.top,y);inkBounds.right=Math.max(inkBounds.right,x+1);inkBounds.bottom=Math.max(inkBounds.bottom,y+1);
+  }
+  int area=(right-left)*(bottom-top);
+  if(strong<8||nonzero<area*.025f||nonzero>area*.65f||inkBounds.width()<local.width()*.65f||inkBounds.height()<local.height()*.30f)return null;
+  return new Ink(Bitmap.createBitmap(mask,w,h,Bitmap.Config.ARGB_8888),inkBounds);
+ }
+
  private void clear(){for(Label l:views)try{wm.removeViewImmediate(l);}catch(RuntimeException ignored){}views.clear();}
  private final class Label extends View {
-  final Rect box;final int kind;final boolean quick,inner;String nativeLabel;RectF glyphBox;
+  final Rect box;final int kind;final boolean quick,inner;String nativeLabel;RectF glyphBox;int windowId;
   final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);RainbowGradient spec;
-  Label(Context c,Target t){super(c);box=new Rect(t.box);kind=t.kind;quick=t.quick;inner=t.inner;nativeLabel=t.nativeLabel;glyphBox=t.glyphBox;}
+  Label(Context c,Target t){super(c);box=new Rect(t.box);kind=t.kind;quick=t.quick;inner=t.inner;nativeLabel=t.nativeLabel;glyphBox=t.glyphBox;windowId=t.windowId;}
   @Override protected void onDraw(Canvas canvas){
    super.onDraw(canvas);
    if(!allowed()||spec==null||!spec.enabled())return;
@@ -241,6 +364,16 @@ final class ShadeTextGradient {
    int opacity=Math.max(0,Math.min(100,prefs.getInt("shade_text_backdrop_opacity",0)));
    if(opacity>0){p.setColor(prefs.getInt("shade_text_backdrop",0xff505050));p.setAlpha(Math.round(opacity*255/100f));canvas.drawRect(0,0,w,h,p);}
    p.setAlpha(255);
+   if(kind<=1&&pixelEnabled(inner)&&!nativeLabel.isEmpty()){
+    Ink ink=inkCache.get(inkKey(inner,quick,kind,box,nativeLabel));
+    if(ink!=null){
+     int layer=canvas.saveLayer(0,0,w,h,null);
+     p.setShader(null);p.setAlpha(255);canvas.drawBitmap(ink.mask,0,0,p);
+     spec.paint(p,Color.WHITE,ink.bounds.left,ink.bounds.top,ink.bounds.width(),ink.bounds.height(),0);
+     p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));canvas.drawRect(0,0,w,h,p);p.setXfermode(null);p.setShader(null);canvas.restoreToCount(layer);
+     if(isShown()&&getWindowVisibility()==View.VISIBLE)postInvalidateDelayed(spec.animated()?80L:1000L);return;
+    }
+   }
    p.setTypeface(Typeface.create(kind==0?"sans-serif":"sans-serif-medium",kind==0?Typeface.BOLD:Typeface.NORMAL));p.setTextAlign(Paint.Align.LEFT);
    p.setTextScaleX(1f);
    float factor=prefs.getInt(kind==0?"shade_text_clock_scale":"shade_text_date_scale",kind==0?80:76)/100f;
@@ -257,14 +390,17 @@ final class ShadeTextGradient {
      tw=p.measureText(value);x=r.left;y=r.centerY()-(p.ascent()+p.descent())*.5f;
     }
     String prefix="shade_text_"+(inner?"inner_":"outer_")+(kind==0?"clock_":"date_");
-    float stretch=Math.max(70,Math.min(130,prefs.getInt(prefix+"width",100)))/100f;
+    String panelPrefix=profile(inner,quick,kind);
+    float stretch=Math.max(70,Math.min(130,prefs.getInt(panelPrefix+"width",prefs.getInt(prefix+"width",100))))/100f;
     p.setTextScaleX(p.getTextScaleX()*stretch);tw=p.measureText(value);
     float room=Math.max(1f,w-Math.max(0f,x));
     if(tw>room*.99f){p.setTextScaleX(p.getTextScaleX()*room*.99f/tw);tw=p.measureText(value);}
-    x+=dp(prefs.getInt(prefix+"x",0));y+=dp(prefs.getInt(prefix+"y",0));
+    x+=dp(prefs.getInt(panelPrefix+"x",prefs.getInt(prefix+"x",0)));y+=dp(prefs.getInt(panelPrefix+"y",prefs.getInt(prefix+"y",0)));
    }
    spec.paint(p,Color.WHITE,x,y+p.ascent(),tw,p.descent()-p.ascent(),0);
-   float stroke=dp(1)*Math.max(0,Math.min(20,prefs.getInt("shade_text_cover_stroke",8)))/10f;
+   int commonStroke=prefs.getInt("shade_text_cover_stroke",8);
+   int chosenStroke=kind<=1?prefs.getInt(profile(inner,quick,kind)+"stroke",commonStroke):commonStroke;
+   float stroke=service.getResources().getDisplayMetrics().density*Math.max(0,Math.min(20,chosenStroke))/10f;
    if(kind<=1&&stroke>0){p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeWidth(stroke);p.setStyle(Paint.Style.FILL_AND_STROKE);}
    canvas.drawText(value,x,y,p);p.setShader(null);p.setStyle(Paint.Style.FILL);p.setTextScaleX(1f);
    if(isShown()&&getWindowVisibility()==View.VISIBLE)postInvalidateDelayed(spec.animated()?80L:1000L);

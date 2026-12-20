@@ -390,7 +390,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         root = batteryGradientParent;
         heading("下拉面板與通知", 18);
         LinearLayout shadeParent=beginSettingsSection("下拉面板／通知｜字體漸層（實驗）");
-        note("TEST183：透明底色及精準疊合；原廠白字仍可能可見。鎖屏只允許明確辨識的時間日期標頭，可另開啟內屏左側通知標頭。不修改解鎖或讀取通知內容。");
+        note("TEST184：透明底色及精準疊合；原廠白字仍可能可見。鎖屏只允許明確辨識的時間日期標頭，可另開啟內屏左側通知標頭。不修改解鎖或讀取通知內容。");
         addCheckBox(ShadeTextGradient.ENABLE,"啟用下拉面板字體實驗",false);
         addCheckBox("shade_text_lock_quick","鎖屏下拉快速設定也顯示七彩",false);
         addCheckBox("shade_text_lock_inner_notice","內螢幕鎖屏左側通知時間／日期也顯示七彩",false);
@@ -404,9 +404,27 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         note("自動定位使用三星提供的時間及日期字元座標，不擷取螢幕。若系統未提供，沿用原有位置及手動校正。內外螢幕獨立開關。");
         addCheckBox("shade_text_auto_outer","外螢幕時間／日期自動定位",false);
         addCheckBox("shade_text_auto_inner","內螢幕時間／日期自動定位",false);
+        note("像素模式需另行啟用：Android 14 以上在解鎖時暫時擷取原廠面板視窗，只分析時間／日期範圍，不保存或上傳畫面。鎖屏不擷取；可沿用相同文字的記憶體輪廓。亮背景或辨識失敗時沿用字元定位。");
+        addCheckBox("shade_text_pixel_outer","外螢幕原廠文字像素辨識",false);
+        addCheckBox("shade_text_pixel_inner","內螢幕原廠文字像素辨識",false);
+        Button pixelReset=new Button(this);pixelReset.setText("重新自動定位（下次開啟面板）");root.addView(pixelReset);pixelReset.setOnClickListener(v->settings.edit().putInt("shade_text_pixel_reset",settings.getInt("shade_text_pixel_reset",0)+1).apply());
         Button resetShadeAlign=new Button(this);resetShadeAlign.setText("恢復時間／日期手動校正預設值");root.addView(resetShadeAlign);
         resetShadeAlign.setOnClickListener(v->{android.content.SharedPreferences.Editor ed=settings.edit();for(String display:new String[]{"outer","inner"})for(String part:new String[]{"clock","date"}){String prefix="shade_text_"+display+"_"+part+"_";ed.remove(prefix+"width").remove(prefix+"x").remove(prefix+"y");}ed.apply();recreate();});
         for(String display:new String[]{"outer","inner"}){heading(display.equals("outer")?"外螢幕":"內螢幕",16);for(String part:new String[]{"clock","date"}){String title=part.equals("clock")?"時間":"日期";String prefix="shade_text_"+display+"_"+part+"_";addSlider(prefix+"width",title+"字距／寬度",100,70,130,"%");addSlider(prefix+"x",title+"左右偏移",0,-8,8," dp");addSlider(prefix+"y",title+"上下偏移",0,-8,8," dp");}}
+        note("以下為四組獨立手動校正；像素輪廓成功時直接沿用原廠筆畫，不套用手動粗細或偏移。");
+        for(String display:new String[]{"outer","inner"})for(String area:new String[]{"quick","notice"}){
+            LinearLayout parent=beginSettingsSection((display.equals("outer")?"外螢幕":"內螢幕")+"｜"+(area.equals("quick")?"快速設定":"通知面板")+"獨立校正");
+            for(String part:new String[]{"clock","date"}){
+                String title=part.equals("clock")?"時間":"日期";
+                String old="shade_text_"+display+"_"+part+"_";
+                String prefix="shade_text_"+display+"_"+area+"_"+part+"_";
+                addSlider(prefix+"width",title+"寬度",settings.getInt(old+"width",100),70,130,"%");
+                addSlider(prefix+"x",title+"左右偏移",settings.getInt(old+"x",0),-8,8," dp");
+                addSlider(prefix+"y",title+"上下偏移",settings.getInt(old+"y",0),-8,8," dp");
+                addSlider(prefix+"stroke",title+"覆蓋粗細",settings.getInt("shade_text_cover_stroke",8),0,20,"");
+            }
+            root=parent;
+        }
         root=headerAlignParent;
         Button shadeDiag=new Button(this);shadeDiag.setText("查看最近下拉面板診斷");root.addView(shadeDiag);shadeDiag.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("下拉面板診斷").setMessage(ShadeTextGradient.report).setPositiveButton("確定",null).show());
         root=shadeParent;
