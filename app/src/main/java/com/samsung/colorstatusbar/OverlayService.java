@@ -112,7 +112,35 @@ public class OverlayService extends AccessibilityService {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean hasServiceWindow;
     private boolean connected = false;
-    private final Runnable lineNavigationSettle=()->{if(connected&&isScreenInteractive()&&canRender())checkDisplayGeometry();};
+    // TEST189: a cached LINE correction is provisional, never a reason
+    // to skip a fresh, consented calibration after a real page transition.
+    private long lineLastRecheck=-6000L;
+    private final Runnable lineNavigationSettle=this::recheckLineNavigation;
+    private void recheckLineNavigation(){
+        if(!connected||!isScreenInteractive()||!canRender()||!navigationOverlayInner
+                ||navigationOverlay==null||!show("navigation_inner_pixel_align",false)
+                ||!show("navigation_inner_pixel_apps",false)||!show("navigation_inner_manual",false)
+                ||!show("navigation_color_enabled",false)||Build.VERSION.SDK_INT<30)return;
+        try{
+            android.app.KeyguardManager kg=(android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);
+            if(kg==null||kg.isKeyguardLocked())return;
+            android.view.WindowMetrics m=wm.getCurrentWindowMetrics();
+            if(m.getWindowInsets().isVisible(android.view.WindowInsets.Type.ime())
+                ||(overlay!=null&&overlay.getRootWindowInsets()!=null
+                   &&overlay.getRootWindowInsets().isVisible(android.view.WindowInsets.Type.ime())))return;
+            Rect bounds=m.getBounds();
+            String scene=innerNavigationScene(bounds);
+            if(!lineScene()||pixelSceneKey(scene,bounds)==null)return;
+            if(pixelBusy||pixelPendingView!=null)return; // existing guarded attempt owns this pass
+            long now=android.os.SystemClock.elapsedRealtime();
+            if(now-lineLastRecheck<6000L)return; // no repeated capture on rapid taps
+            lineLastRecheck=now;
+            pixelAttemptKey=null;pixelAttemptView=null;pixelAttemptCount=0;
+            pixelRetryNeeded=false;pixelPendingKey=null;pixelPendingView=null;
+            traceNavigation("#"+navigationWakeSequence+" LINE頁面切換｜保留暫時座標，重新驗證");
+            syncNavigationOverlay();
+        }catch(RuntimeException ignored){}
+    }
     private boolean powerReceiverRegistered;
     // TEST54: independent opt-out for the second-stage optimizations.
     private boolean stage2Enabled;
@@ -476,9 +504,10 @@ public class OverlayService extends AccessibilityService {
         if(event!=null&&show("navigation_inner_enabled",false)
                 &&navigationOverlayInner&&LINE_PACKAGE.contentEquals(event.getPackageName()==null?"":event.getPackageName())
                 &&(event.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-                    ||event.getEventType()==AccessibilityEvent.TYPE_WINDOWS_CHANGED)){
+                    ||event.getEventType()==AccessibilityEvent.TYPE_WINDOWS_CHANGED
+                    ||event.getEventType()==AccessibilityEvent.TYPE_VIEW_CLICKED)){
             handler.removeCallbacks(lineNavigationSettle);
-            handler.postDelayed(lineNavigationSettle,450L);
+            handler.postDelayed(lineNavigationSettle,650L);
         }
         if(shadeText!=null&&event!=null&&show(ShadeTextGradient.ENABLE,false)){
             int type=event.getEventType();
@@ -1612,14 +1641,10 @@ public class OverlayService extends AccessibilityService {
         if (!sameAttempt) {
             // A recreated overlay in the same LINE scene can reuse a verified
             // correction immediately. Cache keys include display and bar geometry.
-            if(lineScene()&&restorePixelCorrection(v,scene,bounds)){
-                pixelAttemptView=v;pixelAttemptKey=key;pixelAttemptCount=1;pixelRetryNeeded=false;
-                pixelPendingView=null;pixelPendingKey=null;
-                return;
-            }
+            boolean lineRestored=lineScene()&&restorePixelCorrection(v,scene,bounds);
             boolean splitWake=scene!=null && scene.equals("分割／多視窗APP")
                 && navigationWakeAt>=0 && android.os.SystemClock.elapsedRealtime()-navigationWakeAt<8000L;
-            if (!splitWake || !restorePixelCorrection(v,scene,bounds)) v.setPixelCorrection(0,0);
+            if (!lineRestored && (!splitWake || !restorePixelCorrection(v,scene,bounds))) v.setPixelCorrection(0,0);
         }
         pixelPendingView=v; pixelPendingKey=key;
         final Rect expected=new Rect(bounds);
@@ -1642,6 +1667,7 @@ public class OverlayService extends AccessibilityService {
             pixelRetryNeeded=pixelAttemptCount==1 && ("home".equals(pixelVisitIdentity)
                 && navigationWakeAt>=0 && pixelLastAttemptAt-navigationWakeAt<5000L || lineScene());
             pixelRetryAt=Math.max(pixelLastAttemptAt+2000L,navigationWakeAt+4800L);
+            if(lineScene())lineLastRecheck=pixelLastAttemptAt;
             beginPixelAlignment(v,key,expected);
         },delay);
     }
@@ -2045,7 +2071,7 @@ public class OverlayService extends AccessibilityService {
                                     // successful three-glyph match, including new/changed offsets.
                                     // Only failed attempts retain the bounded retry schedule.
                                     boolean outerAccepted=key.startsWith("outer:") && cacheKey!=null;
-                                    if (outerAccepted) {
+                                    if (outerAccepted || (!key.startsWith("outer:") && lineScene())) {
                                         pixelRetryNeeded=false;
                                         pixelPendingView=null; pixelPendingKey=null;
                                     }
