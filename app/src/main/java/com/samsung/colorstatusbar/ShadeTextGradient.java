@@ -39,6 +39,8 @@ final class ShadeTextGradient {
  private String stableHeaderKey="";
  private long stableHeaderAt,rotationQuietUntil;
  private int transitionRejects,lockedRebuilds,retainedLockedGlyphs;
+ private int liveMoves;
+ private long lastLiveMove;
  private String lastLockedGeometry="尚未旋轉";
  private final LinkedHashMap<String,RectF> lockedCharacterGeometry=new LinkedHashMap<>();
  private final LinkedHashMap<String,RectF> inkGeometry=new LinkedHashMap<>();
@@ -99,7 +101,8 @@ final class ShadeTextGradient {
  private void publishReport(){
   StringBuilder b=new StringBuilder(lastPanel);
   b.append("\n顯示幾何：").append(displayGeometry).append("；鎖屏旋轉重建：").append(SystemClock.uptimeMillis()<lockedRebindUntil?"進行中":"待命").append("；過渡重複標頭排除：").append(transitionRejects).append("\n鎖屏重建次數：").append(lockedRebuilds).append("；最近鎖屏幾何：").append(lastLockedGeometry).append("；鎖屏字元穩定保留：").append(retainedLockedGlyphs);
-  b.append("\n最近像素取樣：").append(pixelReport);
+  b.append("\n動態追蹤移動次數：").append(liveMoves);
+   b.append("\n最近像素取樣：").append(pixelReport);
   if(!lastPanels.isEmpty()){
    b.append("\n各面板最近有效紀錄：");
    for(Map.Entry<String,String> e:lastPanels.entrySet())b.append("\n").append(e.getKey()).append("：").append(e.getValue());
@@ -118,6 +121,12 @@ final class ShadeTextGradient {
   keyguard=service.getSystemService(KeyguardManager.class);power=service.getSystemService(PowerManager.class);
  }
  void refresh(){if(closed)return;if(!prefs.getBoolean(ENABLE,false)){hide();return;}schedule(80);}
+  private boolean sameLiveHeader(Label l,Target t){return l.kind==t.kind&&l.quick==t.quick&&l.inner==t.inner&&l.windowId==t.windowId&&l.createdLocked==locked()&&l.geometryAtCreation.equals(displayGeometry);}
+  private boolean trackable(Collection<Target> targets){
+   if(targets.size()!=views.size()||targets.isEmpty())return false;
+   for(Target t:targets){boolean found=false;for(Label l:views)if(sameLiveHeader(l,t)&&Math.abs(l.box.centerX()-t.box.centerX())<=dp(48)&&Math.abs(l.box.centerY()-t.box.centerY())<=dp(48)){found=true;break;}if(!found)return false;}
+   return true;
+  }
  void hide(){stableHeaderKey="";stableHeaderAt=0;displayGeneration++;lockRebindGeneration++;lockedRebindUntil=0;recoverUntil=0;handler.removeCallbacks(checkTask);scheduled=false;resetVisit();clear();}
  void close(){closed=true;hide();}
  private int dp(float n){return Math.round(n*service.getResources().getDisplayMetrics().density);}
@@ -339,9 +348,11 @@ final class ShadeTextGradient {
      return;
     }
     if(!next.equals(stableHeaderKey)){
-     stableHeaderKey=next;stableHeaderAt=now;clear();schedule(180);return;
+     stableHeaderKey=next;stableHeaderAt=now;
+      if(!trackable(unique.values())){clear();schedule(150);return;}
+      lastLiveMove=now;
     }
-    if(now-stableHeaderAt<150L){schedule(180);return;}
+    if(now-stableHeaderAt<150L&&!trackable(unique.values())){schedule(150);return;}
     render.clear();render.addAll(unique.values());q=0;n=0;
     for(Target t:render){if(t.quick)q++;else n++;}
    }
@@ -406,29 +417,45 @@ final class ShadeTextGradient {
    if(!lockedNow)requestPixel(render);
    if(headerCount>0||!render.isEmpty()){
     emptyPanelChecks=0;
-    if(partialInner&&partialHeaderChecks++<12)schedule(200);
-    else{if(!partialInner)partialHeaderChecks=0;schedule(350);}
+    if(partialInner&&partialHeaderChecks++<12)schedule(150);
+    else{if(!partialInner)partialHeaderChecks=0;long now=SystemClock.uptimeMillis();schedule(now<recoverUntil||now<lockedRebindUntil||now-lastLiveMove<1800L?150:500);}
    }
    else if(SystemClock.uptimeMillis()<recoverUntil||(lockedNow&&SystemClock.uptimeMillis()<lockedRebindUntil)||!panelVisit.isEmpty()||(activePanel&&emptyPanelChecks++<6))schedule(350);
    else if(!activePanel)emptyPanelChecks=0;
   }catch(RuntimeException ex){clear();pixelStatus("面板辨識失敗："+ex.getClass().getSimpleName());if(SystemClock.uptimeMillis()<recoverUntil)schedule(350);}
  }
  private void reconcile(ArrayList<Target> targets,RainbowGradient quick,RainbowGradient notice){
-  boolean same=targets.size()==views.size();
-  if(same)for(int i=0;i<targets.size();i++){Target t=targets.get(i);Label l=views.get(i);if(t.kind!=l.kind||t.quick!=l.quick||t.inner!=l.inner||!t.box.equals(l.box)||t.windowId!=l.windowId){same=false;break;}}
-  if(!same)clear();
-  if(!same){
+   ArrayList<Label> old=new ArrayList<>(views),next=new ArrayList<>();
    for(Target t:targets){
-    Label l=new Label(service,t);l.spec=t.quick?quick:notice;
+    Label l=null;
+    for(Label candidate:old)if(sameLiveHeader(candidate,t)){l=candidate;break;}
+    if(l!=null){
+     old.remove(l);
+     boolean moved=!l.box.equals(t.box);
+     boolean glyphMoved=!Objects.equals(l.glyphBox,t.glyphBox);
+     if(moved){
+      try{
+       WindowManager.LayoutParams lp=(WindowManager.LayoutParams)l.getLayoutParams();
+       lp.width=t.box.width();lp.height=t.box.height();lp.x=t.box.left;lp.y=t.box.top;
+       wm.updateViewLayout(l,lp);l.box.set(t.box);liveMoves++;lastLiveMove=SystemClock.uptimeMillis();
+      }catch(RuntimeException e){try{wm.removeViewImmediate(l);}catch(RuntimeException ignored){}l=null;}
+     }
+     if(l!=null){
+      if(glyphMoved)lastLiveMove=SystemClock.uptimeMillis();
+      l.spec=t.quick?quick:notice;l.nativeLabel=t.nativeLabel;l.glyphBox=t.glyphBox;l.characters=t.characters;l.windowId=t.windowId;l.invalidate();next.add(l);continue;
+     }
+    }
+    l=new Label(service,t);l.spec=t.quick?quick:notice;
     WindowManager.LayoutParams lp=new WindowManager.LayoutParams(t.box.width(),t.box.height(),WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
      WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE|WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN|WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,PixelFormat.TRANSLUCENT);
     if(Build.VERSION.SDK_INT>=30)lp.setFitInsetsTypes(0);
     lp.gravity=Gravity.TOP|Gravity.LEFT;lp.x=t.box.left;lp.y=t.box.top;lp.setTitle("Rainbow panel label");
     l.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-    try{wm.addView(l,lp);views.add(l);}catch(RuntimeException ignored){}
+    try{wm.addView(l,lp);next.add(l);}catch(RuntimeException ignored){}
    }
-  }else for(int i=0;i<views.size();i++){Label l=views.get(i);l.spec=l.quick?quick:notice;l.nativeLabel=targets.get(i).nativeLabel;l.glyphBox=targets.get(i).glyphBox;l.characters=targets.get(i).characters;l.windowId=targets.get(i).windowId;l.invalidate();}
- }
+   for(Label l:old)try{wm.removeViewImmediate(l);}catch(RuntimeException ignored){}
+   views.clear();views.addAll(next);
+  }
 
  private String profile(boolean inner,boolean quick,int kind){
   return "shade_text_"+(inner?"inner_":"outer_")+(quick?"quick_":"notice_")+(kind==0?"clock_":"date_");
@@ -830,7 +857,7 @@ final class ShadeTextGradient {
     if(Math.abs(dx)>1||Math.abs(dy)>1){
      // Keep this window's requested origin immutable. A delayed relayout can
      // otherwise apply a second correction after the native rotation settles.
-     if(Math.abs(dx)>dp(24)||Math.abs(dy)>dp(24)){schedule(180);return;}
+     if(Math.abs(dx)>dp(24)||Math.abs(dy)>dp(24)){schedule(150);return;}
      canvas.translate(dx,dy);
     }
    }
