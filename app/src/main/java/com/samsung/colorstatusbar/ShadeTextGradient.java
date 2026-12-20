@@ -31,6 +31,22 @@ final class ShadeTextGradient {
  private final ArrayList<Label> views=new ArrayList<>();
  private boolean closed,scheduled,pixelBusy;
  private int pixelSerial,lastReset;
+ private String displayGeometry="";
+ private int displayGeneration;
+ private long recoverUntil;
+ private String currentGeometry(){
+  if(Build.VERSION.SDK_INT<30)return "";
+  try{Rect b=wm.getCurrentWindowMetrics().getBounds();android.view.Display d=wm.getDefaultDisplay();return b.toShortString()+":"+d.getRotation()+":"+service.getResources().getDisplayMetrics().densityDpi;}catch(RuntimeException e){return "";}
+ }
+ void displayChanged(){
+  if(closed||!prefs.getBoolean(ENABLE,false))return;
+  String next=currentGeometry();if(next.isEmpty()||next.equals(displayGeometry))return;
+  displayGeometry=next;int generation=++displayGeneration;
+  handler.removeCallbacks(checkTask);scheduled=false;resetVisit();clear();glyphCache.clear();emptyPanelChecks=0;
+  recoverUntil=SystemClock.uptimeMillis()+6000L;
+  if(allowed())schedule(120);
+  for(long delay:new long[]{400L,900L,1800L,3200L,5200L})handler.postDelayed(()->{if(generation==displayGeneration&&allowed())schedule(0);},delay);
+ }
  private long lastPixelRequest;
  // TEST190: failed samples belong to a panel visit, not to the life of the service.
  private String panelVisit="";
@@ -82,7 +98,7 @@ final class ShadeTextGradient {
   keyguard=service.getSystemService(KeyguardManager.class);power=service.getSystemService(PowerManager.class);
  }
  void refresh(){if(closed)return;if(!prefs.getBoolean(ENABLE,false)){hide();return;}schedule(80);}
- void hide(){handler.removeCallbacks(checkTask);scheduled=false;resetVisit();clear();}
+ void hide(){displayGeneration++;recoverUntil=0;handler.removeCallbacks(checkTask);scheduled=false;resetVisit();clear();}
  void close(){closed=true;hide();}
  private int dp(float n){return Math.round(n*service.getResources().getDisplayMetrics().density);}
  private boolean locked(){return keyguard==null||keyguard.isKeyguardLocked();}
@@ -213,6 +229,7 @@ final class ShadeTextGradient {
  private void check(){
   scheduled=false;
   if(!allowed()){resetVisit();clear();return;}
+  String geometry=currentGeometry();if(!geometry.isEmpty()&&!geometry.equals(displayGeometry)){displayChanged();return;}
   boolean activePanel=false;
   try{
    Rect screen;
@@ -255,7 +272,7 @@ final class ShadeTextGradient {
      // On keyguard draw only verified header labels, never notification
      // contents, buttons, or credential surfaces.
      if(lockedNow){
-      if(t.kind>=2)continue;
+      if(t.kind>=2||t.nativeLabel.isEmpty())continue;
       if(t.quick&&(!quick||!prefs.getBoolean("shade_text_lock_quick",false)))continue;
       if(!t.quick&&(!inner||!notice||!prefs.getBoolean("shade_text_lock_inner_notice",false)))continue;
      }
@@ -299,9 +316,9 @@ final class ShadeTextGradient {
     if(partialInner&&partialHeaderChecks++<12)schedule(200);
     else{if(!partialInner)partialHeaderChecks=0;schedule(350);}
    }
-   else if(!panelVisit.isEmpty()||(activePanel&&emptyPanelChecks++<6))schedule(350);
+   else if(SystemClock.uptimeMillis()<recoverUntil||!panelVisit.isEmpty()||(activePanel&&emptyPanelChecks++<6))schedule(350);
    else if(!activePanel)emptyPanelChecks=0;
-  }catch(RuntimeException ex){clear();pixelStatus("面板辨識失敗："+ex.getClass().getSimpleName());}
+  }catch(RuntimeException ex){clear();pixelStatus("面板辨識失敗："+ex.getClass().getSimpleName());if(SystemClock.uptimeMillis()<recoverUntil)schedule(350);}
  }
  private void reconcile(ArrayList<Target> targets,RainbowGradient quick,RainbowGradient notice){
   boolean same=targets.size()==views.size();
@@ -324,7 +341,7 @@ final class ShadeTextGradient {
   return "shade_text_"+(inner?"inner_":"outer_")+(quick?"quick_":"notice_")+(kind==0?"clock_":"date_");
  }
  private String inkKey(boolean inner,boolean quick,int kind,Rect box,String value){
-  return (inner?"i":"o")+(quick?"q":"n")+":"+kind+":"+box.width()+"x"+box.height()+":"+value;
+  return displayGeometry+":"+(inner?"i":"o")+(quick?"q":"n")+":"+kind+":"+box.width()+"x"+box.height()+":"+value;
  }
  private boolean pixelEnabled(boolean inner){return prefs.getBoolean("shade_text_pixel_"+(inner?"inner":"outer"),false);}
  // Only an exact native header label and its local mask are held in RAM.
@@ -552,12 +569,12 @@ final class ShadeTextGradient {
 
  private void clear(){for(Label l:views)try{wm.removeViewImmediate(l);}catch(RuntimeException ignored){}views.clear();}
  private final class Label extends View {
-  final Rect box;final int kind;final boolean quick,inner;String nativeLabel;RectF glyphBox;int windowId;
+  final Rect box;final int kind;final boolean quick,inner;final String geometryAtCreation=displayGeometry;String nativeLabel;RectF glyphBox;int windowId;
   final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);RainbowGradient spec;
   Label(Context c,Target t){super(c);box=new Rect(t.box);kind=t.kind;quick=t.quick;inner=t.inner;nativeLabel=t.nativeLabel;glyphBox=t.glyphBox;windowId=t.windowId;}
   @Override protected void onDraw(Canvas canvas){
    super.onDraw(canvas);
-   if(!allowed()||spec==null||!spec.enabled())return;
+   if(!allowed()||spec==null||!spec.enabled()||!geometryAtCreation.equals(displayGeometry))return;
    if(locked()&&(kind>=2||(quick?!prefs.getBoolean("shade_text_lock_quick",false):!inner||!prefs.getBoolean("shade_text_lock_inner_notice",false))))return;
    String value;
    if(kind==0)value=DateFormat.format(DateFormat.is24HourFormat(getContext())?"HH:mm":"h:mm",new Date()).toString();
