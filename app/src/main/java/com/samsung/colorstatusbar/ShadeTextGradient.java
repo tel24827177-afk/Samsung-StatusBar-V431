@@ -355,7 +355,8 @@ final class ShadeTextGradient {
        int[] px=new int[r.width()*r.height()];
        copy.getPixels(px,0,r.width(),r.left,r.top,r.width(),r.height());
        Ink ink=makeInk(px,r.width(),r.height(),t);
-       details.append(t.kind==0?" 時間：":" 日期：").append(t.glyphBox==null?"元件範圍／":"字元範圍／").append(ink==null?pixelFailure:"成功");
+        if(ink==null&&t.inner)ink=makeInnerAdaptiveInk(px,r.width(),r.height(),t);
+       details.append(t.kind==0?" 時間：":" 日期：").append(t.glyphBox==null?"元件範圍／":"字元範圍／").append(ink==null?pixelFailure:pixelFailure.isEmpty()?"成功":pixelFailure);
        if(ink!=null){
         if(inkCache.size()>=24)inkCache.clear();
         inkCache.put(inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel),ink);count++;
@@ -449,6 +450,70 @@ final class ShadeTextGradient {
   }
   pixelFailure="";
   return new Ink(Bitmap.createBitmap(mask,w,h,Bitmap.Config.ARGB_8888),inkBounds);
+ }
+
+ // Inner split shade may return translucent window pixels, with white ink
+ // distinguished by alpha as well as RGB. Keep the outer algorithm unchanged.
+ // Only the validated native clock/date crop is analyzed; no locked sampling.
+ private Ink makeInnerAdaptiveInk(int[] px,int w,int h,Target t){
+  if(!t.inner||!safeNodeRegion(t))return null;
+  RectF local=t.glyphBox==null?new RectF(0,0,w,h):new RectF(t.glyphBox);
+  if(t.glyphBox!=null)local.offset(-t.box.left,-t.box.top);
+  int l=Math.max(0,(int)Math.floor(local.left)),r=Math.min(w,(int)Math.ceil(local.right));
+  int top=Math.max(0,(int)Math.floor(local.top)),bottom=Math.min(h,(int)Math.ceil(local.bottom));
+  if(r-l<8||bottom-top<8)return rejectInk("內屏取樣範圍過小");
+  int area=(r-l)*(bottom-top);
+  int[] alphaBg=new int[w],rgbBg=new int[w],alphaNoise=new int[w],rgbNoise=new int[w];
+  int[] aa=new int[(bottom-top)*9],vv=new int[aa.length];
+  int maxAlpha=0,maxWhite=0;
+  for(int x=l;x<r;x++){
+   int n=0;
+   for(int xx=Math.max(l,x-4);xx<Math.min(r,x+5);xx++)for(int y=top;y<bottom;y++){
+    int p=px[y*w+xx];aa[n]=p>>>24;vv[n]=neutralLevel(p);n++;
+   }
+   Arrays.sort(aa,0,n);Arrays.sort(vv,0,n);
+   alphaBg[x]=aa[n/5];rgbBg[x]=vv[n/5];
+   alphaNoise[x]=aa[n*2/5]-alphaBg[x];rgbNoise[x]=vv[n*2/5]-rgbBg[x];
+  }
+  int[] mask=new int[w*h];Rect bounds=new Rect(w,h,0,0);
+  int count=0,strong=0;int[] cols=new int[w],rows=new int[h];
+  for(int y=top;y<bottom;y++)for(int x=l;x<r;x++){
+   int p=px[y*w+x],a=p>>>24,lo=neutralLevel(p);
+   int hi=Math.max((p>>>16)&255,Math.max((p>>>8)&255,p&255));
+   maxAlpha=Math.max(maxAlpha,a);maxWhite=Math.max(maxWhite,lo);
+   // Require near-neutral, visibly light ink. Prefer alpha only where the
+   // local window is actually translucent and alpha has distinct contrast.
+   if(hi-lo>55||lo<125||a<24)continue;
+   int da=a-alphaBg[x],dv=lo-rgbBg[x];
+   float ac=0f,vc=0f;
+   if(alphaBg[x]<=235&&da>=Math.max(8,alphaNoise[x]*2+5))
+    ac=da/(float)Math.max(16,255-alphaBg[x]);
+   if(rgbBg[x]<=243&&dv>=Math.max(7,rgbNoise[x]*2+5))
+    vc=dv/(float)Math.max(12,255-rgbBg[x]);
+   float signal=Math.max(ac,vc);
+   if(signal<.28f)continue;
+   int opacity=signal>=.60f?255:Math.min(255,Math.round(signal*425));
+   mask[y*w+x]=(opacity<<24)|0xffffff;
+   count++;if(signal>=.60f){strong++;cols[x]++;rows[y]++;}
+   bounds.left=Math.min(bounds.left,x);bounds.right=Math.max(bounds.right,x+1);
+   bounds.top=Math.min(bounds.top,y);bounds.bottom=Math.max(bounds.bottom,y+1);
+  }
+  String detail="（A="+maxAlpha+"，白="+maxWhite+"）";
+  if(strong<Math.max(8,area/200)||count<area*.012f||count>area*.55f)
+   return rejectInk("內屏自適應對比不足"+detail);
+  int iw=bounds.width(),ih=bounds.height();
+  if(iw<Math.max(dp(t.kind==0?16:24),w*.22f)||ih<Math.max(dp(7),h*.20f)||iw<ih*1.3f||ih>h*.94f||count>iw*ih*.68f)
+   return rejectInk("內屏自適應輪廓尺寸不足"+detail);
+  int occupied=0,occupiedRows=0,gaps=0;
+  boolean previous=false;
+  for(int x=bounds.left;x<bounds.right;x++){
+   boolean ink=cols[x]>0;if(ink){occupied++;if(!previous)gaps++;}previous=ink;
+  }
+  for(int y=bounds.top;y<bounds.bottom;y++)if(rows[y]>0)occupiedRows++;
+  if(occupied<iw*.42f||occupiedRows<ih*.65f||gaps<2||gaps>t.nativeLabel.length()*4)
+   return rejectInk("內屏自適應筆畫分布不足"+detail);
+  pixelFailure="內屏自適應輪廓成功"+detail;
+  return new Ink(Bitmap.createBitmap(mask,w,h,Bitmap.Config.ARGB_8888),bounds);
  }
 
  private void clear(){for(Label l:views)try{wm.removeViewImmediate(l);}catch(RuntimeException ignored){}views.clear();}
