@@ -92,18 +92,92 @@ final class ShadeTextGradient {
  private final LinkedHashMap<String,RectF> inkGeometry=new LinkedHashMap<>();
  private final LinkedHashMap<String,RectF> inkGlyphGeometry=new LinkedHashMap<>();
  private final LinkedHashMap<String,RectF[]> clockCellGeometry=new LinkedHashMap<>();
- // TEST223: reserve a small RAM-only cache for validated cover date alpha masks.
- // Clock churn cannot evict these; no screenshots or date text written to disk.
+ // TEST224: keep whole-date masks in RAM; persist only isolated validated
+ // character alpha masks, never a date sequence, screenshot or screen position.
  private static final class CoverDateSample {
   final Ink ink; final RectF line;
   CoverDateSample(Ink i,RectF l){ink=i;line=new RectF(l);}
  }
  private final LinkedHashMap<String,CoverDateSample> coverDates=new LinkedHashMap<>();
- private String coverDateKey(boolean quick,Rect box,String value){
+ private String coverDateProfile(boolean quick,Rect box){
   return displayGeometry+":"+(quick?"q":"n")+":"+box.height()+":"+
    service.getResources().getDisplayMetrics().densityDpi+":"+
    service.getResources().getConfiguration().fontScale+":"+
-   (Build.VERSION.SDK_INT>=31?service.getResources().getConfiguration().fontWeightAdjustment:0)+":"+value;
+   (Build.VERSION.SDK_INT>=31?service.getResources().getConfiguration().fontWeightAdjustment:0)+":"+Build.FINGERPRINT+":";
+ }
+ private String coverDateKey(boolean quick,Rect box,String value){return coverDateProfile(quick,box)+value;}
+ private static final int COVER_GLYPH_LIMIT=96;
+ private SharedPreferences coverGlyphPrefs;
+ private static final class CoverGlyph {
+  final Bitmap mask;final float cw,ch,dx,dy;
+  CoverGlyph(Bitmap m,float w,float h,float x,float y){mask=m;cw=w;ch=h;dx=x;dy=y;}
+ }
+ private final LinkedHashMap<String,CoverGlyph> coverGlyphs=new LinkedHashMap<>();
+ private String coverGlyphKey(boolean quick,Rect box,char c){return coverDateProfile(quick,box)+(int)c;}
+ private boolean coverGlyphChar(char c){return "0123456789月日週周一二三四五六".indexOf(c)>=0;}
+ private void loadCoverGlyphs(){
+  coverGlyphPrefs=service.getSharedPreferences("shade_cover_date_glyph_alpha_v224",Context.MODE_PRIVATE);
+  Map<String,?> all=coverGlyphPrefs.getAll();
+  if(all.size()>COVER_GLYPH_LIMIT){coverGlyphPrefs.edit().clear().apply();return;}
+  for(Map.Entry<String,?> e:all.entrySet())try{
+   if(!(e.getValue() instanceof String))continue;
+   int c=Integer.parseInt(e.getKey().substring(e.getKey().lastIndexOf(':')+1));
+   if(c<0||c>65535||!coverGlyphChar((char)c))continue;
+   String[] a=((String)e.getValue()).split("\\|",7);if(a.length!=7)continue;
+   int w=Integer.parseInt(a[0]),h=Integer.parseInt(a[1]);
+   float cw=Float.parseFloat(a[2]),ch=Float.parseFloat(a[3]),dx=Float.parseFloat(a[4]),dy=Float.parseFloat(a[5]);
+   if(w<2||h<2||w>128||h>128||w*h>12000||!Float.isFinite(cw)||!Float.isFinite(ch)
+    ||!Float.isFinite(dx)||!Float.isFinite(dy)||cw<2||cw>160||ch<2||ch>160
+    ||dx< -1||dy< -1||dx+w>cw+1||dy+h>ch+1)continue;
+   byte[] alpha=android.util.Base64.decode(a[6],android.util.Base64.NO_WRAP);
+   if(alpha.length!=w*h)continue;
+   int[] px=new int[alpha.length];boolean visible=false;
+   for(int i=0;i<px.length;i++){int v=alpha[i]&255;px[i]=(v<<24)|0xffffff;visible|=v>64;}
+   if(visible)coverGlyphs.put(e.getKey(),new CoverGlyph(Bitmap.createBitmap(px,w,h,Bitmap.Config.ARGB_8888),cw,ch,dx,dy));
+  }catch(RuntimeException ignored){}
+ }
+ private void rememberCoverGlyphs(Target t,Ink ink){
+  if(locked()||coverGlyphPrefs==null||t.characters==null||t.characters.length!=t.nativeLabel.length())return;
+  SharedPreferences.Editor edit=coverGlyphPrefs.edit();boolean changed=false;
+  for(int i=0;i<t.characters.length;i++){
+   char c=t.nativeLabel.charAt(i);RectF cell=t.characters[i];
+   if(!coverGlyphChar(c)||cell==null)continue;
+   RectF local=new RectF(cell);local.offset(-t.box.left,-t.box.top);
+   if(local.isEmpty()||!new RectF(0,0,t.box.width(),t.box.height()).contains(local)
+     ||local.width()>160||local.height()>160)continue;
+   Rect crop=clockCellCrop(local,ink.mask);if(crop==null||!crop.intersect(ink.bounds))continue;
+   Rect tight=new Rect(crop.right,crop.bottom,crop.left,crop.top);boolean core=false;
+   for(int y=crop.top;y<crop.bottom;y++)for(int x=crop.left;x<crop.right;x++){
+    int alpha=ink.mask.getPixel(x,y)>>>24;
+    if(alpha>0){tight.left=Math.min(tight.left,x);tight.top=Math.min(tight.top,y);tight.right=Math.max(tight.right,x+1);tight.bottom=Math.max(tight.bottom,y+1);}
+    core|=alpha>64;
+   }
+   int w=tight.width(),h=tight.height();
+   if(!core||w<2||h<2||w>128||h>128||w*h>12000||tight.left<local.left-1||tight.top<local.top-1
+     ||tight.right>local.right+1||tight.bottom>local.bottom+1)continue;
+   if((tight.left<=crop.left&&crop.left>ink.bounds.left)||(tight.right>=crop.right&&crop.right<ink.bounds.right))continue;
+   String key=coverGlyphKey(t.quick,t.box,c);
+   CoverGlyph old=coverGlyphs.get(key);
+   if(old!=null&&Math.abs(old.cw-local.width())<=1&&Math.abs(old.ch-local.height())<=1)continue;
+   int[] px=new int[w*h];ink.mask.getPixels(px,0,w,tight.left,tight.top,w,h);
+   byte[] alpha=new byte[px.length];for(int k=0;k<px.length;k++){alpha[k]=(byte)(px[k]>>>24);px[k]=(px[k]&0xff000000)|0xffffff;}
+   float dx=tight.left-local.left,dy=tight.top-local.top;
+   while(coverGlyphs.size()>=COVER_GLYPH_LIMIT&&!coverGlyphs.containsKey(key)){
+    String first=coverGlyphs.keySet().iterator().next();coverGlyphs.remove(first);edit.remove(first);
+   }
+   coverGlyphs.put(key,new CoverGlyph(Bitmap.createBitmap(px,w,h,Bitmap.Config.ARGB_8888),local.width(),local.height(),dx,dy));
+   edit.putString(key,w+"|"+h+"|"+local.width()+"|"+local.height()+"|"+dx+"|"+dy+"|"+android.util.Base64.encodeToString(alpha,android.util.Base64.NO_WRAP));changed=true;
+  }
+  if(changed)edit.apply();
+ }
+ private ClockSlice savedCoverGlyph(boolean quick,Rect box,char c,RectF cell){
+  CoverGlyph g=coverGlyphs.get(coverGlyphKey(quick,box,c));if(g==null)return null;
+  float sx=cell.width()/g.cw,sy=cell.height()/g.ch;
+  if(sx<.95f||sx>1.05f||sy<.95f||sy>1.05f)return null;
+  int w=g.mask.getWidth(),h=g.mask.getHeight();
+  RectF dest=new RectF(cell.left+g.dx*sx,cell.top+g.dy*sy,cell.left+(g.dx+w)*sx,cell.top+(g.dy+h)*sy);
+  if(dest.isEmpty()||!new RectF(0,0,box.width(),box.height()).contains(dest))return null;
+  return new ClockSlice(g.mask,new Rect(0,0,w,h),dest);
  }
  private void rememberCoverDate(Target t,Ink ink){
   if(locked()||t.inner||t.kind!=1||t.glyphBox==null||t.nativeLabel.isEmpty())return;
@@ -117,6 +191,7 @@ final class ShadeTextGradient {
   coverDates.remove(key);
   while(coverDates.size()>=12)coverDates.remove(coverDates.keySet().iterator().next());
   coverDates.put(key,new CoverDateSample(ink,line));
+  rememberCoverGlyphs(t,ink);
  }
  private final LinkedHashMap<String,Rect[]> nodeClockDigits=new LinkedHashMap<>();
  // TEST220: retain only individual, validated clock alpha masks in app-private storage.
@@ -378,7 +453,7 @@ final class ShadeTextGradient {
     b.append("\n原廠視窗快取刷新：").append(nativeCacheRefreshes).append("；原廠節點變動：時鐘 ").append(nativeClockMoves).append("；日期 ").append(nativeDateMoves);
     for(Map.Entry<String,String> e:nativeBoundsReport.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
     if(!driftEvents.isEmpty()){
-    b.append("\nTEST223 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
+    b.append("\nTEST224 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
     for(String event:driftEvents)b.append("\n").append(event);
    }
    if(!lockTrace.isEmpty()){
@@ -409,7 +484,7 @@ final class ShadeTextGradient {
  private final Runnable checkTask=this::check;
  ShadeTextGradient(AccessibilityService service,SharedPreferences prefs){
   this.service=service;this.prefs=prefs;wm=service.getSystemService(WindowManager.class);
-  keyguard=service.getSystemService(KeyguardManager.class);power=service.getSystemService(PowerManager.class);lastReset=prefs.getInt("shade_text_pixel_reset",0);loadNativeDigits();
+  keyguard=service.getSystemService(KeyguardManager.class);power=service.getSystemService(PowerManager.class);lastReset=prefs.getInt("shade_text_pixel_reset",0);loadNativeDigits();loadCoverGlyphs();
  }
  void refresh(){if(closed)return;if(!prefs.getBoolean(ENABLE,false)){hide();return;}schedule(80);}
   private boolean sameLiveHeader(Label l,Target t){return l.kind==t.kind&&l.quick==t.quick&&l.inner==t.inner&&l.windowId==t.windowId&&l.createdLocked==locked()&&l.geometryAtCreation.equals(displayGeometry);}
@@ -1788,17 +1863,22 @@ final class ShadeTextGradient {
  // Reuse validated native cells without scaling the entire date string.
  private boolean drawCoverDateCells(Canvas canvas,String value,int w,int h){
   if(inner||kind!=1||glyphBox==null||characters==null||characters.length!=value.length())return false;
-  ArrayList<ClockSlice> slices=new ArrayList<>();RectF painted=new RectF();
+  ArrayList<ClockSlice> slices=new ArrayList<>();RectF painted=new RectF();boolean saved=false;
   for(int i=0;i<value.length();i++){
    char ch=value.charAt(i);if(Character.isWhitespace(ch)||Character.isSpaceChar(ch)||Character.getType(ch)==Character.FORMAT)continue;
    RectF cell=characters[i];if(cell==null)return false;
    RectF local=new RectF(cell);local.offset(-box.left,-box.top);
    if(local.isEmpty()||!new RectF(0,0,w,h).contains(local))return false;
    ClockSlice slice=findHeaderSlice(inner,quick,1,box,ch,local,value,i);
+   if(slice==null){slice=savedCoverGlyph(quick,box,ch,local);saved|=slice!=null;}
    if(slice==null)return false;
    slices.add(slice);painted.union(slice.dest);
   }
   if(slices.size()<3||painted.isEmpty())return false;
+  if(coverDateCalibrated(value,h)){
+   RectF line=new RectF(glyphBox);line.offset(-box.left,-box.top);
+   if(!coverDateInkFits(line,painted))return false;
+  }
   int layer=canvas.saveLayer(0,0,w,h,null);
   p.setShader(null);p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setFilterBitmap(true);
   for(ClockSlice slice:slices)drawCoveredMask(canvas,slice.mask,slice.crop,slice.dest);
@@ -1806,7 +1886,7 @@ final class ShadeTextGradient {
   spec.paint(p,Color.WHITE,painted.left,painted.top,painted.width(),painted.height(),0);
   p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
   canvas.drawRect(0,0,w,h,p);p.setXfermode(null);p.setShader(null);canvas.restoreToCount(layer);
-  setRoute("外屏日期原廠逐字遮罩");driftDraw(this,painted);
+  setRoute(saved?"外屏日期本機原廠單字遮罩":"外屏日期原廠逐字遮罩");driftDraw(this,painted);
   if(isShown()&&getWindowVisibility()==View.VISIBLE)postInvalidateDelayed(spec.animated()?80L:1000L);
   return true;
  }
@@ -1823,7 +1903,7 @@ final class ShadeTextGradient {
   Rect r=sample.ink.bounds;
   RectF fit=new RectF(line.left+(r.left-sample.line.left)*sx,line.top+(r.top-sample.line.top)*sy,
    line.left+(r.right-sample.line.left)*sx,line.top+(r.bottom-sample.line.top)*sy);
-  if(fit.isEmpty()||!new RectF(0,0,w,h).contains(fit))return false;
+  if(fit.isEmpty()||!new RectF(0,0,w,h).contains(fit)||coverDateCalibrated(value,h)&&!coverDateInkFits(line,fit))return false;
   int layer=canvas.saveLayer(0,0,w,h,null);
   p.setShader(null);p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setFilterBitmap(true);
   drawCoveredMask(canvas,sample.ink.mask,r,fit);
@@ -1837,10 +1917,17 @@ final class ShadeTextGradient {
  // TEST223: cold fallback calibrated from TEST222's cover-native date ink
  // (35px high, 14px below the 59px cell top at density 420). It is an
  // estimate, not a captured mask. Only use it on the observed font geometry.
+ private boolean coverDateCalibrated(String value,int h){
+  return !inner&&kind==1&&h==59&&service.getResources().getDisplayMetrics().densityDpi==420
+   &&value.matches("[0-9]{1,2}月[0-9]{1,2}日[週周][日一二三四五六]");
+ }
+ private boolean coverDateInkFits(RectF line,RectF ink){
+  return line.height()>=58&&line.height()<=60&&ink.height()>=30&&ink.height()<=39
+   &&ink.top>=line.top+11&&ink.top<=line.top+17&&ink.bottom<=line.top+52
+   &&ink.left>=line.left-1&&ink.right<=line.right+1;
+ }
  private boolean drawCoverDateFit(Canvas canvas,String value,int w,int h){
-  if(inner||kind!=1||glyphBox==null||h!=59||
-   service.getResources().getDisplayMetrics().densityDpi!=420||
-   !value.matches("[0-9]{1,2}月[0-9]{1,2}日[週周][日一二三四五六]"))return false;
+  if(glyphBox==null||!coverDateCalibrated(value,h))return false;
   RectF line=new RectF(glyphBox);line.offset(-box.left,-box.top);
   if(line.height()<58||line.height()>60||line.width()<100||
      !new RectF(0,0,w,h).contains(line))return false;
@@ -1984,8 +2071,15 @@ final class ShadeTextGradient {
    int opacity=Math.max(0,Math.min(100,prefs.getInt("shade_text_backdrop_opacity",0)));
    if(opacity>0){p.setColor(prefs.getInt("shade_text_backdrop",0xff505050));p.setAlpha(Math.round(opacity*255/100f));canvas.drawRect(0,0,w,h,p);}
    p.setAlpha(255);
-   if(lockedHeader&&kind==1&&!inner&&pixelEnabled(inner)&&prefs.getBoolean("shade_text_auto_outer",false)
-      &&(drawCoverDateCells(canvas,value,w,h)||drawRetainedCoverDate(canvas,value,w,h)))return;
+   if(lockedHeader&&kind==1&&!inner&&pixelEnabled(inner)&&prefs.getBoolean("shade_text_auto_outer",false)){
+     if(drawRetainedCoverDate(canvas,value,w,h)||drawCoverDateCells(canvas,value,w,h))return;
+     // Do not permit the generic 44px fallback to override the measured
+     // 35px cover-date ink just because a geometry-only estimate exists.
+     if(coverDateCalibrated(value,h)){
+      if(drawCoverDateFit(canvas,value,w,h))return;
+      setRoute("外屏日期等待有效字元範圍");schedule(120);return;
+     }
+    }
    if(kind<=1&&pixelEnabled(inner)&&!nativeLabel.isEmpty()){
     Ink ink=inkCache.get(inkKey(inner,quick,kind,box,nativeLabel));
      RectF mappedInk=null;
@@ -2056,7 +2150,6 @@ final class ShadeTextGradient {
      }
     }
      if(lockedHeader&&autoEnabled&&kind==0&&pixelEnabled(inner)&&drawRebuiltClock(canvas,value,w,h))return;
-      if(lockedHeader&&autoEnabled&&pixelEnabled(inner)&&learned==null&&drawCoverDateFit(canvas,value,w,h))return;
       if(lockedHeader&&autoEnabled&&characters!=null&&characters.length==value.length()&&glyphBox!=null&&learned==null
         &&drawLockedCharacters(canvas,value,w,h))return;
      if(lockedHeader)setRoute(learned!=null?"已驗證局部字形尺寸備援":glyphBox!=null?"即時／保留字元範圍":"元件範圍／手動備援");
