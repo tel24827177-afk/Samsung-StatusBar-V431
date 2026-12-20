@@ -67,7 +67,6 @@ public class OverlayService extends AccessibilityService {
     private String lastInnerAppIdentity = "";
     private static final String LINE_PACKAGE="jp.naver.line.android";
     private boolean lineScene(){return LINE_PACKAGE.equals(lastInnerAppIdentity);}
-    private final Runnable lineNavigationSettle=()->{if(connected&&isScreenInteractive()&&canRender())checkDisplayGeometry();};
     private boolean innerPopupPresent;
     private String outerPreflightKey, outerLastStatus;
     private int outerPreflightRetries;
@@ -113,6 +112,7 @@ public class OverlayService extends AccessibilityService {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean hasServiceWindow;
     private boolean connected = false;
+    private final Runnable lineNavigationSettle=()->{if(connected&&isScreenInteractive()&&canRender())checkDisplayGeometry();};
     private boolean powerReceiverRegistered;
     // TEST54: independent opt-out for the second-stage optimizations.
     private boolean stage2Enabled;
