@@ -1,7 +1,7 @@
-name: V4.31 TEST238 內屏右側時鐘012透明邊緣精修
+name: V4.31 TEST239 內屏右側時鐘0–9透明邊緣精修
 on:
   push:
-    branches: [test238-right-clock-selective-edge]
+    branches: [test239-right-clock-all-digit-edge]
     paths: ['.github/workflows/test221-native-glyph-recovery.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**']
   workflow_dispatch:
 jobs:
@@ -30,6 +30,7 @@ jobs:
           git diff --exit-code da8d27799fb7583945c1aad9777d937b200ff449 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java'
           git diff --exit-code 6d19c8aa0cf0fdcf200c63d3ab85aec466522ae9 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java'
           git diff --exit-code d0bd96fd7287d979e68dbd0aeafd9c90fcac8970 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java'
+          git diff --exit-code 6314d1d122417e4b9c27dc45a78132b924768d61 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java'
           mkdir -p /tmp/battery-spacing-test
           javac -d /tmp/battery-spacing-test app/src/main/java/com/samsung/colorstatusbar/BatterySpacing.java tests/BatterySpacingRegression.java
           java -cp /tmp/battery-spacing-test com.samsung.colorstatusbar.BatterySpacingRegression
@@ -110,9 +111,9 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-238.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-238.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='641' versionName='4.31-TEST238'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-239.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-239.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='642' versionName='4.31-TEST239'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
       - name: Verify slim APK resources and unchanged legacy compatibility
         run: |
@@ -120,7 +121,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-238.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-239.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -147,6 +148,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-238
-          path: release/Fold8 Ultr七彩高級設定V431-238.apk
+          name: Fold8 Ultr七彩高級設定V431-239
+          path: release/Fold8 Ultr七彩高級設定V431-239.apk
           if-no-files-found: error
