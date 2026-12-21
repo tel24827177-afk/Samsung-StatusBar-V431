@@ -109,6 +109,14 @@ final class ShadeTextGradient {
   DateMask(Bitmap m,float w,float h,float x,float y){mask=m;lineWidth=w;lineHeight=h;dx=x;dy=y;}
  }
  private final LinkedHashMap<String,DateMask> dateMasks=new LinkedHashMap<>();
+ private final LinkedHashMap<String,String> dateSaveStatus=new LinkedHashMap<>();
+ private final LinkedHashMap<String,String> dateRestoreStatus=new LinkedHashMap<>();
+ private int dateLoaded,dateWrites;
+ private String datePanel(boolean inner,boolean quick){return (inner?"i":"o")+(quick?"q":"n");}
+ private String dateRect(Rect r){return r.width()+"x"+r.height();}
+ private void dateLearnStatus(Target t,String reason){dateSaveStatus.put(datePanel(t.inner,t.quick),reason+" 節點="+dateRect(t.box));}
+ private void dateReadStatus(boolean inner,boolean quick,String reason){dateRestoreStatus.put(datePanel(inner,quick),reason);}
+
  private String dateMaskKey(boolean inner,boolean quick,Rect box,String value){
   String profile=dateGlyphProfile(inner,quick,box)+value;
   try{
@@ -141,36 +149,49 @@ final class ShadeTextGradient {
    int[] px=new int[alpha.length];int solid=0;
    for(int i=0;i<px.length;i++){int v=alpha[i]&255;px[i]=(v<<24)|0xffffff;if(v>64)solid++;}
    if(solid<50||solid>px.length*.8f)continue;
-   dateMasks.put(e.getKey(),new DateMask(Bitmap.createBitmap(px,w,h,Bitmap.Config.ARGB_8888),lw,lh,dx,dy));
+   dateMasks.put(e.getKey(),new DateMask(Bitmap.createBitmap(px,w,h,Bitmap.Config.ARGB_8888),lw,lh,dx,dy));dateLoaded++;
   }catch(RuntimeException ignored){}
  }
  private void rememberDateMask(Target t,Ink ink){
-  if(locked()||dateMaskPrefs==null||t.kind!=1||t.box.height()!=59
-   ||service.getResources().getDisplayMetrics().densityDpi!=420)return;
-  float nominal=dateNominalWidth(t.nativeLabel);if(nominal<=0)return;
-  Rect r=ink.bounds;RectF line;
-  if(t.glyphBox!=null){line=new RectF(t.glyphBox);line.offset(-t.box.left,-t.box.top);}
-  else line=new RectF(0,0,Math.min(t.box.width(),nominal),t.box.height());
-  if(!new RectF(0,0,t.box.width(),t.box.height()).contains(line)
-   ||Math.abs(line.width()-nominal)>12)return;
-  int w=r.width(),h=r.height();float dx=r.left-line.left,dy=r.top-line.top;
-  if(!dateMaskValid(w,h,line.width(),line.height(),dx,dy))return;
-  String key=dateMaskKey(t.inner,t.quick,t.box,t.nativeLabel);if(key.isEmpty())return;
-  DateMask old=dateMasks.get(key);
-  // Keep one validated silhouette per panel/date/font. No per-frame writes.
-  if(old!=null&&Math.abs(old.lineWidth-line.width())<=1&&Math.abs(old.dx-dx)<=1&&Math.abs(old.dy-dy)<=1
-    &&old.mask.getWidth()==w&&old.mask.getHeight()==h)return;
+  if(locked()||dateMaskPrefs==null||t.kind!=1)return;
+  if(service.getResources().getDisplayMetrics().densityDpi!=420){dateLearnStatus(t,"密度不相容");return;}
+  float nominal=dateNominalWidth(t.nativeLabel);if(nominal<=0){dateLearnStatus(t,"日期格式不相容");return;}
+  Rect r=ink.bounds;int w=r.width(),h=r.height();
+  if(w<100||w>320||h<30||h>39||Math.abs(w-nominal)>14){dateLearnStatus(t,"原廠輪廓尺寸不符 "+dateRect(r));return;}
+  if(!new Rect(0,0,ink.mask.getWidth(),ink.mask.getHeight()).contains(r)){dateLearnStatus(t,"輪廓超出元件");return;}
+  // Learn the already validated alpha silhouette, even when unlocked SystemUI
+  // supplies a different node height or an oversized accessibility rectangle.
+  // Convert only the local baseline to the observed 59px locked profile.
+  RectF live=t.glyphBox==null?null:new RectF(t.glyphBox);
+  if(live!=null)live.offset(-t.box.left,-t.box.top);
+  boolean exact=live!=null&&new RectF(0,0,t.box.width(),t.box.height()).contains(live)
+    &&Math.abs(live.width()-nominal)<=14&&live.height()>=58&&live.height()<=60;
+  float lw=exact?live.width():Math.max(nominal,w+1f),lh=59f;
+  float dx=exact?r.left-live.left:1f,dy=exact?r.top-live.top:(t.inner?15f:14f);
+  if(!dateMaskValid(w,h,lw,lh,dx,dy)||dy<11||dy>17||dy+h>52||dx+w>lw+1){
+   lw=Math.max(nominal,w+1f);dx=1f;dy=t.inner?15f:14f;
+   if(dy+h>52)dy=52-h;
+  }
+  if(!dateMaskValid(w,h,lw,lh,dx,dy)||dy<11||dy>17||dy+h>52){dateLearnStatus(t,"正規化後輪廓不符 "+dateRect(r));return;}
+  Rect canonical=new Rect(0,0,Math.round(lw),59);
+  String key=dateMaskKey(t.inner,t.quick,canonical,t.nativeLabel);if(key.isEmpty())return;
   int[] px=new int[w*h];ink.mask.getPixels(px,0,w,r.left,r.top,w,h);
   byte[] alpha=new byte[px.length];int solid=0;
   for(int i=0;i<px.length;i++){int v=px[i]>>>24;alpha[i]=(byte)v;px[i]=(v<<24)|0xffffff;if(v>64)solid++;}
-  if(solid<50||solid>px.length*.8f)return;
+  if(solid<50||solid>px.length*.8f){dateLearnStatus(t,"輪廓透明度不符");return;}
+  DateMask old=dateMasks.get(key);
+  if(old!=null&&Math.abs(old.lineWidth-lw)<=1&&Math.abs(old.dx-dx)<=1&&Math.abs(old.dy-dy)<=1
+    &&old.mask.getWidth()==w&&old.mask.getHeight()==h){
+   dateLearnStatus(t,"已有相容本機輪廓 "+w+"x"+h);return;
+  }
   SharedPreferences.Editor edit=dateMaskPrefs.edit();
   while(dateMasks.size()>=DATE_MASK_LIMIT&&!dateMasks.containsKey(key)){
    String first=dateMasks.keySet().iterator().next();dateMasks.remove(first);edit.remove(first);
   }
-  dateMasks.put(key,new DateMask(Bitmap.createBitmap(px,w,h,Bitmap.Config.ARGB_8888),line.width(),line.height(),dx,dy));
-  edit.putString(key,w+"|"+h+"|"+line.width()+"|"+line.height()+"|"+dx+"|"+dy+"|"+android.util.Base64.encodeToString(alpha,android.util.Base64.NO_WRAP));
-  edit.apply();
+  dateMasks.put(key,new DateMask(Bitmap.createBitmap(px,w,h,Bitmap.Config.ARGB_8888),lw,lh,dx,dy));
+  edit.putString(key,w+"|"+h+"|"+lw+"|"+lh+"|"+dx+"|"+dy+"|"+android.util.Base64.encodeToString(alpha,android.util.Base64.NO_WRAP));
+  edit.apply();dateWrites++;
+  dateLearnStatus(t,"已提交本機保存 "+w+"x"+h+(exact?"（實測字元）":"（局部基線正規化）"));
  }
  private String coverDateProfile(boolean quick,Rect box){
   return displayGeometry+":"+(quick?"q":"n")+":"+box.height()+":"+
@@ -605,7 +626,7 @@ final class ShadeTextGradient {
     b.append("\n原廠視窗快取刷新：").append(nativeCacheRefreshes).append("；原廠節點變動：時鐘 ").append(nativeClockMoves).append("；日期 ").append(nativeDateMoves);
     for(Map.Entry<String,String> e:nativeBoundsReport.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
     if(!driftEvents.isEmpty()){
-    b.append("\nTEST227 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
+    b.append("\nTEST228 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
     for(String event:driftEvents)b.append("\n").append(event);
    }
    if(!lockTrace.isEmpty()){
@@ -614,7 +635,12 @@ final class ShadeTextGradient {
    }
    b.append("\n原廠數字樣本庫（記憶體／解鎖學習）：").append(digitInventory());
    b.append("\n原廠單字遮罩（本機保留／含不同方向樣本）：").append(persistentInventory()).append("｜樣本 ").append(savedDigits.size()).append("/").append(DIGIT_LIMIT);
-   b.append("\n日期完整本機原廠輪廓：").append(dateMasks.size()).append("/").append(DATE_MASK_LIMIT);
+   b.append("\n日期完整本機原廠輪廓：").append(dateMasks.size()).append("/").append(DATE_MASK_LIMIT)
+    .append("｜啟動載入：").append(dateLoaded).append("｜本次保存：").append(dateWrites);
+   for(String panel:new String[]{"iq","in","oq","on"}){
+    b.append("\n日期 ").append(panel).append(" 保存：").append(dateSaveStatus.getOrDefault(panel,"尚未取樣"))
+     .append("｜還原：").append(dateRestoreStatus.getOrDefault(panel,"尚未嘗試"));
+   }
    for(String panel:new String[]{"iq","in","oq","on"}){
     int count=0;for(String key:dateMasks.keySet())if(key.startsWith(panel+":"))count++;
     b.append("｜").append(panel).append(" ").append(count);
@@ -2086,22 +2112,25 @@ final class ShadeTextGradient {
  private boolean drawSavedDateMask(Canvas canvas,String value,int w,int h){
   if(!coverDateCalibrated(value,h))return false;
   DateMask sample=dateMasks.get(dateMaskKey(inner,quick,box,value));
-  if(sample==null)return false;
+  boolean sibling=false;
+  if(sample==null){sample=dateMasks.get(dateMaskKey(inner,!quick,box,value));sibling=sample!=null;}
+  if(sample==null){dateReadStatus(inner,quick,"缺少本日相容樣本");return false;}
   RectF line=glyphBox==null?new RectF(0,0,sample.lineWidth,h):new RectF(glyphBox);
   if(glyphBox!=null)line.offset(-box.left,-box.top);
-  if(line.isEmpty()||!new RectF(0,0,w,h).contains(line))return false;
+  if(line.isEmpty()||!new RectF(0,0,w,h).contains(line)){dateReadStatus(inner,quick,"現場字元超出元件");return false;}
   float sx=line.width()/sample.lineWidth,sy=line.height()/sample.lineHeight;
-  if(sx<.95f||sx>1.05f||sy<.98f||sy>1.02f)return false;
+  if(sx<.95f||sx>1.05f||sy<.98f||sy>1.02f){dateReadStatus(inner,quick,"現場比例不相容 "+line.width()+"x"+line.height());return false;}
   RectF fit=new RectF(line.left+sample.dx*sx,line.top+sample.dy*sy,
    line.left+(sample.dx+sample.mask.getWidth())*sx,line.top+(sample.dy+sample.mask.getHeight())*sy);
-  if(fit.isEmpty()||!new RectF(0,0,w,h).contains(fit)||!coverDateInkFits(line,fit))return false;
+  if(fit.isEmpty()||!new RectF(0,0,w,h).contains(fit)||!coverDateInkFits(line,fit)){dateReadStatus(inner,quick,"映射輪廓未通過驗證");return false;}
   int layer=canvas.saveLayer(0,0,w,h,null);
   p.setShader(null);p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setFilterBitmap(true);
   drawCoveredMask(canvas,sample.mask,new Rect(0,0,sample.mask.getWidth(),sample.mask.getHeight()),fit);
   p.setFilterBitmap(false);spec.paint(p,Color.WHITE,fit.left,fit.top,fit.width(),fit.height(),0);
   p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
   canvas.drawRect(0,0,w,h,p);p.setXfermode(null);p.setShader(null);canvas.restoreToCount(layer);
-  setRoute((inner?"內屏":"外屏")+"日期完整本機原廠輪廓還原"+(glyphBox==null?"（元件定位估計）":""));
+  dateReadStatus(inner,quick,sibling?"同屏相容面板輪廓命中":"獨立輪廓命中");
+  setRoute((inner?"內屏":"外屏")+"日期完整本機原廠輪廓還原"+(sibling?"（同屏備援）":"")+(glyphBox==null?"（元件定位估計）":""));
   driftDraw(this,fit);
   if(isShown()&&getWindowVisibility()==View.VISIBLE)postInvalidateDelayed(spec.animated()?80L:1000L);
   return true;
