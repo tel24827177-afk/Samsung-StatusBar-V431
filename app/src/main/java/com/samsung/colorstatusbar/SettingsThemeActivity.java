@@ -43,43 +43,15 @@ public class SettingsThemeActivity extends Activity {
    if(i==6){customTheme();return;}
    SharedPreferences.Editor e=appearance.edit();
    if(i<2)e.putBoolean("dark",i==1);else e.putInt("accent",new int[]{0,0xff2962b8,0xff7750a3,0xff087e80}[i-2]);
-   e.apply();syncKeyboardTheme();recreate();
+   e.apply();recreate();
   }).setNegativeButton("取消",null).show();
- }
- // Apply shared appearance only on explicit user selection; retain keyboard photos,
- // saved themes, rainbow effects, size, voice and translation settings.
- private void syncKeyboardTheme(){
-  SharedPreferences p=getSharedPreferences("style",MODE_PRIVATE);
-  boolean night=appearance.getBoolean("dark",false);
-  int color=appearance.getInt("accent",0);
-  int bg=night?0xff20242b:0xfff1f4f8;
-  int key=night?0xff353d48:0xffdce3ec;
-  if(color!=0){bg=mixThemeColor(bg,color,night?0.20f:0.10f);key=mixThemeColor(key,color,night?0.38f:0.22f);}
-  SharedPreferences.Editor editor=p.edit();
-  for(String slot:new String[]{"theme26Outer","theme26Inner"}){
-   org.json.JSONObject style;
-   try{style=new org.json.JSONObject(p.getString(slot,"{}"));}catch(org.json.JSONException ex){style=new org.json.JSONObject();}
-   try{
-    if(!style.has("rainbowBorder"))style.put("rainbowBorder",p.getBoolean("rainbowBorder",true));
-    if(!style.has("rainbowText"))style.put("rainbowText",p.getBoolean("rainbowText",true));
-    style.put("name","共用介面主題").put("preset",night?1:0).put("brightness",100).put("opacity",100)
-      .put("solidBackground",true).put("customBg",bg).put("customKey",key);
-    editor.putString(slot,style.toString());
-   }catch(org.json.JSONException ex){android.util.Log.w("SharedTheme","Keyboard theme not updated",ex);}
-  }
-  editor.apply();
- }
- private int mixThemeColor(int base,int tint,float weight){
-  return Color.rgb(Math.round(Color.red(base)*(1-weight)+Color.red(tint)*weight),
-    Math.round(Color.green(base)*(1-weight)+Color.green(tint)*weight),
-    Math.round(Color.blue(base)*(1-weight)+Color.blue(tint)*weight));
  }
  private void customTheme(){
   EditText edit=new EditText(this);edit.setSingleLine(true);edit.setText(String.format(java.util.Locale.ROOT,"#%06X",(accent==0?0xff087e80:accent)&0xffffff));
   AlertDialog d=new AlertDialog.Builder(this).setTitle("自訂主題顏色（#RRGGBB）").setView(edit).setNegativeButton("取消",null).setPositiveButton("套用",null).create();
   d.setOnShowListener(v->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(btn->{
    String value=edit.getText().toString().trim();if(!value.matches("#[0-9a-fA-F]{6}")){edit.setError("請輸入 #RRGGBB");return;}
-   appearance.edit().putInt("accent",Color.parseColor(value)).apply();syncKeyboardTheme();d.dismiss();recreate();
+   appearance.edit().putInt("accent",Color.parseColor(value)).apply();d.dismiss();recreate();
   }));d.show();
  }
 }
