@@ -1,8 +1,8 @@
-name: V4.31 TEST240 內屏右側時鐘逐字次像素輪廓補償
+name: V4.31 TEST241 七彩高級設定＋七彩注音 TEST47 整合
 on:
   push:
-    branches: [test240-right-clock-subpixel-contour]
-    paths: ['.github/workflows/test221-native-glyph-recovery.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**']
+    branches: [test241-integrated-zhuyin]
+    paths: ['.github/workflows/test221-native-glyph-recovery.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**', 'keyboard/**', 'settings.gradle', 'build.gradle', 'gradle.properties']
   workflow_dispatch:
 jobs:
   build:
@@ -25,13 +25,14 @@ jobs:
       - name: Preserve unrelated status bar, resources and flashlight
         run: |
           git diff --exit-code d02c51ef0465dc145b3776d937c446a86f1b89dd HEAD -- torch app/src/main/res/xml app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/LockClockSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java'
-          git diff --exit-code 28b91819783ffaa6075d56feb74012ebe650e821 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java'
+          git diff --exit-code 28b91819783ffaa6075d56feb74012ebe650e821 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/AndroidManifest.xml' ':!settings.gradle' ':!build.gradle' ':!gradle.properties' ':!keyboard/**'
           git diff --exit-code 60d43656e92e7bd419a6b34451201dc982b0841d HEAD -- iconpacks tools torch ':!tools/prune_test167_main_assets.py'
-          git diff --exit-code da8d27799fb7583945c1aad9777d937b200ff449 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java'
-          git diff --exit-code 6d19c8aa0cf0fdcf200c63d3ab85aec466522ae9 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java'
-          git diff --exit-code d0bd96fd7287d979e68dbd0aeafd9c90fcac8970 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java'
-          git diff --exit-code 6314d1d122417e4b9c27dc45a78132b924768d61 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java'
-          git diff --exit-code f7d4b0a3cbf6bb78905366ec41f5b026c64153a6 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java'
+          git diff --exit-code da8d27799fb7583945c1aad9777d937b200ff449 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/AndroidManifest.xml' ':!settings.gradle' ':!build.gradle' ':!gradle.properties' ':!keyboard/**'
+          git diff --exit-code 6d19c8aa0cf0fdcf200c63d3ab85aec466522ae9 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/AndroidManifest.xml' ':!settings.gradle' ':!build.gradle' ':!gradle.properties' ':!keyboard/**'
+          git diff --exit-code d0bd96fd7287d979e68dbd0aeafd9c90fcac8970 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/AndroidManifest.xml' ':!settings.gradle' ':!build.gradle' ':!gradle.properties' ':!keyboard/**'
+          git diff --exit-code 6314d1d122417e4b9c27dc45a78132b924768d61 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/AndroidManifest.xml' ':!settings.gradle' ':!build.gradle' ':!gradle.properties' ':!keyboard/**'
+          git diff --exit-code f7d4b0a3cbf6bb78905366ec41f5b026c64153a6 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/AndroidManifest.xml' ':!settings.gradle' ':!build.gradle' ':!gradle.properties' ':!keyboard/**'
+          git diff --exit-code dde34f2180b9cde3e9eb5a2b548c9a828580d787 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/AndroidManifest.xml' ':!settings.gradle' ':!build.gradle' ':!gradle.properties' ':!keyboard/**'
           mkdir -p /tmp/battery-spacing-test
           javac -d /tmp/battery-spacing-test app/src/main/java/com/samsung/colorstatusbar/BatterySpacing.java tests/BatterySpacingRegression.java
           java -cp /tmp/battery-spacing-test com.samsung.colorstatusbar.BatterySpacingRegression
@@ -39,6 +40,24 @@ jobs:
         run: |
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-35" "build-tools;35.0.0"
+      - name: Checkout pinned RainbowZhuyin TEST47
+        uses: actions/checkout@v4
+        with:
+          repository: tel24827177-afk/RainbowZhuyin
+          ref: 51c0be8ab563faa0e6792af044f4ddf1fb5839b8
+          path: keyboard-source
+          persist-credentials: false
+      - name: Verify keyboard source and generate offline dictionary
+        run: |
+          set -euo pipefail
+          test "$(git -C keyboard-source rev-parse HEAD)" = "51c0be8ab563faa0e6792af044f4ddf1fb5839b8"
+          mkdir -p "$RUNNER_TEMP/phrase-test"
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/phrase-test" keyboard-source/app/src/main/java/tw/rainbow/zhuyin/GooglePhraseBuffer.java keyboard-source/tools/GooglePhraseBufferTest.java
+          java -cp "$RUNNER_TEMP/phrase-test" tw.rainbow.zhuyin.GooglePhraseBufferTest
+          git init "$RUNNER_TEMP/mcbopomofo"
+          git -C "$RUNNER_TEMP/mcbopomofo" fetch --depth=1 https://github.com/openvanilla/McBopomofo.git b9487570054bda879448a53b2cb05cd0c68186ee
+          git -C "$RUNNER_TEMP/mcbopomofo" checkout --detach FETCH_HEAD
+          python3 keyboard-source/tools/build_zhuyin.py "$RUNNER_TEMP/mcbopomofo" keyboard-source/app/src/main/assets
       - name: Verify source artwork archive
         run: python3 tools/verify_test165_device_archive.py
       - name: Cache generated slim theme resources
@@ -112,22 +131,33 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-240.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-240.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='643' versionName='4.31-TEST240'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-241.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-241.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='644' versionName='4.31-TEST241'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-241.apk" AndroidManifest.xml > merged-manifest.txt
+          grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
+          grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
+          grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
+          grep -F 'com.samsung.colorstatusbar.v431test.gifshare' merged-manifest.txt
+          grep -F 'com.samsung.colorstatusbar.OverlayService' merged-manifest.txt
       - name: Verify slim APK resources and unchanged legacy compatibility
         run: |
           python3 - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-240.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-241.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
               assert z.testzip() is None
               names=set(z.namelist())
+              for n in ("zhuyin.tsv","zhuyin_next.tsv","McBopomofo-LICENSE.txt"):
+                  assert "assets/"+n in names, n
+              dex=[z.read(n) for n in names if n.startswith("classes") and n.endswith(".dex")]
+              for cls in (b"Ltw/rainbow/zhuyin/RainbowIme;",b"Ltw/rainbow/zhuyin/HandwritingPanel;",b"Ltw/rainbow/zhuyin/QwenVoice;",b"Ltw/rainbow/zhuyin/TranslationPanel;"):
+                  assert any(cls in d for d in dex), cls
               for group in ("glass_theme","stock_theme"):
                   actual={n for n in names if n.startswith("assets/"+group+"/") and n.endswith(".png")}
                   expected={"assets/"+group+"/"+("" if s=="glass" else s+"/")+k+".png" for s in styles for k in fixed}
@@ -149,6 +179,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-240
-          path: release/Fold8 Ultr七彩高級設定V431-240.apk
+          name: Fold8 Ultr七彩高級設定V431-241
+          path: release/Fold8 Ultr七彩高級設定V431-241.apk
           if-no-files-found: error

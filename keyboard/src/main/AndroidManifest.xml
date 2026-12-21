@@ -1,0 +1,18 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <queries><intent><action android:name="android.speech.RecognitionService"/></intent></queries>
+    <application>
+        <!-- One launcher only; settingsActivity remains accessible from Android input-method settings. -->
+        <activity android:name="tw.rainbow.zhuyin.SettingsActivity" android:label="Fold8 Ultr七彩高級注音鍵盤（整合版）" android:exported="true"/>
+        <service android:name="tw.rainbow.zhuyin.RainbowIme" android:label="Fold8 Ultr七彩高級注音鍵盤（整合版）" android:permission="android.permission.BIND_INPUT_METHOD" android:exported="true"><intent-filter><action android:name="android.view.InputMethod"/></intent-filter><meta-data android:name="android.view.im" android:resource="@xml/method"/></service>
+        <service android:name="tw.rainbow.zhuyin.TranslationUpdateJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
+        <activity android:name="tw.rainbow.zhuyin.TranslationModelsActivity" android:exported="false"/>
+        <provider android:name="tw.rainbow.zhuyin.GifShareProvider" android:authorities="${applicationId}.gifshare" android:exported="false" android:grantUriPermissions="true"/>
+        <activity android:name="tw.rainbow.zhuyin.ThemeActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"/>
+    </application>
+</manifest>

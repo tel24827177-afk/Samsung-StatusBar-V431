@@ -11,8 +11,8 @@ android {
         applicationId 'com.samsung.colorstatusbar.v431test'
         minSdk 26
         targetSdk 32
-        versionCode 643
-        versionName '4.31-TEST240'
+        versionCode 644
+        versionName '4.31-TEST241'
     }
 
     compileOptions {
@@ -38,3 +38,6 @@ android {
 
 android.sourceSets.main.res.srcDir(layout.buildDirectory.dir('generated/crystalIconPack/res'))
 android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/crystalIconPack/assets'))
+
+// Keep the existing application ID, signing, and target SDK for this first integration.
+dependencies { implementation project(':keyboard') }

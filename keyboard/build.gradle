@@ -1,0 +1,23 @@
+plugins { id 'com.android.library' }
+
+// The CI checkout pins the exact tested RainbowZhuyin TEST47 source.
+// No APK is embedded and the original keyboard repository is not modified.
+def upstream = rootProject.file('keyboard-source/app/src/main')
+android {
+    namespace 'tw.rainbow.zhuyin'
+    compileSdk 35
+    defaultConfig { minSdk 26 }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    sourceSets {
+        main {
+            java.srcDirs = [new File(upstream, 'java')]
+            res.srcDirs = [new File(upstream, 'res')]
+            assets.srcDirs = [new File(upstream, 'assets')]
+        }
+    }
+}
+dependencies {
+    implementation 'com.google.mlkit:digital-ink-recognition:19.0.0'
+    implementation 'com.google.mlkit:translate:17.0.3'
+    implementation 'com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.5'
+}

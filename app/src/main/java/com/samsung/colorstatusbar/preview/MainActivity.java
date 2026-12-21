@@ -10,6 +10,7 @@ public class MainActivity extends com.samsung.colorstatusbar.SettingsThemeActivi
  private void button(String label,View.OnClickListener f){Button b=new Button(this);b.setText(label);root.addView(b);b.setOnClickListener(f);}
  @Override public void onCreate(Bundle b){super.onCreate(b);p=getSharedPreferences("edge",0);p.edit().putBoolean("access_mode",true).putBoolean("v417_top_separate",false).putBoolean("v422_cover_joined",true).apply();ScrollView scroll=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(1);root.setPadding(24,24,24,40);scroll.addView(root);setContentView(scroll);
 
+ button("七彩注音鍵盤（TEST47 整合版）",v->startActivity(new Intent(this,tw.rainbow.zhuyin.SettingsActivity.class)));
  button("共用介面設定（淺色／深色／主題色）",v->showThemeSettings());
  button("七彩玻璃煙火主題中心（TEST187）",v->startActivity(new Intent(this,GlassThemeActivity.class)));
  button("七彩鎖屏時鐘（TEST187）",v->startActivity(new Intent(this,com.samsung.colorstatusbar.LockClockSettingsActivity.class)));
