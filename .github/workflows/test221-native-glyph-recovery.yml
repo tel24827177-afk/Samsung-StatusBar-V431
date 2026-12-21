@@ -1,7 +1,7 @@
-name: V4.31 TEST242 七彩高級設定＋七彩注音 TEST47 整合
+name: V4.31 TEST243 七彩高級設定＋七彩注音 TEST47 整合
 on:
   push:
-    branches: [test242-integrated-theme-toolbar]
+    branches: [test243-settings-theme-only]
     paths: ['.github/workflows/test221-native-glyph-recovery.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**', 'keyboard/**', 'settings.gradle', 'build.gradle', 'gradle.properties']
   workflow_dispatch:
 jobs:
@@ -58,7 +58,7 @@ jobs:
           git -C "$RUNNER_TEMP/mcbopomofo" fetch --depth=1 https://github.com/openvanilla/McBopomofo.git b9487570054bda879448a53b2cb05cd0c68186ee
           git -C "$RUNNER_TEMP/mcbopomofo" checkout --detach FETCH_HEAD
           python3 keyboard-source/tools/build_zhuyin.py "$RUNNER_TEMP/mcbopomofo" keyboard-source/app/src/main/assets
-      - name: Apply TEST242 integrated keyboard toolbar changes
+      - name: Apply TEST243 integrated keyboard toolbar changes
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -77,7 +77,19 @@ jobs:
           s=''.join(lines)
           assert 'add(tools,"⌄"' not in s
           assert 'dp(44)' in s
+          anchor='pref=getSharedPreferences("style",0);initPowerReceiver();'
+          assert s.count(anchor)==1
+          s=s.replace(anchor,'pref=getSharedPreferences("style",0);SharedSettingsAppearance.repairTest242Skin(this);initPowerReceiver();')
           p.write_text(s,encoding="utf-8")
+          for name in ("SettingsActivity","ThemeActivity","TranslationModelsActivity"):
+              page=p.with_name(name+".java")
+              original=page.read_text(encoding="utf-8")
+              anchor=name+" extends Activity {"
+              assert original.count(anchor)==1, name
+              page.write_text(original.replace(anchor,name+" extends SharedSettingsAppearance {"),encoding="utf-8")
+          common=Path("app/src/main/java/com/samsung/colorstatusbar/SettingsThemeActivity.java").read_text(encoding="utf-8")
+          assert 'syncKeyboardTheme' not in common
+          assert 'getSharedPreferences("style"' not in common
           PY
       - name: Verify source artwork archive
         run: python3 tools/verify_test165_device_archive.py
@@ -152,11 +164,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-242.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-242.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='645' versionName='4.31-TEST242'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-243.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-243.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='646' versionName='4.31-TEST243'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-242.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-243.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -168,7 +180,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-242.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-243.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -200,6 +212,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-242
-          path: release/Fold8 Ultr七彩高級設定V431-242.apk
+          name: Fold8 Ultr七彩高級設定V431-243
+          path: release/Fold8 Ultr七彩高級設定V431-243.apk
           if-no-files-found: error
