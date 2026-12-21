@@ -694,7 +694,7 @@ final class ShadeTextGradient {
     b.append("\n原廠視窗快取刷新：").append(nativeCacheRefreshes).append("；原廠節點變動：時鐘 ").append(nativeClockMoves).append("；日期 ").append(nativeDateMoves);
     for(Map.Entry<String,String> e:nativeBoundsReport.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
     if(!driftEvents.isEmpty()){
-    b.append("\nTEST237 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
+    b.append("\nTEST238 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
     for(String event:driftEvents)b.append("\n").append(event);
    }
    if(!lockTrace.isEmpty()){
@@ -702,9 +702,9 @@ final class ShadeTextGradient {
     for(Map.Entry<String,String> e:lockTrace.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
    }
    b.append("\n原廠數字樣本庫（記憶體／解鎖學習）：").append(digitInventory());
-   b.append("\nTEST237 內屏右側原廠字距方案：成功 ").append(rightBearingPlans).append("｜維持舊備援 ").append(rightBearingRejects);
-   b.append("\nTEST237 右側逐字實測校正：命中 ").append(rightMeasuredPlans).append("｜舊方案備援 ").append(rightMeasuredFallbacks).append("｜").append(rightMeasuredDetail);
-   b.append("\nTEST237 日期實測寬度分組：本次保存 ").append(dateVariantWrites).append("｜不同分組命中 ").append(dateVariantHits.size());
+   b.append("\nTEST238 內屏右側原廠字距方案：成功 ").append(rightBearingPlans).append("｜維持舊備援 ").append(rightBearingRejects);
+   b.append("\nTEST238 右側逐字實測校正：命中 ").append(rightMeasuredPlans).append("｜舊方案備援 ").append(rightMeasuredFallbacks).append("｜").append(rightMeasuredDetail);
+   b.append("\nTEST238 日期實測寬度分組：本次保存 ").append(dateVariantWrites).append("｜不同分組命中 ").append(dateVariantHits.size());
    b.append("\n原廠單字遮罩（本機保留／含不同方向樣本）：").append(persistentInventory()).append("｜樣本 ").append(savedDigits.size()).append("/").append(DIGIT_LIMIT);
    b.append("\n日期完整本機原廠輪廓：").append(dateMasks.size()).append("/").append(DATE_MASK_LIMIT)
     .append("｜啟動載入：").append(dateLoaded).append("｜本次保存：").append(dateWrites);
@@ -2077,9 +2077,14 @@ final class ShadeTextGradient {
   private final android.graphics.ColorMatrixColorFilter rightClockEdgeFilter=new android.graphics.ColorMatrixColorFilter(new float[]{
    1,0,0,0,0, 0,1,0,0,0, 0,0,1,0,0, 0,0,0,1.18f,0
   });
-  private void drawRightClockRefinedMask(Canvas canvas,Bitmap mask,Rect crop,RectF dest){
+  // TEST238: a small additional alpha-only correction for the reported 0/1/2 edges.
+  // Keep the accepted TEST237 positions, ink bounds, baseline and all other digits.
+  private final android.graphics.ColorMatrixColorFilter rightClock012EdgeFilter=new android.graphics.ColorMatrixColorFilter(new float[]{
+   1,0,0,0,0, 0,1,0,0,0, 0,0,1,0,0, 0,0,0,1.24f,0
+  });
+  private void drawRightClockRefinedMask(Canvas canvas,Bitmap mask,Rect crop,RectF dest,char digit){
    android.graphics.ColorFilter prior=p.getColorFilter();
-   p.setColorFilter(rightClockEdgeFilter);
+   p.setColorFilter(digit=='0'||digit=='1'||digit=='2'?rightClock012EdgeFilter:rightClockEdgeFilter);
    try{canvas.drawBitmap(mask,crop,dest,p);}finally{p.setColorFilter(prior);}
   }
   // Distribute the width residual according to measured cell-center distances,
@@ -2317,14 +2322,15 @@ final class ShadeTextGradient {
    RectF painted=new RectF();for(ClockSlice slice:rightPlan)painted.union(slice.dest);
    int layer=canvas.saveLayer(0,0,w,h,null);
    p.setShader(null);p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setFilterBitmap(false);
-   for(ClockSlice slice:rightPlan){
-    if(rightMeasuredPlan&&createdLocked&&locked())drawRightClockRefinedMask(canvas,slice.mask,slice.crop,slice.dest);
+   for(int i=0;i<rightPlan.size();i++){
+    ClockSlice slice=rightPlan.get(i);
+    if(rightMeasuredPlan&&createdLocked&&locked())drawRightClockRefinedMask(canvas,slice.mask,slice.crop,slice.dest,value.charAt(i));
     else drawRightRefinedMask(canvas,slice.mask,slice.crop,slice.dest);
    }
    spec.paint(p,Color.WHITE,painted.left,painted.top,painted.width(),painted.height(),0);
    p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
    canvas.drawRect(0,0,w,h,p);p.setXfermode(null);p.setShader(null);canvas.restoreToCount(layer);
-   setRoute(rightMeasuredPlan?"內屏右側原廠字形／逐字實測／微距與透明邊緣精修":"內屏右側原廠字形／TEST235備援");driftDraw(this,painted);
+   setRoute(rightMeasuredPlan?"內屏右側原廠字形／逐字實測／012透明邊緣精修":"內屏右側原廠字形／TEST235備援");driftDraw(this,painted);
    if(isShown()&&getWindowVisibility()==View.VISIBLE)postInvalidateDelayed(spec.animated()?80L:1000L);
    return true;
   }
