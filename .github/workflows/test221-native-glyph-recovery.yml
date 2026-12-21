@@ -1,7 +1,7 @@
-name: V4.31 TEST244 七彩高級設定＋七彩注音 TEST47 整合
+name: V4.31 TEST245 七彩高級設定＋七彩注音 TEST47 整合
 on:
   push:
-    branches: [test244-organized-settings]
+    branches: [test245-unified-color-picker]
     paths: ['.github/workflows/test221-native-glyph-recovery.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**', 'keyboard/**', 'settings.gradle', 'build.gradle', 'gradle.properties']
   workflow_dispatch:
 jobs:
@@ -58,7 +58,7 @@ jobs:
           git -C "$RUNNER_TEMP/mcbopomofo" fetch --depth=1 https://github.com/openvanilla/McBopomofo.git b9487570054bda879448a53b2cb05cd0c68186ee
           git -C "$RUNNER_TEMP/mcbopomofo" checkout --detach FETCH_HEAD
           python3 keyboard-source/tools/build_zhuyin.py "$RUNNER_TEMP/mcbopomofo" keyboard-source/app/src/main/assets
-      - name: Apply TEST244 integrated keyboard toolbar changes
+      - name: Apply TEST245 integrated keyboard toolbar changes
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -137,7 +137,38 @@ jobs:
           replace(p,'l.addView(e);\n    }','l.addView(e);\n tw.rainbow.zhuyin.SettingsGroups.group(l,"1. 啟用七彩注音輸入法","+啟用與切換輸入法","智慧省電","智慧省電","按鍵音效","按鍵音效與震動","整體七彩外框","七彩外框・速度與亮度","內螢幕鍵盤高度","內外螢幕鍵盤尺寸及留白","退格長按啟動時間","退格與按鍵間距・字體大小","記憶上次使用的鍵盤模式","輸入習慣與英文數字列","🎨 鍵盤主題","鍵盤主題・背景・按鍵色盤","內螢幕手寫區高度","注音聯想及手寫設定","國際鍵盤：","國際鍵盤與 Google 翻譯","GIF 網路圖庫","GIF 圖庫與 API 金鑰","語音：","AI 語音及模型管理","Google 語音連續辨識","Google 語音與麥克風權限");\n    }')
           p=kb/"ThemeActivity.java"
           group(p,'label(page,"照片只儲存在七彩注音的私人空間，不會上傳。原本七彩設定和下載模型不受影響。",13);',"page","tw.rainbow.zhuyin",["＋ 三星相簿","+目前主題與相簿背景","我的主題（長按可刪除）","我的收藏主題","內建主題 · 20 款","+內建 20 款主題"])
-          print("TEST244 settings grouping source patch complete")
+          print("TEST245 settings grouping source patch complete")
+          PY
+      - name: Unify all custom color pickers
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          base=Path("app/src/main/java/com/samsung/colorstatusbar")
+          kb=Path("keyboard-source/app/src/main/java/tw/rainbow/zhuyin")
+          def replace(p,old,new):
+              s=p.read_text(encoding="utf-8")
+              assert s.count(old)==1,(str(p),old,s.count(old))
+              p.write_text(s.replace(old,new),encoding="utf-8")
+          def between(p,start,end,new):
+              s=p.read_text(encoding="utf-8")
+              assert s.count(start)==1,(str(p),start,s.count(start))
+              a=s.index(start);b=s.index(end,a+len(start))
+              p.write_text(s[:a]+new+"\n"+s[b:],encoding="utf-8")
+          (kb/"ColorPicker.java").write_text("package tw.rainbow.zhuyin;\n\nimport android.app.AlertDialog;\nimport android.content.Context;\nimport android.graphics.Color;\nimport android.text.Editable;\nimport android.text.TextWatcher;\nimport android.view.Gravity;\nimport android.view.View;\nimport android.view.WindowManager;\nimport android.widget.*;\nimport java.util.function.IntConsumer;\nimport java.util.function.BiConsumer;\n\n/** Same 36-color picker used by all integrated settings; opacity is opt-in. */\npublic final class ColorPicker {\n    private final SeekBar[] bars = new SeekBar[3];\n    private final TextView[] labels = new TextView[3];\n    private final EditText hex;\n    private final TextView preview;\n    private final AlertDialog dialog;\n    private final SeekBar alphaBar;\n    private final TextView alphaLabel;\n    private boolean syncing;\n    private int selected, opacity;\n    public ColorPicker(Context context, String title, int original, int defaultColor, IntConsumer save) {\n        this(context,title,original,defaultColor,100,100,false,(color,alpha)->save.accept(color));\n    }\n    public ColorPicker(Context context, String title, int original, int defaultColor,\n            int originalOpacity, int defaultOpacity, boolean showOpacity, BiConsumer<Integer,Integer> save) {\n        int unit = Math.max(1,Math.round(4 * context.getResources().getDisplayMetrics().density));\n        opacity=Math.max(0,Math.min(100,originalOpacity));\n        LinearLayout panel = new LinearLayout(context);\n        panel.setOrientation(LinearLayout.VERTICAL);\n        panel.setPadding(unit*4,unit,unit*4,unit);\n        ScrollView scroll = new ScrollView(context);\n        scroll.addView(panel);\n        preview = new TextView(context);\n        preview.setGravity(Gravity.CENTER);\n        preview.setTextSize(18);\n        panel.addView(preview,-1,unit*12);\n        for(int row=0;row<6;row++){\n            LinearLayout line = new LinearLayout(context);\n            panel.addView(line);\n            for(int col=0;col<6;col++){\n                int color = row==5 ? Color.rgb(col*51,col*51,col*51)\n                        : Color.HSVToColor(new float[]{col*60+(row%2)*30,\n                            row<2 ? .45f : 1f, row==4 ? .62f : 1f});\n                View tile = new View(context);\n                tile.setContentDescription(code(color));\n                tile.setBackgroundColor(color);\n                tile.setOnClickListener(v->update(color,true));\n                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,unit*10,1);\n                lp.setMargins(unit/2,unit/2,unit/2,unit/2);\n                line.addView(tile,lp);\n            }\n        }\n        hex = new EditText(context);\n        hex.setHint(\"#RRGGBB\");\n        hex.setSingleLine();\n        hex.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);\n        panel.addView(hex);\n        for(int i=0;i<3;i++){\n            LinearLayout line = new LinearLayout(context);\n            line.setGravity(Gravity.CENTER_VERTICAL);\n            labels[i]=new TextView(context);\n            line.addView(labels[i],unit*16,-2);\n            bars[i]=new SeekBar(context);\n            bars[i].setMax(255);\n            bars[i].setContentDescription(\"RGB\".substring(i,i+1));\n            line.addView(bars[i],new LinearLayout.LayoutParams(0,unit*12,1));\n            panel.addView(line);\n            bars[i].setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){\n                public void onStartTrackingTouch(SeekBar bar){}\n                public void onStopTrackingTouch(SeekBar bar){}\n                public void onProgressChanged(SeekBar bar,int progress,boolean user){\n                    if(user&&!syncing)update(Color.rgb(bars[0].getProgress(),\n                            bars[1].getProgress(),bars[2].getProgress()),true);\n                }\n            });\n        }\n        if(showOpacity){\n            LinearLayout row=new LinearLayout(context);row.setGravity(Gravity.CENTER_VERTICAL);\n            alphaLabel=new TextView(context);row.addView(alphaLabel,new LinearLayout.LayoutParams(unit*24,-2));\n            alphaBar=new SeekBar(context);alphaBar.setMax(100);alphaBar.setContentDescription(\"透明度\");\n            row.addView(alphaBar,new LinearLayout.LayoutParams(0,unit*12,1));panel.addView(row);\n            alphaBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){\n                public void onStartTrackingTouch(SeekBar bar){}\n                public void onStopTrackingTouch(SeekBar bar){}\n                public void onProgressChanged(SeekBar bar,int progress,boolean user){\n                    if(user&&!syncing){opacity=100-progress;update(selected,true);}\n                }\n            });\n        }else{alphaBar=null;alphaLabel=null;}\n        LinearLayout reset = new LinearLayout(context);\n        panel.addView(reset);\n        Button restore = new Button(context);\n        restore.setText(\"還原原色\");\n        restore.setOnClickListener(v->{opacity=Math.max(0,Math.min(100,originalOpacity));update(original,true);});\n        reset.addView(restore,new LinearLayout.LayoutParams(0,-2,1));\n        Button defaults = new Button(context);\n        defaults.setText(\"恢復預設色\");\n        defaults.setOnClickListener(v->{opacity=Math.max(0,Math.min(100,defaultOpacity));update(defaultColor,true);});\n        reset.addView(defaults,new LinearLayout.LayoutParams(0,-2,1));\n        dialog = new AlertDialog.Builder(context).setTitle(title).setView(scroll)\n                .setNegativeButton(\"取消\",null)\n                .setPositiveButton(\"儲存\",(d,w)->save.accept(selected,opacity)).show();\n        hex.addTextChangedListener(new TextWatcher(){\n            public void beforeTextChanged(CharSequence s,int start,int count,int after){}\n            public void onTextChanged(CharSequence s,int start,int before,int count){}\n            public void afterTextChanged(Editable value){\n                if(syncing)return;\n                String input=value.toString().trim();\n                if(input.matches(\"#?[0-9a-fA-F]{6}\")){\n                    update(Color.parseColor(input.startsWith(\"#\")?input:\"#\"+input),false);\n                }else{\n                    hex.setError(\"請輸入六位色碼，例如 #00EAFF\");\n                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);\n                }\n            }\n        });\n        update(original,true);\n        if(dialog.getWindow()!=null)dialog.getWindow().setSoftInputMode(\n            WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);\n    }\n    public static String code(int color){return String.format(java.util.Locale.ROOT,\"#%06X\",color&0xffffff);}\n    private void update(int color,boolean writeHex){\n        syncing=true;\n        selected=color|0xff000000;\n        int display=selected;\n        if(alphaBar!=null){\n            float a=opacity/100f;\n            display=Color.rgb(Math.round(Color.red(selected)*a+199*(1-a)),Math.round(Color.green(selected)*a+199*(1-a)),Math.round(Color.blue(selected)*a+199*(1-a)));\n            alphaBar.setProgress(100-opacity);\n            alphaLabel.setText(\"透明度 \"+(100-opacity)+\"%\");\n        }\n        preview.setBackgroundColor(display);\n        preview.setTextColor(Color.luminance(display)>.18 ? Color.BLACK : Color.WHITE);\n        preview.setText(code(selected));\n        for(int i=0;i<3;i++){\n            int value=(selected>>(16-i*8))&255;\n            bars[i].setProgress(value);\n            labels[i].setText(\"RGB\".charAt(i)+\"  \"+value);\n        }\n        if(writeHex)hex.setText(code(selected));\n        hex.setError(null);\n        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);\n        syncing=false;\n    }\n}\n",encoding="utf-8")
+          p=base/"StatusBarSettingsActivity.java"
+          between(p,'        LinearLayout palette = new LinearLayout(this);','        colorPreview = new View(this);',"        hexField = new EditText(this);\n        Button selectColor = new Button(this);\n        selectColor.setText(\"開啟自訂色盤（36 色／RGB）\");\n        root.addView(selectColor);\n        selectColor.setOnClickListener(v -> {\n            final int at=colorTarget.getSelectedItemPosition();\n            if(at<0||at>=COLOR_KEYS.length)return;\n            new tw.rainbow.zhuyin.ColorPicker(this,COLOR_NAMES[at],getIndividualColor(settings,at),DEFAULT_COLORS[at],color->{\n                settings.edit().putInt(COLOR_KEYS[at],color).apply();\n                if(colorTarget.getSelectedItemPosition()==at){\n                    hexField.setText(tw.rainbow.zhuyin.ColorPicker.code(color));\n                    refreshPreview();\n                }\n            });\n        });")
+          between(p,' private void showColorPicker(String key,String label,int def,Button target){',' private int blendPreview('," private void showColorPicker(String key,String label,int def,Button target){\n  boolean backdrop=\"shade_text_backdrop\".equals(key);\n  int originalOpacity=backdrop?Math.max(0,Math.min(100,settings.getInt(\"shade_text_backdrop_opacity\",0))):100;\n  new tw.rainbow.zhuyin.ColorPicker(this,label,settings.getInt(key,def),def,originalOpacity,backdrop?0:100,backdrop,(color,opacity)->{\n   SharedPreferences.Editor edit=settings.edit().putInt(key,color);\n   if(backdrop)edit.putInt(\"shade_text_backdrop_opacity\",opacity);\n   edit.apply();\n   if(backdrop)backdropButton(target,label,color,opacity);else colorButton(target,label,color);\n   refreshPreview();\n  });\n }")
+          replace(p,"再點色塊／輸入 #RRGGBB 儲存","再開啟共用 36 色盤選色並儲存")
+          p=base/"LockClockSettingsActivity.java"
+          between(p,' private void showColorPicker(String key,String label,int def,Button target){',' private int contrast('," private void showColorPicker(String key,String label,int def,Button target){\n  new tw.rainbow.zhuyin.ColorPicker(this,label,p.getInt(key,def),def,color->{\n   p.edit().putInt(key,color).apply();colorButton(target,label,color);preview.invalidate();\n  });\n }")
+          p=base/"preview/MainActivity.java"
+          between(p,' private void showRgbPicker(int slot,LinearLayout swatches){',' private void addEdgeGradientSettings(){'," private void showRgbPicker(int slot,LinearLayout swatches){\n  new tw.rainbow.zhuyin.ColorPicker(this,\"自訂第 \"+(slot+1)+\" 色\",p.getInt(\"multi_color_\"+slot,DEFAULT_MULTI[slot]),DEFAULT_MULTI[slot],color->{\n   if(!p.edit().putInt(\"multi_color_\"+slot,color).putInt(\"mode\",-2).putLong(\"palette_refresh_token\",System.nanoTime()).commit()){\n    Toast.makeText(this,\"儲存失敗，請再試一次\",Toast.LENGTH_LONG).show();return;\n   }\n   colorPicker.setSelection(1);populateSwatches(swatches,p.getInt(\"multi_count\",3));refresh();\n  });\n }")
+          between(p,' private void showColorPicker(String key,String label,int def,Button target){',' private int contrast('," private void showColorPicker(String key,String label,int def,Button target){\n  new tw.rainbow.zhuyin.ColorPicker(this,label,p.getInt(key,def),def,color->{\n   p.edit().putInt(key,color).apply();colorButton(target,label,color);refresh();\n  });\n }")
+          p=base/"SettingsThemeActivity.java"
+          between(p,' private void customTheme(){','\n}'," private void customTheme(){\n  new tw.rainbow.zhuyin.ColorPicker(this,\"自訂介面主題顏色\",accent==0?0xff087e80:accent,0xff087e80,color->{\n   appearance.edit().putInt(\"accent\",color).apply();recreate();\n  });\n }")
+          p=base/"preview/WallpaperEditorActivity.java"
+          between(p,'    private void chooseColor(){','    private void changed(){',"    private void chooseColor(){\n        new tw.rainbow.zhuyin.ColorPicker(this,\"自訂背景顏色\",fillColor,0xffaaaaaa,color->{\n            fillColor=color;fillMode=3;changed();\n        });\n    }")
+          print("TEST245 shared picker installed in keyboard and all six application color entry paths")
           PY
       - name: Verify source artwork archive
         run: python3 tools/verify_test165_device_archive.py
@@ -212,11 +243,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-244.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-244.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='647' versionName='4.31-TEST244'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-245.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-245.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='648' versionName='4.31-TEST245'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-244.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-245.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -228,7 +259,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-244.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-245.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -260,6 +291,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-244
-          path: release/Fold8 Ultr七彩高級設定V431-244.apk
+          name: Fold8 Ultr七彩高級設定V431-245
+          path: release/Fold8 Ultr七彩高級設定V431-245.apk
           if-no-files-found: error
