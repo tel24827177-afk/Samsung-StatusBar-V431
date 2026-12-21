@@ -1,7 +1,7 @@
-name: V4.31 TEST224 外屏日期首次鎖屏修正
+name: V4.31 TEST225 內外屏首次鎖屏原廠字形
 on:
   push:
-    branches: [test224-cover-date-cold-start]
+    branches: [test225-native-glyph-cold-start]
     paths: ['.github/workflows/test221-native-glyph-recovery.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**']
   workflow_dispatch:
 jobs:
@@ -25,7 +25,7 @@ jobs:
       - name: Preserve unrelated status bar, resources and flashlight
         run: |
           git diff --exit-code d02c51ef0465dc145b3776d937c446a86f1b89dd HEAD -- torch app/src/main/res/xml app/src/main/java ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/LockClockSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java'
-          git diff --exit-code c8e53e62785638b82d5400a2a8aa957d75726ab8 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java'
+          git diff --exit-code 0c2b09dd8d336b6e2f07234e6e5fd9afaeb07e29 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java'
           git diff --exit-code 60d43656e92e7bd419a6b34451201dc982b0841d HEAD -- iconpacks tools torch ':!tools/prune_test167_main_assets.py'
           mkdir -p /tmp/battery-spacing-test
           javac -d /tmp/battery-spacing-test app/src/main/java/com/samsung/colorstatusbar/BatterySpacing.java tests/BatterySpacingRegression.java
@@ -107,9 +107,9 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-224.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-224.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='627' versionName='4.31-TEST224'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-225.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-225.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='628' versionName='4.31-TEST225'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
       - name: Verify slim APK resources and unchanged legacy compatibility
         run: |
@@ -117,7 +117,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-224.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-225.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -144,6 +144,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-224
-          path: release/Fold8 Ultr七彩高級設定V431-224.apk
+          name: Fold8 Ultr七彩高級設定V431-225
+          path: release/Fold8 Ultr七彩高級設定V431-225.apk
           if-no-files-found: error
