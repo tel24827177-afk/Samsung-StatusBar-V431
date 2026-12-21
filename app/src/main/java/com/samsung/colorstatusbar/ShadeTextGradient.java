@@ -147,8 +147,9 @@ final class ShadeTextGradient {
   DateMask best=null;float error=Float.MAX_VALUE;String hit=null;
   for(int d=-4;d<=4;d++){
    String key=dateVariantKey(inner,quick,box,value,center+d);
-   DateMask v=dateMasks.get(key);
-   if(v==null&&inner&&quick){key=rightDateVariantKey(box,value,center+d);v=dateMasks.get(key);}
+   DateMask v=null;
+   if(inner&&quick){String nativeKey=rightDateVariantKey(box,value,center+d);v=dateMasks.get(nativeKey);if(v!=null)key=nativeKey;}
+   if(v==null)v=dateMasks.get(key);
    if(v==null)continue;
    float e=Math.abs(v.lineWidth-target);
    if(e<error){error=e;best=v;hit=key;}
@@ -691,7 +692,7 @@ final class ShadeTextGradient {
     b.append("\n原廠視窗快取刷新：").append(nativeCacheRefreshes).append("；原廠節點變動：時鐘 ").append(nativeClockMoves).append("；日期 ").append(nativeDateMoves);
     for(Map.Entry<String,String> e:nativeBoundsReport.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
     if(!driftEvents.isEmpty()){
-    b.append("\nTEST232 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
+    b.append("\nTEST233 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
     for(String event:driftEvents)b.append("\n").append(event);
    }
    if(!lockTrace.isEmpty()){
@@ -699,8 +700,8 @@ final class ShadeTextGradient {
     for(Map.Entry<String,String> e:lockTrace.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
    }
    b.append("\n原廠數字樣本庫（記憶體／解鎖學習）：").append(digitInventory());
-   b.append("\nTEST232 內屏右側原廠字距方案：成功 ").append(rightBearingPlans).append("｜維持舊備援 ").append(rightBearingRejects);
-   b.append("\nTEST232 日期實測寬度分組：本次保存 ").append(dateVariantWrites).append("｜不同分組命中 ").append(dateVariantHits.size());
+   b.append("\nTEST233 內屏右側原廠字距方案：成功 ").append(rightBearingPlans).append("｜維持舊備援 ").append(rightBearingRejects);
+   b.append("\nTEST233 日期實測寬度分組：本次保存 ").append(dateVariantWrites).append("｜不同分組命中 ").append(dateVariantHits.size());
    b.append("\n原廠單字遮罩（本機保留／含不同方向樣本）：").append(persistentInventory()).append("｜樣本 ").append(savedDigits.size()).append("/").append(DIGIT_LIMIT);
    b.append("\n日期完整本機原廠輪廓：").append(dateMasks.size()).append("/").append(DATE_MASK_LIMIT)
     .append("｜啟動載入：").append(dateLoaded).append("｜本次保存：").append(dateWrites);
@@ -2056,6 +2057,17 @@ final class ShadeTextGradient {
    canvas.drawBitmap(mask,crop,dest,p);
    p.setColorFilter(prior);
   }
+  // TEST233: modest alpha-only correction of existing ink in the estimated right header.
+  // No dilation, extra draw, or absolute offset. Exact live masks remain unchanged.
+  private final android.graphics.ColorMatrixColorFilter rightEdgeFilter=new android.graphics.ColorMatrixColorFilter(new float[]{
+   1,0,0,0,0, 0,1,0,0,0, 0,0,1,0,0, 0,0,0,1.12f,0
+  });
+  private void drawRightRefinedMask(Canvas canvas,Bitmap mask,Rect crop,RectF dest){
+   android.graphics.ColorFilter prior=p.getColorFilter();
+   p.setColorFilter(rightEdgeFilter);
+   canvas.drawBitmap(mask,crop,dest,p);
+   p.setColorFilter(prior);
+  }
   // TEST231: choose the combination whose measured advances agree with the
   // live node width. Persist only individual digits, never a clock sequence.
   private final class ClockLayoutChoice {
@@ -2157,7 +2169,7 @@ final class ShadeTextGradient {
     float x=0,previousRight=-1;RectF painted=new RectF();
     ArrayList<ClockSlice> slices=new ArrayList<>();boolean valid=true;
     for(int i=0;i<choice.digits.size();i++){
-     NativeDigit measured=choice.digits.get(i),nativeDigit=rightNativeDigit(value,i,measured,h);
+     NativeDigit measured=choice.digits.get(i),nativeDigit=tier<2?measured:rightNativeDigit(value,i,measured,h);
      float start=x*scale,end=(x+measured.cw)*scale;
      float width=nativeDigit.mask.getWidth(),height=nativeDigit.mask.getHeight();
      // Preserve each glyph at its native pixel width and height. The
@@ -2165,13 +2177,15 @@ final class ShadeTextGradient {
      float left=(x+measured.cx+measured.mask.getWidth()*.5f)*scale-width*.5f;
      if(width>end-start+1f){valid=false;break;}
      left=Math.max(start,Math.min(left,end-width));
-     float top=nativeDigit==measured?measured.cy:nativeDigit.top;
+     // TEST233: keep native ink on the pixel grid rather than fractionally shifting its edge.
+     left=Math.max(0f,Math.min(w-width,Math.round(left)));
+     float top=Math.round(nativeDigit==measured?measured.cy:nativeDigit.top);
      RectF dest=new RectF(left,top,left+width,top+height);
      if(dest.isEmpty()||!new RectF(0,0,w,h).contains(dest)||dest.left<previousRight-.1f){valid=false;break;}
      slices.add(new ClockSlice(nativeDigit.mask,new Rect(0,0,nativeDigit.mask.getWidth(),nativeDigit.mask.getHeight()),dest));
      painted.union(dest);previousRight=dest.right;x+=measured.cw;
     }
-    float cost=choice.cost+Math.abs(choice.width-w)*4+tier*5;
+    float cost=choice.cost+Math.abs(choice.width-w)*6+(tier==2?40:tier*3);
     if(valid&&slices.size()==value.length()&&painted.height()>=h*.40f&&painted.height()<=h*.75f&&cost<bestCost){
      best=slices;bestCost=cost;
     }
@@ -2189,11 +2203,11 @@ final class ShadeTextGradient {
    RectF painted=new RectF();for(ClockSlice slice:rightPlan)painted.union(slice.dest);
    int layer=canvas.saveLayer(0,0,w,h,null);
    p.setShader(null);p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setFilterBitmap(false);
-   for(ClockSlice slice:rightPlan)drawCoveredMask(canvas,slice.mask,slice.crop,slice.dest);
+   for(ClockSlice slice:rightPlan)drawRightRefinedMask(canvas,slice.mask,slice.crop,slice.dest);
    spec.paint(p,Color.WHITE,painted.left,painted.top,painted.width(),painted.height(),0);
    p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
    canvas.drawRect(0,0,w,h,p);p.setXfermode(null);p.setShader(null);canvas.restoreToCount(layer);
-   setRoute("內屏右側原廠字形／實測字距保留");driftDraw(this,painted);
+   setRoute("內屏右側原廠字形／獨立字距優先／像素對齊");driftDraw(this,painted);
    if(isShown()&&getWindowVisibility()==View.VISIBLE)postInvalidateDelayed(spec.animated()?80L:1000L);
    return true;
   }
@@ -2344,18 +2358,24 @@ final class ShadeTextGradient {
   if(sx<.95f||sx>1.05f||sy<.98f||sy>1.02f){dateReadStatus(inner,quick,"現場比例不相容 "+line.width()+"x"+line.height());return false;}
   RectF fit=new RectF(line.left+sample.dx*sx,line.top+sample.dy*sy,
    line.left+(sample.dx+sample.mask.getWidth())*sx,line.top+(sample.dy+sample.mask.getHeight())*sy);
-  if((inner&&quick&&variant&&Math.abs(line.width()-sample.lineWidth)<=2f)
+  if((inner&&quick&&variant&&Math.abs(line.width()-sample.lineWidth)<=4f)
     ||(!variant&&Math.abs(line.width()-sample.lineWidth)<=3f)
     ||(variant&&Math.abs(line.width()-sample.lineWidth)<=.5f)){
    float left=line.left+sample.dx,top=line.top+sample.dy;
-   fit.set(left,top,Math.min(line.right+1,left+sample.mask.getWidth()),top+sample.mask.getHeight());
+   fit.set(left,top,inner&&quick&&variant?left+sample.mask.getWidth():Math.min(line.right+1,left+sample.mask.getWidth()),top+sample.mask.getHeight());
   }
   if(fit.right>w&&fit.right-w<=3f)fit.right=w;
   if(fit.left<0&&fit.left>=-1f)fit.left=0;
   if(fit.isEmpty()||!new RectF(0,0,w,h).contains(fit)||!coverDateInkFits(line,fit)){dateReadStatus(inner,quick,"映射輪廓未通過驗證 "+fit.toShortString()+"／字元"+line.toShortString());return false;}
   int layer=canvas.saveLayer(0,0,w,h,null);
   p.setShader(null);p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setFilterBitmap(true);
-  drawCoveredMask(canvas,sample.mask,new Rect(0,0,sample.mask.getWidth(),sample.mask.getHeight()),fit);
+  if(inner&&quick){
+   if(Math.abs(fit.width()-sample.mask.getWidth())<.01f&&Math.abs(fit.height()-sample.mask.getHeight())<.01f){
+    float left=Math.round(fit.left),top=Math.round(fit.top);
+    if(left>=0&&top>=0&&left+sample.mask.getWidth()<=w&&top+sample.mask.getHeight()<=h){fit.set(left,top,left+sample.mask.getWidth(),top+sample.mask.getHeight());p.setFilterBitmap(false);}
+   }
+   drawRightRefinedMask(canvas,sample.mask,new Rect(0,0,sample.mask.getWidth(),sample.mask.getHeight()),fit);
+  }else drawCoveredMask(canvas,sample.mask,new Rect(0,0,sample.mask.getWidth(),sample.mask.getHeight()),fit);
   p.setFilterBitmap(false);spec.paint(p,Color.WHITE,fit.left,fit.top,fit.width(),fit.height(),0);
   p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
   canvas.drawRect(0,0,w,h,p);p.setXfermode(null);p.setShader(null);canvas.restoreToCount(layer);
