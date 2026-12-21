@@ -10,7 +10,7 @@ android {
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     sourceSets {
         main {
-            java.srcDirs = [new File(upstream, 'java')]
+            java.srcDirs = [new File(upstream, 'java'), 'src/main/java']
             res.srcDirs = [new File(upstream, 'res')]
             assets.srcDirs = [new File(upstream, 'assets')]
         }
