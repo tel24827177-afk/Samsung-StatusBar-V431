@@ -692,7 +692,7 @@ final class ShadeTextGradient {
     b.append("\n原廠視窗快取刷新：").append(nativeCacheRefreshes).append("；原廠節點變動：時鐘 ").append(nativeClockMoves).append("；日期 ").append(nativeDateMoves);
     for(Map.Entry<String,String> e:nativeBoundsReport.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
     if(!driftEvents.isEmpty()){
-    b.append("\nTEST233 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
+    b.append("\nTEST234 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
     for(String event:driftEvents)b.append("\n").append(event);
    }
    if(!lockTrace.isEmpty()){
@@ -700,8 +700,8 @@ final class ShadeTextGradient {
     for(Map.Entry<String,String> e:lockTrace.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
    }
    b.append("\n原廠數字樣本庫（記憶體／解鎖學習）：").append(digitInventory());
-   b.append("\nTEST233 內屏右側原廠字距方案：成功 ").append(rightBearingPlans).append("｜維持舊備援 ").append(rightBearingRejects);
-   b.append("\nTEST233 日期實測寬度分組：本次保存 ").append(dateVariantWrites).append("｜不同分組命中 ").append(dateVariantHits.size());
+   b.append("\nTEST234 內屏右側原廠字距方案：成功 ").append(rightBearingPlans).append("｜維持舊備援 ").append(rightBearingRejects);
+   b.append("\nTEST234 日期實測寬度分組：本次保存 ").append(dateVariantWrites).append("｜不同分組命中 ").append(dateVariantHits.size());
    b.append("\n原廠單字遮罩（本機保留／含不同方向樣本）：").append(persistentInventory()).append("｜樣本 ").append(savedDigits.size()).append("/").append(DIGIT_LIMIT);
    b.append("\n日期完整本機原廠輪廓：").append(dateMasks.size()).append("/").append(DATE_MASK_LIMIT)
     .append("｜啟動載入：").append(dateLoaded).append("｜本次保存：").append(dateWrites);
@@ -2179,7 +2179,9 @@ final class ShadeTextGradient {
      left=Math.max(start,Math.min(left,end-width));
      // TEST233: keep native ink on the pixel grid rather than fractionally shifting its edge.
      left=Math.max(0f,Math.min(w-width,Math.round(left)));
-     float top=Math.round(nativeDigit==measured?measured.cy:nativeDigit.top);
+     // TEST234: top is measured in node-local pixels, cy is cell-relative.
+     // Avoid losing the source cell's vertical offset during reconstruction.
+     float top=nativeDigit.top;
      RectF dest=new RectF(left,top,left+width,top+height);
      if(dest.isEmpty()||!new RectF(0,0,w,h).contains(dest)||dest.left<previousRight-.1f){valid=false;break;}
      slices.add(new ClockSlice(nativeDigit.mask,new Rect(0,0,nativeDigit.mask.getWidth(),nativeDigit.mask.getHeight()),dest));
@@ -2207,7 +2209,7 @@ final class ShadeTextGradient {
    spec.paint(p,Color.WHITE,painted.left,painted.top,painted.width(),painted.height(),0);
    p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
    canvas.drawRect(0,0,w,h,p);p.setXfermode(null);p.setShader(null);canvas.restoreToCount(layer);
-   setRoute("內屏右側原廠字形／獨立字距優先／像素對齊");driftDraw(this,painted);
+   setRoute("內屏右側原廠字形／實測節點基線／像素對齊");driftDraw(this,painted);
    if(isShown()&&getWindowVisibility()==View.VISIBLE)postInvalidateDelayed(spec.animated()?80L:1000L);
    return true;
   }
@@ -2358,6 +2360,7 @@ final class ShadeTextGradient {
   if(sx<.95f||sx>1.05f||sy<.98f||sy>1.02f){dateReadStatus(inner,quick,"現場比例不相容 "+line.width()+"x"+line.height());return false;}
   RectF fit=new RectF(line.left+sample.dx*sx,line.top+sample.dy*sy,
    line.left+(sample.dx+sample.mask.getWidth())*sx,line.top+(sample.dy+sample.mask.getHeight())*sy);
+  RectF scaledFit=new RectF(fit);
   if((inner&&quick&&variant&&Math.abs(line.width()-sample.lineWidth)<=4f)
     ||(!variant&&Math.abs(line.width()-sample.lineWidth)<=3f)
     ||(variant&&Math.abs(line.width()-sample.lineWidth)<=.5f)){
@@ -2366,6 +2369,20 @@ final class ShadeTextGradient {
   }
   if(fit.right>w&&fit.right-w<=3f)fit.right=w;
   if(fit.left<0&&fit.left>=-1f)fit.left=0;
+  // TEST234: estimated right header may be 1-4 pixels narrower than the saved crop.
+  // If native-size placement fails, retry the verified proportional mapping,
+  // then a tightly bounded horizontal fit. Never loosen validation globally.
+  boolean rightAdjusted=false;
+  if(inner&&quick&&variant&&!coverDateInkFits(line,fit)&&Math.abs(line.width()-sample.lineWidth)<=4f){
+   if(new RectF(0,0,w,h).contains(scaledFit)&&coverDateInkFits(line,scaledFit)){
+    fit.set(scaledFit);rightAdjusted=true;
+   }else if(fit.right>line.right+1f&&fit.right-line.right<=4f){
+    RectF candidate=new RectF(fit);candidate.right=Math.min(w,line.right);
+    if(!candidate.isEmpty()&&new RectF(0,0,w,h).contains(candidate)&&coverDateInkFits(line,candidate)){
+     fit.set(candidate);rightAdjusted=true;
+    }
+   }
+  }
   if(fit.isEmpty()||!new RectF(0,0,w,h).contains(fit)||!coverDateInkFits(line,fit)){dateReadStatus(inner,quick,"映射輪廓未通過驗證 "+fit.toShortString()+"／字元"+line.toShortString());return false;}
   int layer=canvas.saveLayer(0,0,w,h,null);
   p.setShader(null);p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setFilterBitmap(true);
@@ -2379,7 +2396,7 @@ final class ShadeTextGradient {
   p.setFilterBitmap(false);spec.paint(p,Color.WHITE,fit.left,fit.top,fit.width(),fit.height(),0);
   p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
   canvas.drawRect(0,0,w,h,p);p.setXfermode(null);p.setShader(null);canvas.restoreToCount(layer);
-  dateReadStatus(inner,quick,sibling?"同屏相容面板輪廓命中":"獨立輪廓命中");
+  dateReadStatus(inner,quick,rightAdjusted?"獨立輪廓命中／窄幅映射驗證":sibling?"同屏相容面板輪廓命中":"獨立輪廓命中");
   setRoute((inner?"內屏":"外屏")+"日期完整本機原廠輪廓還原"+(variant?"（實測寬度分組）":sibling?"（同屏備援）":"")+(glyphBox==null?"（元件定位估計）":""));
   driftDraw(this,fit);
   if(isShown()&&getWindowVisibility()==View.VISIBLE)postInvalidateDelayed(spec.animated()?80L:1000L);
