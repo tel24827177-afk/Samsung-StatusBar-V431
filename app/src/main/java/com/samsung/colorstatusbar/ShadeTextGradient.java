@@ -630,7 +630,7 @@ final class ShadeTextGradient {
     b.append("\n原廠視窗快取刷新：").append(nativeCacheRefreshes).append("；原廠節點變動：時鐘 ").append(nativeClockMoves).append("；日期 ").append(nativeDateMoves);
     for(Map.Entry<String,String> e:nativeBoundsReport.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
     if(!driftEvents.isEmpty()){
-    b.append("\nTEST229 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
+    b.append("\nTEST230 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
     for(String event:driftEvents)b.append("\n").append(event);
    }
    if(!lockTrace.isEmpty()){
@@ -1134,7 +1134,7 @@ final class ShadeTextGradient {
     independentHeaderKeys.put(key,signature);independentHeaderSince.put(key,now);lastLiveMove=now;
    }
    long age=now-independentHeaderSince.getOrDefault(key,now);
-   if((t.inner||age<700L)&&compressedHeader(t)){
+   if(compressedHeader(t)){
     compressedRejects++;rejectIndependent(t,"縮小過渡");schedule(150);continue;
    }
    if(age<150L&&!individuallyTrackable(t)){
@@ -1611,6 +1611,11 @@ final class ShadeTextGradient {
    int nominal=dp(t.kind==0?83f/2.625f:59f/2.625f);
    return t.box.height()<nominal*.90f||t.box.height()>nominal*1.12f;
   }
+  // Expanded cover headers use the same nominal heights as observed on TEST229.
+  // Reject clipped nodes even when character cells remain accessible, and
+  // even after the panel has been visible for more than 700 ms.
+  int outerNominal=dp(t.kind==0?83f/2.625f:59f/2.625f);
+  if(t.box.height()<outerNominal*.90f)return true;
   if(t.glyphBox!=null||!pixelEnabled(false))return false;
   String panel=displayGeometry+":"+(t.quick?"oq":"on")+":"+t.kind+":";
   String suffix=":"+service.getResources().getDisplayMetrics().densityDpi+":"+service.getResources().getConfiguration().fontScale+":"+t.nativeLabel;

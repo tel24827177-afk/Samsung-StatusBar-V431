@@ -397,9 +397,6 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addGradientSettings(ShadeTextGradient.QUICK,"快速設定面板");
         addGradientSettings(ShadeTextGradient.NOTIFY,"通知面板");
         addGradientColor("shade_text_backdrop","實驗文字局部底色／透明度",0xff505050);
-        addSlider("shade_text_clock_scale","下拉時間字體大小",80,50,100,"%");
-        addSlider("shade_text_date_scale","下拉日期及固定文字大小",76,50,100,"%");
-        addSlider("shade_text_cover_stroke","七彩文字覆蓋粗細（0＝原樣；每格約0.1 dp）",8,0,20,"");
         note("鎖屏原廠輪廓單次繪製：時間與日期獨立。只調整既有遮罩邊緣透明度，不擴張筆畫。0＝原樣；舊版白邊加粗設定不再套用。");
         addSlider("shade_lock_clock_ink_alpha_v216","鎖屏時鐘輪廓邊緣增益",0,0,20,"%");
         addSlider("shade_lock_date_ink_alpha_v216","鎖屏日期輪廓邊緣增益",0,0,20,"%");
@@ -411,6 +408,11 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addCheckBox("shade_text_pixel_outer","外螢幕原廠文字像素辨識",false);
         addCheckBox("shade_text_pixel_inner","內螢幕原廠文字像素辨識",false);
         Button pixelReset=new Button(this);pixelReset.setText("重新自動定位（下次開啟面板）");root.addView(pixelReset);pixelReset.setOnClickListener(v->settings.edit().putInt("shade_text_pixel_reset",settings.getInt("shade_text_pixel_reset",0)+1).apply());
+        LinearLayout manualShadeParent=beginSettingsSection("進階手動備援校正");
+        note("原廠輪廓成功時不使用以下拉桿。只有原廠辨識不足、使用手動備援時才需要調整。");
+        addSlider("shade_text_clock_scale","下拉時間字體大小",80,50,100,"%");
+        addSlider("shade_text_date_scale","下拉日期及固定文字大小",76,50,100,"%");
+        addSlider("shade_text_cover_stroke","七彩文字覆蓋粗細（0＝原樣；每格約0.1 dp）",8,0,20,"");
         Button resetShadeAlign=new Button(this);resetShadeAlign.setText("恢復時間／日期手動校正預設值");root.addView(resetShadeAlign);
         resetShadeAlign.setOnClickListener(v->{android.content.SharedPreferences.Editor ed=settings.edit();for(String display:new String[]{"outer","inner"})for(String part:new String[]{"clock","date"}){String prefix="shade_text_"+display+"_"+part+"_";ed.remove(prefix+"width").remove(prefix+"x").remove(prefix+"y");}ed.apply();recreate();});
         for(String display:new String[]{"outer","inner"}){heading(display.equals("outer")?"外螢幕":"內螢幕",16);for(String part:new String[]{"clock","date"}){String title=part.equals("clock")?"時間":"日期";String prefix="shade_text_"+display+"_"+part+"_";addSlider(prefix+"width",title+"字距／寬度",100,70,130,"%");addSlider(prefix+"x",title+"左右偏移",0,-8,8," dp");addSlider(prefix+"y",title+"上下偏移",0,-8,8," dp");}}
@@ -428,10 +430,11 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
             }
             root=parent;
         }
+        root=manualShadeParent;
         root=headerAlignParent;
         Button shadeDiag=new Button(this);shadeDiag.setText("查看／複製下拉面板診斷");root.addView(shadeDiag);
         shadeDiag.setOnClickListener(v->{
-            final String record="4.31-TEST229\n"+ShadeTextGradient.report;
+            final String record="4.31-TEST230\n"+ShadeTextGradient.report;
             android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
                 .setTitle("下拉面板診斷").setMessage(record)
                 .setNegativeButton("關閉",null).setPositiveButton("複製完整報告",null).create();
