@@ -1,7 +1,7 @@
-name: V4.31 TEST243 七彩高級設定＋七彩注音 TEST47 整合
+name: V4.31 TEST244 七彩高級設定＋七彩注音 TEST47 整合
 on:
   push:
-    branches: [test243-settings-theme-only]
+    branches: [test244-organized-settings]
     paths: ['.github/workflows/test221-native-glyph-recovery.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**', 'keyboard/**', 'settings.gradle', 'build.gradle', 'gradle.properties']
   workflow_dispatch:
 jobs:
@@ -58,7 +58,7 @@ jobs:
           git -C "$RUNNER_TEMP/mcbopomofo" fetch --depth=1 https://github.com/openvanilla/McBopomofo.git b9487570054bda879448a53b2cb05cd0c68186ee
           git -C "$RUNNER_TEMP/mcbopomofo" checkout --detach FETCH_HEAD
           python3 keyboard-source/tools/build_zhuyin.py "$RUNNER_TEMP/mcbopomofo" keyboard-source/app/src/main/assets
-      - name: Apply TEST243 integrated keyboard toolbar changes
+      - name: Apply TEST244 integrated keyboard toolbar changes
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -90,6 +90,54 @@ jobs:
           common=Path("app/src/main/java/com/samsung/colorstatusbar/SettingsThemeActivity.java").read_text(encoding="utf-8")
           assert 'syncKeyboardTheme' not in common
           assert 'getSharedPreferences("style"' not in common
+          PY
+      - name: Organize all integrated settings pages
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          base=Path("app/src/main/java/com/samsung/colorstatusbar")
+          kb=Path("keyboard-source/app/src/main/java/tw/rainbow/zhuyin")
+          def replace(p,old,new):
+              s=p.read_text(encoding="utf-8")
+              assert s.count(old)==1,(str(p),old,s.count(old))
+              p.write_text(s.replace(old,new),encoding="utf-8")
+          def group(p,anchor,root,package,pairs):
+              import json
+              args=",".join(json.dumps(a,ensure_ascii=False) for a in pairs)
+              replace(p,anchor,package+".SettingsGroups.group("+root+","+args+");"+anchor)
+          helper="import android.view.View;\nimport android.widget.Button;\nimport android.widget.LinearLayout;\nimport android.widget.TextView;\nimport java.util.ArrayList;\n\n/** Groups existing controls without recreating listeners, preferences or renderers. */\npublic final class SettingsGroups {\n private SettingsGroups(){}\n public static void group(LinearLayout root,String... pairs){\n  ArrayList<View> views=new ArrayList<>();\n  for(int i=0;i<root.getChildCount();i++)views.add(root.getChildAt(i));\n  int[] indices=new int[pairs.length/2];\n  int last=-1;\n  for(int j=0;j<indices.length;j++){\n   indices[j]=-1;\n   for(int i=last+1;i<views.size();i++){\n    View v=views.get(i);\n    if(v instanceof TextView && ((TextView)v).getText().toString().startsWith(pairs[j*2])){\n     indices[j]=i;break;\n    }\n   }\n   if(indices[j]<0)return; // Preserve original layout if a future label changes.\n   last=indices[j];\n  }\n  for(int j=indices.length-1;j>=0;j--){\n   int start=indices[j],end=j+1<indices.length?indices[j+1]:views.size();\n   String raw=pairs[j*2+1];boolean open=raw.startsWith(\"+\");\n   final String title=open?raw.substring(1):raw;\n   LinearLayout panel=new LinearLayout(root.getContext());\n   panel.setOrientation(LinearLayout.VERTICAL);\n   for(int i=start;i<end;i++){\n    View v=views.get(i);android.view.ViewGroup.LayoutParams lp=v.getLayoutParams();\n    root.removeView(v);panel.addView(v,lp);\n   }\n   Button header=new Button(root.getContext());header.setAllCaps(false);header.setTextSize(17);\n   header.setGravity(android.view.Gravity.START|android.view.Gravity.CENTER_VERTICAL);\n   header.setText((open?\"▼ \":\"▶ \")+title);\n   panel.setVisibility(open?View.VISIBLE:View.GONE);\n   root.addView(header,start,new LinearLayout.LayoutParams(-1,-2));\n   root.addView(panel,start+1,new LinearLayout.LayoutParams(-1,-2));\n   header.setOnClickListener(v->{boolean show=panel.getVisibility()!=View.VISIBLE;panel.setVisibility(show?View.VISIBLE:View.GONE);header.setText((show?\"▼ \":\"▶ \")+title);});\n  }\n }\n}\n"
+          (base/"SettingsGroups.java").write_text("package com.samsung.colorstatusbar;\n"+helper,encoding="utf-8")
+          (kb/"SettingsGroups.java").write_text("package tw.rainbow.zhuyin;\n"+helper,encoding="utf-8")
+          p=base/"preview/MainActivity.java"
+          replace(p,'button("七彩注音鍵盤（TEST47 整合版）"','button("七彩注音鍵盤｜設定與主題"')
+          replace(p,'button("七彩玻璃煙火主題中心（TEST187）"','button("七彩玻璃煙火｜桌布與圖示主題"')
+          replace(p,'button("七彩鎖屏時鐘（TEST187）"','button("七彩鎖屏時鐘｜造型與位置"')
+          replace(p,'statusSettings.setText("開啟彩色狀態列 V3 設定")','statusSettings.setText("彩色狀態列｜電池・下拉面板・底部三鍵")')
+          replace(p,'button("Pinterest 素材下載（影片／照片／GIF）"','button("多平台素材下載（影片／照片／GIF）"')
+          replace(p,'title.setText("七彩邊框 V4.29｜整合測試 V4.30")','title.setText("七彩螢幕邊框設定")')
+          group(p,"styleSettings(root);}", "root","com.samsung.colorstatusbar",["七彩螢幕邊框設定","七彩邊框｜開關與顯示方式","邊框色彩：","色彩模式與流動方向","自訂多色：選擇顏色數量","自訂多色色盤與預設","主要邊框模式：","邊框服務與無障礙","通知亮起秒數","亮起時間・粗細・透明度・速度","授權懸浮視窗","權限與通知存取","啟動／更新邊框","啟動・測試・診斷・停止"])
+          p=base/"StatusBarSettingsActivity.java"
+          group(p,"setContentView(scroll);styleSettings(root);","root","com.samsung.colorstatusbar",["智慧省電","智慧省電","位置、大小與間距","狀態列位置・大小・間距","背景與透明度","背景與透明度","日期、星期與時間","日期・星期・時間","訊號、電池和其他圖標","訊號・電池與其他圖示","3Minit 風格電池圖庫","50 款電池圖庫","V4.31｜內外螢幕電池大小與位置","內外螢幕電池位置","電池獨立設定","電池獨立設定","自訂色盤","各項目自訂顏色","七彩自動變色","七彩色盤及漸層","下拉面板與通知","下拉面板與通知","底部七彩導覽列","底部三鍵與精準校正","啟動／更新彩色狀態列","+啟動／停止與服務狀態"])
+          p=base/"LockClockSettingsActivity.java"
+          replace(p,'render();});\n }\n private TextView text','render();});\n com.samsung.colorstatusbar.SettingsGroups.group(root,"啟用自訂鎖屏時鐘","+時鐘造型及色彩","顯示秒數","秒數・日期與獨立色彩",profile.equals("outer_")?"外螢幕設定":"內螢幕設定","內外螢幕大小及位置","查看鎖屏桌布診斷","診斷與關閉");\n }\n private TextView text')
+          p=base/"preview/GlassThemeActivity.java"
+          group(p,"styleSettings(root);\n    }","root","com.samsung.colorstatusbar",["桌布素材比例","煙火桌布素材","七彩玻璃／水晶圖示包","套用及恢復三星主題","智慧圖示管理","智慧管理新 APP 圖示","三星桌面九宮格","九宮格圖示","七彩主題圖示｜七種風格","七種風格・預覽・匯出"])
+          p=base/"preview/VideoWallpaperActivity.java"
+          group(p,"styleSettings(root);\n    }","root","com.samsung.colorstatusbar",["主畫面影片桌布","+主畫面桌布・素材・播放設定","鎖定螢幕影片桌布","鎖定螢幕桌布・素材・播放設定","請先套用主畫面影片","套用說明與恢復桌布"])
+          p=base/"preview/PinterestDownloadActivity.java"
+          group(p,"styleSettings(root);\n  if(saved==null)","root","com.samsung.colorstatusbar",["下載來源","+下載來源與預設網站","瀏覽器選擇","瀏覽器與防跳轉設定","YouTube 畫質","+畫質・授權・下載與匯入","查看／複製解析診斷","進階診斷與取消下載","下載紀錄｜加入桌布","下載紀錄及桌布"])
+          p=kb/"SettingsActivity.java"
+          replace(p,'color(l,"自訂鍵盤底色","customBackground",0xff202b40); ','')
+          replace(p,'"overrideBackground",false); toggle(l,"七彩邊框','"overrideBackground",false); color(l,"自訂整片鍵盤背景色","customBackground",0xff202b40); toggle(l,"七彩邊框')
+          replace(p,'toggle(l,"整體七彩外框","outer",true); toggle(l,"個別按鍵七彩外框","keys",true); ','')
+          replace(p,'seek(l,"整體外框／舊主題流動速度"','toggle(l,"整體七彩外框","outer",true); toggle(l,"個別按鍵七彩外框","keys",true); seek(l,"整體外框／舊主題流動速度"')
+          replace(p,'seek(l,"翻譯按鈕大小（%）","translateButtonScale",65,110,80);','')
+          replace(p,'translationUpdates(l);','translationUpdates(l); seek(l,"翻譯按鈕大小（%）","translateButtonScale",65,110,80);')
+          replace(p,'獨立鍵盤原型・繁體中文','整合版・繁體中文')
+          replace(p,'l.addView(e);\n    }','l.addView(e);\n tw.rainbow.zhuyin.SettingsGroups.group(l,"1. 啟用七彩注音輸入法","+啟用與切換輸入法","智慧省電","智慧省電","按鍵音效","按鍵音效與震動","整體七彩外框","七彩外框・速度與亮度","內螢幕鍵盤高度","內外螢幕鍵盤尺寸及留白","退格長按啟動時間","退格與按鍵間距・字體大小","記憶上次使用的鍵盤模式","輸入習慣與英文數字列","🎨 鍵盤主題","鍵盤主題・背景・按鍵色盤","內螢幕手寫區高度","注音聯想及手寫設定","國際鍵盤：","國際鍵盤與 Google 翻譯","GIF 網路圖庫","GIF 圖庫與 API 金鑰","語音：","AI 語音及模型管理","Google 語音連續辨識","Google 語音與麥克風權限");\n    }')
+          p=kb/"ThemeActivity.java"
+          group(p,'label(page,"照片只儲存在七彩注音的私人空間，不會上傳。原本七彩設定和下載模型不受影響。",13);',"page","tw.rainbow.zhuyin",["＋ 三星相簿","+目前主題與相簿背景","我的主題（長按可刪除）","我的收藏主題","內建主題 · 20 款","+內建 20 款主題"])
+          print("TEST244 settings grouping source patch complete")
           PY
       - name: Verify source artwork archive
         run: python3 tools/verify_test165_device_archive.py
@@ -164,11 +212,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-243.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-243.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='646' versionName='4.31-TEST243'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-244.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-244.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='647' versionName='4.31-TEST244'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-243.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-244.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -180,7 +228,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-243.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-244.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -212,6 +260,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-243
-          path: release/Fold8 Ultr七彩高級設定V431-243.apk
+          name: Fold8 Ultr七彩高級設定V431-244
+          path: release/Fold8 Ultr七彩高級設定V431-244.apk
           if-no-files-found: error
