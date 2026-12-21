@@ -167,7 +167,9 @@ final class ShadeTextGradient {
   boolean exact=live!=null&&new RectF(0,0,t.box.width(),t.box.height()).contains(live)
     &&Math.abs(live.width()-nominal)<=14&&live.height()>=58&&live.height()<=60;
   float lw=exact?live.width():Math.max(nominal,w+1f),lh=59f;
-  float dx=exact?r.left-live.left:1f,dy=exact?r.top-live.top:(t.inner?15f:14f);
+  boolean measuredNode=!exact&&t.box.height()==59&&r.left>=0&&r.left<=8&&r.top>=11&&r.top<=17;
+  float dx=exact?r.left-live.left:measuredNode?r.left:1f,dy=exact?r.top-live.top:measuredNode?r.top:(t.inner?15f:14f);
+  if(measuredNode)lw=Math.max(nominal,dx+w);
   if(!dateMaskValid(w,h,lw,lh,dx,dy)||dy<11||dy>17||dy+h>52||dx+w>lw+1){
    lw=Math.max(nominal,w+1f);dx=1f;dy=t.inner?15f:14f;
    if(dy+h>52)dy=52-h;
@@ -182,7 +184,9 @@ final class ShadeTextGradient {
   DateMask old=dateMasks.get(key);
   if(old!=null&&Math.abs(old.lineWidth-lw)<=1&&Math.abs(old.dx-dx)<=1&&Math.abs(old.dy-dy)<=1
     &&old.mask.getWidth()==w&&old.mask.getHeight()==h){
-   dateLearnStatus(t,"已有相容本機輪廓 "+w+"x"+h);return;
+   int oldSolid=0;int[] prior=new int[w*h];old.mask.getPixels(prior,0,w,0,0,w,h);
+   for(int v:prior)if((v>>>24)>64)oldSolid++;
+   if(solid<=oldSolid*1.025f||solid>oldSolid*1.20f){dateLearnStatus(t,"已有相容本機輪廓 "+w+"x"+h);return;}
   }
   SharedPreferences.Editor edit=dateMaskPrefs.edit();
   while(dateMasks.size()>=DATE_MASK_LIMIT&&!dateMasks.containsKey(key)){
@@ -191,7 +195,7 @@ final class ShadeTextGradient {
   dateMasks.put(key,new DateMask(Bitmap.createBitmap(px,w,h,Bitmap.Config.ARGB_8888),lw,lh,dx,dy));
   edit.putString(key,w+"|"+h+"|"+lw+"|"+lh+"|"+dx+"|"+dy+"|"+android.util.Base64.encodeToString(alpha,android.util.Base64.NO_WRAP));
   edit.apply();dateWrites++;
-  dateLearnStatus(t,"已提交本機保存 "+w+"x"+h+(exact?"（實測字元）":"（局部基線正規化）"));
+  dateLearnStatus(t,"已提交本機保存 "+w+"x"+h+(exact?"（實測字元）":measuredNode?"（實測元件局部）":"（局部基線正規化）"));
  }
  private String coverDateProfile(boolean quick,Rect box){
   return displayGeometry+":"+(quick?"q":"n")+":"+box.height()+":"+
@@ -626,7 +630,7 @@ final class ShadeTextGradient {
     b.append("\n原廠視窗快取刷新：").append(nativeCacheRefreshes).append("；原廠節點變動：時鐘 ").append(nativeClockMoves).append("；日期 ").append(nativeDateMoves);
     for(Map.Entry<String,String> e:nativeBoundsReport.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
     if(!driftEvents.isEmpty()){
-    b.append("\nTEST228 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
+    b.append("\nTEST229 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
     for(String event:driftEvents)b.append("\n").append(event);
    }
    if(!lockTrace.isEmpty()){
@@ -1979,6 +1983,46 @@ final class ShadeTextGradient {
    canvas.drawBitmap(mask,crop,dest,p);
    p.setColorFilter(prior);
   }
+  // TEST229: native character advances and measured bearings, not equal gaps.
+  private boolean drawSavedClockLayout(Canvas canvas,String value,int w,int h){
+   if(kind!=0||glyphBox!=null||!inner||h!=83||!value.matches("[0-9]{1,2}[:：][0-9]{2}"))return false;
+   for(int tier=0;tier<3;tier++)for(String profile:savedProfiles(inner,quick,box,tier)){
+    ArrayList<NativeDigit> samples=new ArrayList<>();float advance=0;
+    for(int i=0;i<value.length();i++){
+     NativeDigit chosen=null;
+     for(int pass=0;pass<2&&chosen==null;pass++)for(int n:new int[]{value.length(),value.length()==5?4:5})for(int k=0;k<n&&chosen==null;k++){
+      if((pass==0)!=(k==i))continue;
+      NativeDigit d=savedDigits.get(digitKey(profile,value.charAt(i),n,k));
+      if(d==null||d.cw<3||d.cw>65||Math.abs(d.ch-h)>2||d.cx< -1||d.cy<0||
+       d.cx+d.mask.getWidth()>d.cw+1||d.cy+d.mask.getHeight()>h+1)continue;
+      chosen=d;
+     }
+     if(chosen==null)break;samples.add(chosen);advance+=chosen.cw;
+    }
+    if(samples.size()!=value.length()||Math.abs(advance-w)>3f)continue;
+    float x=0,scale=w/advance;RectF painted=new RectF();ArrayList<RectF> destinations=new ArrayList<>();
+    boolean valid=true;
+    for(NativeDigit d:samples){
+     RectF dest=new RectF((x+d.cx)*scale,d.cy,(x+d.cx+d.mask.getWidth())*scale,d.cy+d.mask.getHeight());
+     if(!new RectF(0,0,w,h).contains(dest)||dest.isEmpty()){valid=false;break;}
+     destinations.add(dest);painted.union(dest);x+=d.cw;
+    }
+    if(!valid||painted.height()<h*.40f||painted.height()>h*.75f)continue;
+    int layer=canvas.saveLayer(0,0,w,h,null);
+    p.setShader(null);p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setFilterBitmap(true);
+    for(int i=0;i<samples.size();i++){
+     Bitmap mask=samples.get(i).mask;
+     drawCoveredMask(canvas,mask,new Rect(0,0,mask.getWidth(),mask.getHeight()),destinations.get(i));
+    }
+    p.setFilterBitmap(false);spec.paint(p,Color.WHITE,painted.left,painted.top,painted.width(),painted.height(),0);
+    p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
+    canvas.drawRect(0,0,w,h,p);p.setXfermode(null);p.setShader(null);canvas.restoreToCount(layer);
+    setRoute("內屏時鐘本機原廠字距還原"+(tier==2?"（同屏相容）":"（獨立面板）"));
+    driftDraw(this,painted);if(isShown()&&getWindowVisibility()==View.VISIBLE)postInvalidateDelayed(spec.animated()?80L:1000L);
+    return true;
+   }
+   return false;
+  }
   private boolean drawNodeClock(Canvas canvas,String value,int w,int h,RectF fit){
     if(!inner||kind!=0||glyphBox!=null||fit==null||!value.matches("[0-9]{1,2}[:：][0-9]{2}"))return false;
     String panel=clockPanel(inner,quick),height=clockHeight(box);
@@ -2122,7 +2166,13 @@ final class ShadeTextGradient {
   if(sx<.95f||sx>1.05f||sy<.98f||sy>1.02f){dateReadStatus(inner,quick,"現場比例不相容 "+line.width()+"x"+line.height());return false;}
   RectF fit=new RectF(line.left+sample.dx*sx,line.top+sample.dy*sy,
    line.left+(sample.dx+sample.mask.getWidth())*sx,line.top+(sample.dy+sample.mask.getHeight())*sy);
-  if(fit.isEmpty()||!new RectF(0,0,w,h).contains(fit)||!coverDateInkFits(line,fit)){dateReadStatus(inner,quick,"映射輪廓未通過驗證");return false;}
+  if(Math.abs(line.width()-sample.lineWidth)<=3f){
+   float left=line.left+sample.dx,top=line.top+sample.dy;
+   fit.set(left,top,Math.min(line.right+1,left+sample.mask.getWidth()),top+sample.mask.getHeight());
+  }
+  if(fit.right>w&&fit.right-w<=3f)fit.right=w;
+  if(fit.left<0&&fit.left>=-1f)fit.left=0;
+  if(fit.isEmpty()||!new RectF(0,0,w,h).contains(fit)||!coverDateInkFits(line,fit)){dateReadStatus(inner,quick,"映射輪廓未通過驗證 "+fit.toShortString()+"／字元"+line.toShortString());return false;}
   int layer=canvas.saveLayer(0,0,w,h,null);
   p.setShader(null);p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setFilterBitmap(true);
   drawCoveredMask(canvas,sample.mask,new Rect(0,0,sample.mask.getWidth(),sample.mask.getHeight()),fit);
@@ -2328,18 +2378,7 @@ final class ShadeTextGradient {
    int opacity=Math.max(0,Math.min(100,prefs.getInt("shade_text_backdrop_opacity",0)));
    if(opacity>0){p.setColor(prefs.getInt("shade_text_backdrop",0xff505050));p.setAlpha(Math.round(opacity*255/100f));canvas.drawRect(0,0,w,h,p);}
    p.setAlpha(255);
-   if(lockedHeader&&kind==1&&pixelEnabled(inner)&&prefs.getBoolean("shade_text_auto_"+(inner?"inner":"outer"),false)){
-    if(drawSavedDateMask(canvas,value,w,h))return;
-   }
-   if(lockedHeader&&kind==1&&!inner&&pixelEnabled(inner)&&prefs.getBoolean("shade_text_auto_outer",false)){
-     if(drawRetainedCoverDate(canvas,value,w,h)||drawCoverDateCells(canvas,value,w,h))return;
-     // Do not permit the generic 44px fallback to override the measured
-     // 35px cover-date ink just because a geometry-only estimate exists.
-     if(coverDateCalibrated(value,h)){
-      if(drawCoverDateFit(canvas,value,w,h))return;
-      setRoute("外屏日期等待有效字元範圍");schedule(120);return;
-     }
-    }
+   // TEST229: prefer validated live masks, then persistent masks.
    if(kind<=1&&pixelEnabled(inner)&&!nativeLabel.isEmpty()){
     Ink ink=inkCache.get(inkKey(inner,quick,kind,box,nativeLabel));
      RectF mappedInk=null;
@@ -2370,7 +2409,7 @@ final class ShadeTextGradient {
         float right=w-rightInset,ratio=(right-fit.left)/Math.max(1f,fit.width());
         if(Math.abs(oldWidth-w)<=dp(3)&&rightInset>=0&&rightInset<=dp(6)&&fit.left<=dp(6)&&ratio>=.90f&&ratio<=1.10f)fit.right=right;
        }
-       if(valid&&new RectF(0,0,w,h).contains(fit)){
+       if(valid&&new RectF(0,0,w,h).contains(fit)&&(!coverDateCalibrated(nativeLabel,h)||coverDateInkFits(now==null?new RectF(0,0,w,h):now,fit))){
         if(ink.mask.getWidth()!=w&&!key.equals(lastFlexibleMask)){flexMaskHits++;lastFlexibleMask=key;}
         mappedInk=fit;
         setRoute(sharedMask?"內屏左右相容原廠遮罩（估計）":now==null?"相同元件遮罩備援":before==null?"元件遮罩／字元驗證":"字元映射遮罩");
@@ -2389,9 +2428,13 @@ final class ShadeTextGradient {
      if(isShown()&&getWindowVisibility()==View.VISIBLE)postInvalidateDelayed(spec.animated()?80L:1000L);return;
     }
    }
-   if(lockedHeader&&inner&&kind==1&&pixelEnabled(true)&&prefs.getBoolean("shade_text_auto_inner",false)){
-     if(drawCoverDateCells(canvas,value,w,h)||drawCoverDateFit(canvas,value,w,h))return;
+   if(lockedHeader&&kind==1&&pixelEnabled(inner)&&prefs.getBoolean("shade_text_auto_"+(inner?"inner":"outer"),false)){
+    if(!inner&&drawRetainedCoverDate(canvas,value,w,h))return;
+    if(drawSavedDateMask(canvas,value,w,h)||drawCoverDateCells(canvas,value,w,h)||drawCoverDateFit(canvas,value,w,h))return;
+    if(!inner&&coverDateCalibrated(value,h)){
+     setRoute("外屏日期等待有效字元範圍");schedule(120);return;
     }
+   }
     p.setTypeface(Typeface.create(kind==0?"sans-serif":"sans-serif-medium",kind==0?Typeface.BOLD:Typeface.NORMAL));p.setTextAlign(Paint.Align.LEFT);
    p.setTextScaleX(1f);
    float factor=prefs.getInt(kind==0?"shade_text_clock_scale":"shade_text_date_scale",kind==0?80:76)/100f;
@@ -2405,7 +2448,8 @@ final class ShadeTextGradient {
     // and offset sliders a second time. Never sample the locked display.
     RectF learned=lockedHeader&&autoEnabled&&pixelEnabled(inner)?exactLocalInk(inner,quick,kind,box,nativeLabel,glyphBox):null;
     if(lockedHeader&&autoEnabled&&pixelEnabled(inner)&&inner&&kind==0&&glyphBox==null){
-     RectF nodeFit=nodeClockFit(inner,quick,box,value);
+     if(drawSavedClockLayout(canvas,value,w,h))return;
+      RectF nodeFit=nodeClockFit(inner,quick,box,value);
      if(nodeFit==null)nodeFit=savedNodeFit(inner,quick,box,value);
      if(nodeFit!=null){
       if(drawNodeClock(canvas,value,w,h,nodeFit))return;
