@@ -92,13 +92,86 @@ final class ShadeTextGradient {
  private final LinkedHashMap<String,RectF> inkGeometry=new LinkedHashMap<>();
  private final LinkedHashMap<String,RectF> inkGlyphGeometry=new LinkedHashMap<>();
  private final LinkedHashMap<String,RectF[]> clockCellGeometry=new LinkedHashMap<>();
- // TEST224: keep whole-date masks in RAM; persist only isolated validated
- // character alpha masks, never a date sequence, screenshot or screen position.
+ // Keep the original whole-date RAM cache for compatibility; TEST227 also
+ // persists a cropped date-only alpha silhouette, with no screenshot or absolute position.
  private static final class CoverDateSample {
   final Ink ink; final RectF line;
   CoverDateSample(Ink i,RectF l){ink=i;line=new RectF(l);}
  }
  private final LinkedHashMap<String,CoverDateSample> coverDates=new LinkedHashMap<>();
+ // TEST227: retain only the validated date text's cropped alpha silhouette,
+ // never a screenshot, background, notification, clock sequence or screen coordinates.
+ // Exact text and font profile are matched by a hash; stale dates cannot render.
+ private SharedPreferences dateMaskPrefs;
+ private static final int DATE_MASK_LIMIT=16;
+ private static final class DateMask {
+  final Bitmap mask;final float lineWidth,lineHeight,dx,dy;
+  DateMask(Bitmap m,float w,float h,float x,float y){mask=m;lineWidth=w;lineHeight=h;dx=x;dy=y;}
+ }
+ private final LinkedHashMap<String,DateMask> dateMasks=new LinkedHashMap<>();
+ private String dateMaskKey(boolean inner,boolean quick,Rect box,String value){
+  String profile=dateGlyphProfile(inner,quick,box)+value;
+  try{
+   byte[] hash=java.security.MessageDigest.getInstance("SHA-256").digest(profile.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+   return (inner?"i":"o")+(quick?"q":"n")+":"+android.util.Base64.encodeToString(hash,android.util.Base64.NO_WRAP|android.util.Base64.URL_SAFE);
+  }catch(java.security.NoSuchAlgorithmException e){return "";}
+ }
+ private float dateNominalWidth(String value){
+  if(!value.matches("[0-9]{1,2}月[0-9]{1,2}日[週周][日一二三四五六]"))return 0;
+  float width=0;for(int i=0;i<value.length();i++)width+=Character.isDigit(value.charAt(i))?22f:36f;
+  return width;
+ }
+ private boolean dateMaskValid(int w,int h,float lw,float lh,float dx,float dy){
+  return w>=100&&w<=320&&h>=30&&h<=39&&w*h<=13000
+   &&Float.isFinite(lw)&&Float.isFinite(lh)&&Float.isFinite(dx)&&Float.isFinite(dy)
+   &&lw>=100&&lw<=330&&lh>=58&&lh<=60&&dx>=-1&&dx<=8
+   &&dy>=10&&dy<=18&&dx+w<=lw+2&&w>=lw*.85f&&dy+h<=53;
+ }
+ private void loadDateMasks(){
+  dateMaskPrefs=service.getSharedPreferences("shade_validated_date_alpha_v227",Context.MODE_PRIVATE);
+  for(Map.Entry<String,?> e:dateMaskPrefs.getAll().entrySet())try{
+   if(dateMasks.size()>=DATE_MASK_LIMIT)break;
+   if(!e.getKey().matches("[io][qn]:[A-Za-z0-9_=-]{40,48}")||!(e.getValue() instanceof String))continue;
+   String[] a=((String)e.getValue()).split("\\|",7);if(a.length!=7)continue;
+   int w=Integer.parseInt(a[0]),h=Integer.parseInt(a[1]);
+   float lw=Float.parseFloat(a[2]),lh=Float.parseFloat(a[3]),dx=Float.parseFloat(a[4]),dy=Float.parseFloat(a[5]);
+   if(!dateMaskValid(w,h,lw,lh,dx,dy)||a[6].length()>18000)continue;
+   byte[] alpha=android.util.Base64.decode(a[6],android.util.Base64.NO_WRAP);
+   if(alpha.length!=w*h)continue;
+   int[] px=new int[alpha.length];int solid=0;
+   for(int i=0;i<px.length;i++){int v=alpha[i]&255;px[i]=(v<<24)|0xffffff;if(v>64)solid++;}
+   if(solid<50||solid>px.length*.8f)continue;
+   dateMasks.put(e.getKey(),new DateMask(Bitmap.createBitmap(px,w,h,Bitmap.Config.ARGB_8888),lw,lh,dx,dy));
+  }catch(RuntimeException ignored){}
+ }
+ private void rememberDateMask(Target t,Ink ink){
+  if(locked()||dateMaskPrefs==null||t.kind!=1||t.box.height()!=59
+   ||service.getResources().getDisplayMetrics().densityDpi!=420)return;
+  float nominal=dateNominalWidth(t.nativeLabel);if(nominal<=0)return;
+  Rect r=ink.bounds;RectF line;
+  if(t.glyphBox!=null){line=new RectF(t.glyphBox);line.offset(-t.box.left,-t.box.top);}
+  else line=new RectF(0,0,Math.min(t.box.width(),nominal),t.box.height());
+  if(!new RectF(0,0,t.box.width(),t.box.height()).contains(line)
+   ||Math.abs(line.width()-nominal)>12)return;
+  int w=r.width(),h=r.height();float dx=r.left-line.left,dy=r.top-line.top;
+  if(!dateMaskValid(w,h,line.width(),line.height(),dx,dy))return;
+  String key=dateMaskKey(t.inner,t.quick,t.box,t.nativeLabel);if(key.isEmpty())return;
+  DateMask old=dateMasks.get(key);
+  // Keep one validated silhouette per panel/date/font. No per-frame writes.
+  if(old!=null&&Math.abs(old.lineWidth-line.width())<=1&&Math.abs(old.dx-dx)<=1&&Math.abs(old.dy-dy)<=1
+    &&old.mask.getWidth()==w&&old.mask.getHeight()==h)return;
+  int[] px=new int[w*h];ink.mask.getPixels(px,0,w,r.left,r.top,w,h);
+  byte[] alpha=new byte[px.length];int solid=0;
+  for(int i=0;i<px.length;i++){int v=px[i]>>>24;alpha[i]=(byte)v;px[i]=(v<<24)|0xffffff;if(v>64)solid++;}
+  if(solid<50||solid>px.length*.8f)return;
+  SharedPreferences.Editor edit=dateMaskPrefs.edit();
+  while(dateMasks.size()>=DATE_MASK_LIMIT&&!dateMasks.containsKey(key)){
+   String first=dateMasks.keySet().iterator().next();dateMasks.remove(first);edit.remove(first);
+  }
+  dateMasks.put(key,new DateMask(Bitmap.createBitmap(px,w,h,Bitmap.Config.ARGB_8888),line.width(),line.height(),dx,dy));
+  edit.putString(key,w+"|"+h+"|"+line.width()+"|"+line.height()+"|"+dx+"|"+dy+"|"+android.util.Base64.encodeToString(alpha,android.util.Base64.NO_WRAP));
+  edit.apply();
+ }
  private String coverDateProfile(boolean quick,Rect box){
   return displayGeometry+":"+(quick?"q":"n")+":"+box.height()+":"+
    service.getResources().getDisplayMetrics().densityDpi+":"+
@@ -532,7 +605,7 @@ final class ShadeTextGradient {
     b.append("\n原廠視窗快取刷新：").append(nativeCacheRefreshes).append("；原廠節點變動：時鐘 ").append(nativeClockMoves).append("；日期 ").append(nativeDateMoves);
     for(Map.Entry<String,String> e:nativeBoundsReport.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
     if(!driftEvents.isEmpty()){
-    b.append("\nTEST226 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
+    b.append("\nTEST227 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
     for(String event:driftEvents)b.append("\n").append(event);
    }
    if(!lockTrace.isEmpty()){
@@ -541,6 +614,11 @@ final class ShadeTextGradient {
    }
    b.append("\n原廠數字樣本庫（記憶體／解鎖學習）：").append(digitInventory());
    b.append("\n原廠單字遮罩（本機保留／含不同方向樣本）：").append(persistentInventory()).append("｜樣本 ").append(savedDigits.size()).append("/").append(DIGIT_LIMIT);
+   b.append("\n日期完整本機原廠輪廓：").append(dateMasks.size()).append("/").append(DATE_MASK_LIMIT);
+   for(String panel:new String[]{"iq","in","oq","on"}){
+    int count=0;for(String key:dateMasks.keySet())if(key.startsWith(panel+":"))count++;
+    b.append("｜").append(panel).append(" ").append(count);
+   }
    b.append("\n日期原廠單字遮罩（本機保留）：").append(coverGlyphs.size()).append("/").append(COVER_GLYPH_LIMIT);
    for(String panel:new String[]{"i:q","i:n","o:q","o:n"}){
     java.util.TreeSet<Character> chars=new java.util.TreeSet<>();
@@ -569,7 +647,7 @@ final class ShadeTextGradient {
  private final Runnable checkTask=this::check;
  ShadeTextGradient(AccessibilityService service,SharedPreferences prefs){
   this.service=service;this.prefs=prefs;wm=service.getSystemService(WindowManager.class);
-  keyguard=service.getSystemService(KeyguardManager.class);power=service.getSystemService(PowerManager.class);lastReset=prefs.getInt("shade_text_pixel_reset",0);loadNativeDigits();loadCoverGlyphs();
+  keyguard=service.getSystemService(KeyguardManager.class);power=service.getSystemService(PowerManager.class);lastReset=prefs.getInt("shade_text_pixel_reset",0);loadNativeDigits();loadCoverGlyphs();loadDateMasks();
  }
  void refresh(){if(closed)return;if(!prefs.getBoolean(ENABLE,false)){hide();return;}schedule(80);}
   private boolean sameLiveHeader(Label l,Target t){return l.kind==t.kind&&l.quick==t.quick&&l.inner==t.inner&&l.windowId==t.windowId&&l.createdLocked==locked()&&l.geometryAtCreation.equals(displayGeometry);}
@@ -1614,6 +1692,7 @@ final class ShadeTextGradient {
          if(nodeInkCache.size()>=96&&!nodeInkCache.containsKey(geoKey))nodeInkCache.remove(nodeInkCache.keySet().iterator().next());
          nodeInkCache.put(geoKey,ink);
          rememberCoverDate(t,ink);
+         rememberDateMask(t,ink);
          rememberCoverGlyphs(t,ink);
          if(t.kind<=1&&t.characters!=null&&t.characters.length==t.nativeLabel.length()){
           RectF[] cells=translateCharacters(t.characters,-t.box.left,-t.box.top);
@@ -2004,6 +2083,29 @@ final class ShadeTextGradient {
  }
  // Refit the same validated date to its current local glyph box, not a past
  // absolute position. Only the identical display, panel, font and text match.
+ private boolean drawSavedDateMask(Canvas canvas,String value,int w,int h){
+  if(!coverDateCalibrated(value,h))return false;
+  DateMask sample=dateMasks.get(dateMaskKey(inner,quick,box,value));
+  if(sample==null)return false;
+  RectF line=glyphBox==null?new RectF(0,0,sample.lineWidth,h):new RectF(glyphBox);
+  if(glyphBox!=null)line.offset(-box.left,-box.top);
+  if(line.isEmpty()||!new RectF(0,0,w,h).contains(line))return false;
+  float sx=line.width()/sample.lineWidth,sy=line.height()/sample.lineHeight;
+  if(sx<.95f||sx>1.05f||sy<.98f||sy>1.02f)return false;
+  RectF fit=new RectF(line.left+sample.dx*sx,line.top+sample.dy*sy,
+   line.left+(sample.dx+sample.mask.getWidth())*sx,line.top+(sample.dy+sample.mask.getHeight())*sy);
+  if(fit.isEmpty()||!new RectF(0,0,w,h).contains(fit)||!coverDateInkFits(line,fit))return false;
+  int layer=canvas.saveLayer(0,0,w,h,null);
+  p.setShader(null);p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setFilterBitmap(true);
+  drawCoveredMask(canvas,sample.mask,new Rect(0,0,sample.mask.getWidth(),sample.mask.getHeight()),fit);
+  p.setFilterBitmap(false);spec.paint(p,Color.WHITE,fit.left,fit.top,fit.width(),fit.height(),0);
+  p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
+  canvas.drawRect(0,0,w,h,p);p.setXfermode(null);p.setShader(null);canvas.restoreToCount(layer);
+  setRoute((inner?"內屏":"外屏")+"日期完整本機原廠輪廓還原"+(glyphBox==null?"（元件定位估計）":""));
+  driftDraw(this,fit);
+  if(isShown()&&getWindowVisibility()==View.VISIBLE)postInvalidateDelayed(spec.animated()?80L:1000L);
+  return true;
+ }
  private boolean drawRetainedCoverDate(Canvas canvas,String value,int w,int h){
   if(inner||kind!=1||glyphBox==null)return false;
   CoverDateSample sample=coverDates.get(coverDateKey(quick,box,value));
@@ -2197,6 +2299,9 @@ final class ShadeTextGradient {
    int opacity=Math.max(0,Math.min(100,prefs.getInt("shade_text_backdrop_opacity",0)));
    if(opacity>0){p.setColor(prefs.getInt("shade_text_backdrop",0xff505050));p.setAlpha(Math.round(opacity*255/100f));canvas.drawRect(0,0,w,h,p);}
    p.setAlpha(255);
+   if(lockedHeader&&kind==1&&pixelEnabled(inner)&&prefs.getBoolean("shade_text_auto_"+(inner?"inner":"outer"),false)){
+    if(drawSavedDateMask(canvas,value,w,h))return;
+   }
    if(lockedHeader&&kind==1&&!inner&&pixelEnabled(inner)&&prefs.getBoolean("shade_text_auto_outer",false)){
      if(drawRetainedCoverDate(canvas,value,w,h)||drawCoverDateCells(canvas,value,w,h))return;
      // Do not permit the generic 44px fallback to override the measured
