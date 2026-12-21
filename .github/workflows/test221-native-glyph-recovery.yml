@@ -1,7 +1,7 @@
-name: V4.31 TEST234 內屏右側快速設定精準校準
+name: V4.31 TEST235 內屏右側快速設定精準校準
 on:
   push:
-    branches: [test234-right-outline-validation]
+    branches: [test235-right-native-bearing-fit]
     paths: ['.github/workflows/test221-native-glyph-recovery.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**']
   workflow_dispatch:
 jobs:
@@ -107,9 +107,9 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-234.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-234.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='637' versionName='4.31-TEST234'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-235.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-235.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='638' versionName='4.31-TEST235'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
       - name: Verify slim APK resources and unchanged legacy compatibility
         run: |
@@ -117,7 +117,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-234.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-235.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -144,6 +144,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-234
-          path: release/Fold8 Ultr七彩高級設定V431-234.apk
+          name: Fold8 Ultr七彩高級設定V431-235
+          path: release/Fold8 Ultr七彩高級設定V431-235.apk
           if-no-files-found: error
