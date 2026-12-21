@@ -613,6 +613,8 @@ final class ShadeTextGradient {
  }
  private int nodeClockSamples,compressedRejects,sharedInnerHits;
  private int rightBearingPlans,rightBearingRejects,nativeDigitRevision;
+ private int rightMeasuredPlans,rightMeasuredFallbacks;
+ private String rightMeasuredDetail="尚未建立";
  private final HashMap<Integer,Long> nativeCacheRefreshAt=new HashMap<>();
  private final HashMap<Integer,Long> nativeCacheMinute=new HashMap<>();
  private int nativeCacheRefreshes,nativeClockMoves,nativeDateMoves;
@@ -692,7 +694,7 @@ final class ShadeTextGradient {
     b.append("\n原廠視窗快取刷新：").append(nativeCacheRefreshes).append("；原廠節點變動：時鐘 ").append(nativeClockMoves).append("；日期 ").append(nativeDateMoves);
     for(Map.Entry<String,String> e:nativeBoundsReport.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
     if(!driftEvents.isEmpty()){
-    b.append("\nTEST235 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
+    b.append("\nTEST236 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
     for(String event:driftEvents)b.append("\n").append(event);
    }
    if(!lockTrace.isEmpty()){
@@ -700,8 +702,9 @@ final class ShadeTextGradient {
     for(Map.Entry<String,String> e:lockTrace.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
    }
    b.append("\n原廠數字樣本庫（記憶體／解鎖學習）：").append(digitInventory());
-   b.append("\nTEST235 內屏右側原廠字距方案：成功 ").append(rightBearingPlans).append("｜維持舊備援 ").append(rightBearingRejects);
-   b.append("\nTEST235 日期實測寬度分組：本次保存 ").append(dateVariantWrites).append("｜不同分組命中 ").append(dateVariantHits.size());
+   b.append("\nTEST236 內屏右側原廠字距方案：成功 ").append(rightBearingPlans).append("｜維持舊備援 ").append(rightBearingRejects);
+   b.append("\nTEST236 右側逐字實測校正：命中 ").append(rightMeasuredPlans).append("｜舊方案備援 ").append(rightMeasuredFallbacks).append("｜").append(rightMeasuredDetail);
+   b.append("\nTEST236 日期實測寬度分組：本次保存 ").append(dateVariantWrites).append("｜不同分組命中 ").append(dateVariantHits.size());
    b.append("\n原廠單字遮罩（本機保留／含不同方向樣本）：").append(persistentInventory()).append("｜樣本 ").append(savedDigits.size()).append("/").append(DIGIT_LIMIT);
    b.append("\n日期完整本機原廠輪廓：").append(dateMasks.size()).append("/").append(DATE_MASK_LIMIT)
     .append("｜啟動載入：").append(dateLoaded).append("｜本次保存：").append(dateWrites);
@@ -2139,7 +2142,72 @@ final class ShadeTextGradient {
   // character cells. Reuse measured advances and preserve actual glyph ink
   // widths; adjust spacing, not the horizontal scale of the glyph itself.
   // Restrict this additional route to the locked right quick-settings header.
+  // TEST236: keep each native digit's own advance, bearing, and baseline
+  // together, rather than transplanting its mask into a sibling's cell.
+  private final class RightMeasuredChoice {
+   final ArrayList<NativeDigit> digits;
+   final String sources;
+   final float width,cost;
+   RightMeasuredChoice(ArrayList<NativeDigit> d,String s,float w,float c){
+    digits=d;sources=s;width=w;cost=c;
+   }
+  }
+  private ArrayList<ClockSlice> planRightMeasuredClock(String value,int w,int h){
+   if(h!=83||service.getResources().getDisplayMetrics().densityDpi!=420)return null;
+   int tolerance=Math.min(10,Math.max(3,Math.round(w*.065f)));
+   HashMap<Integer,RightMeasuredChoice> states=new HashMap<>();
+   states.put(0,new RightMeasuredChoice(new ArrayList<>(),"",0,0));
+   for(int i=0;i<value.length();i++){
+    HashMap<Integer,RightMeasuredChoice> next=new HashMap<>();
+    for(int tier=0;tier<3;tier++)for(String profile:savedProfiles(true,true,box,tier))
+     for(int len:new int[]{value.length(),value.length()==5?4:5})for(int j=0;j<len;j++){
+      NativeDigit d=savedDigits.get(digitKey(profile,value.charAt(i),len,j));
+      if(d==null||d.cw<3||d.cw>65||Math.abs(d.ch-h)>2||d.cx< -1||
+        d.cx+d.mask.getWidth()>d.cw+1||d.top<0||d.top+d.mask.getHeight()>h)continue;
+      float penalty=(tier==0?0:tier==1?4:24)+(j==i?0:8)+(len==value.length()?0:5)+Math.abs(d.ch-h);
+      for(RightMeasuredChoice old:states.values()){
+       float width=old.width+d.cw;if(width>w+tolerance)continue;
+       int key=Math.round(width*4);float cost=old.cost+penalty;
+       RightMeasuredChoice prior=next.get(key);
+       if(prior==null||cost<prior.cost){
+        ArrayList<NativeDigit> digits=new ArrayList<>(old.digits);digits.add(d);
+        next.put(key,new RightMeasuredChoice(digits,old.sources+tier,width,cost));
+       }
+      }
+     }
+    states=next;if(states.isEmpty())return null;
+   }
+   ArrayList<ClockSlice> best=null;float bestCost=Float.MAX_VALUE;
+   String bestDetail="";
+   for(RightMeasuredChoice choice:states.values()){
+    float residual=w-choice.width;
+    if(Math.abs(residual)>tolerance||(choice.sources.indexOf('0')<0&&choice.sources.indexOf('1')<0))continue;
+    float x=0,previousRight=-1;RectF painted=new RectF();
+    ArrayList<ClockSlice> slices=new ArrayList<>();
+    StringBuilder detail=new StringBuilder();boolean valid=true;
+    for(int i=0;i<choice.digits.size();i++){
+     NativeDigit d=choice.digits.get(i);
+     float shift=choice.digits.size()>1?residual*i/(choice.digits.size()-1f):0;
+     float left=Math.round(x+d.cx+shift),top=d.top;
+     RectF dest=new RectF(left,top,left+d.mask.getWidth(),top+d.mask.getHeight());
+     if(dest.isEmpty()||!new RectF(0,0,w,h).contains(dest)||dest.left<previousRight){valid=false;break;}
+     slices.add(new ClockSlice(d.mask,new Rect(0,0,d.mask.getWidth(),d.mask.getHeight()),dest));
+     painted.union(dest);previousRight=dest.right;x+=d.cw;
+     if(i>0)detail.append(";");
+     detail.append(value.charAt(i)).append("@").append((int)left).append(",").append((int)top)
+       .append("/").append(d.mask.getWidth()).append("x").append(d.mask.getHeight());
+    }
+    float cost=choice.cost+Math.abs(residual)*6;
+    if(valid&&slices.size()==value.length()&&painted.height()>=h*.40f&&painted.height()<=h*.75f&&cost<bestCost){
+     best=slices;bestCost=cost;
+     bestDetail="來源(0本方向/1右側其他方向/2左側)="+choice.sources+"，寬差="+Math.round(residual*100)/100f+"px，"+detail;
+    }
+   }
+   if(best!=null)rightMeasuredDetail=bestDetail;
+   return best;
+  }
   private String rightPlanKey="";
+  private boolean rightMeasuredPlan;
   private ArrayList<ClockSlice> rightPlan;
   private NativeDigit rightNativeDigit(String value,int index,NativeDigit measured,int h){
    NativeDigit best=null;float score=Float.MAX_VALUE;
@@ -2198,7 +2266,8 @@ final class ShadeTextGradient {
    if(!inner||!quick||kind!=0||glyphBox!=null||!value.matches("[0-9]{1,2}[:：][0-9]{2}"))return false;
    String key=displayGeometry+":"+value+":"+w+":"+h+":"+nativeDigitRevision;
    if(!key.equals(rightPlanKey)){
-    rightPlanKey=key;rightPlan=planRightClock(value,w,h);
+    rightPlanKey=key;rightPlan=planRightMeasuredClock(value,w,h);rightMeasuredPlan=rightPlan!=null;
+    if(rightMeasuredPlan)rightMeasuredPlans++;else{rightMeasuredFallbacks++;rightMeasuredDetail="保留TEST235備援";rightPlan=planRightClock(value,w,h);}
     if(rightPlan==null)rightBearingRejects++;else rightBearingPlans++;
    }
    if(rightPlan==null)return false;
@@ -2209,7 +2278,7 @@ final class ShadeTextGradient {
    spec.paint(p,Color.WHITE,painted.left,painted.top,painted.width(),painted.height(),0);
    p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
    canvas.drawRect(0,0,w,h,p);p.setXfermode(null);p.setShader(null);canvas.restoreToCount(layer);
-   setRoute("內屏右側原廠字形／原生邊距／逐字間隔校正");driftDraw(this,painted);
+   setRoute(rightMeasuredPlan?"內屏右側原廠字形／逐字實測邊距與基線":"內屏右側原廠字形／TEST235備援");driftDraw(this,painted);
    if(isShown()&&getWindowVisibility()==View.VISIBLE)postInvalidateDelayed(spec.animated()?80L:1000L);
    return true;
   }
