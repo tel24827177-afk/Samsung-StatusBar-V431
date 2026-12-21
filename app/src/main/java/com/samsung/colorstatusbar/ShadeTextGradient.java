@@ -694,7 +694,7 @@ final class ShadeTextGradient {
     b.append("\n原廠視窗快取刷新：").append(nativeCacheRefreshes).append("；原廠節點變動：時鐘 ").append(nativeClockMoves).append("；日期 ").append(nativeDateMoves);
     for(Map.Entry<String,String> e:nativeBoundsReport.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
     if(!driftEvents.isEmpty()){
-    b.append("\nTEST236 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
+    b.append("\nTEST237 鎖屏跑位時間軸（節=原廠節點，字=字元範圍，畫=估計繪製範圍；最新在下）：");
     for(String event:driftEvents)b.append("\n").append(event);
    }
    if(!lockTrace.isEmpty()){
@@ -702,9 +702,9 @@ final class ShadeTextGradient {
     for(Map.Entry<String,String> e:lockTrace.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
    }
    b.append("\n原廠數字樣本庫（記憶體／解鎖學習）：").append(digitInventory());
-   b.append("\nTEST236 內屏右側原廠字距方案：成功 ").append(rightBearingPlans).append("｜維持舊備援 ").append(rightBearingRejects);
-   b.append("\nTEST236 右側逐字實測校正：命中 ").append(rightMeasuredPlans).append("｜舊方案備援 ").append(rightMeasuredFallbacks).append("｜").append(rightMeasuredDetail);
-   b.append("\nTEST236 日期實測寬度分組：本次保存 ").append(dateVariantWrites).append("｜不同分組命中 ").append(dateVariantHits.size());
+   b.append("\nTEST237 內屏右側原廠字距方案：成功 ").append(rightBearingPlans).append("｜維持舊備援 ").append(rightBearingRejects);
+   b.append("\nTEST237 右側逐字實測校正：命中 ").append(rightMeasuredPlans).append("｜舊方案備援 ").append(rightMeasuredFallbacks).append("｜").append(rightMeasuredDetail);
+   b.append("\nTEST237 日期實測寬度分組：本次保存 ").append(dateVariantWrites).append("｜不同分組命中 ").append(dateVariantHits.size());
    b.append("\n原廠單字遮罩（本機保留／含不同方向樣本）：").append(persistentInventory()).append("｜樣本 ").append(savedDigits.size()).append("/").append(DIGIT_LIMIT);
    b.append("\n日期完整本機原廠輪廓：").append(dateMasks.size()).append("/").append(DATE_MASK_LIMIT)
     .append("｜啟動載入：").append(dateLoaded).append("｜本次保存：").append(dateWrites);
@@ -2071,6 +2071,30 @@ final class ShadeTextGradient {
    canvas.drawBitmap(mask,crop,dest,p);
    p.setColorFilter(prior);
   }
+  // TEST237: only the measured right-side clock receives this modest alpha gain.
+  // Keep the date and TEST235 fallback on their existing 1.12 filter.
+  // Alpha zero stays zero; no stroke, dilation, resampling or second draw.
+  private final android.graphics.ColorMatrixColorFilter rightClockEdgeFilter=new android.graphics.ColorMatrixColorFilter(new float[]{
+   1,0,0,0,0, 0,1,0,0,0, 0,0,1,0,0, 0,0,0,1.18f,0
+  });
+  private void drawRightClockRefinedMask(Canvas canvas,Bitmap mask,Rect crop,RectF dest){
+   android.graphics.ColorFilter prior=p.getColorFilter();
+   p.setColorFilter(rightClockEdgeFilter);
+   try{canvas.drawBitmap(mask,crop,dest,p);}finally{p.setColorFilter(prior);}
+  }
+  // Distribute the width residual according to measured cell-center distances,
+  // not the character index. Retain the first and last bearings, and cap the
+  // deviation from TEST236 to half a pixel before integer pixel snapping.
+  private float rightClockSpacingShift(float residual,int index,int count,float x,float advance,float firstAdvance,float lastAdvance,float total){
+   if(count<2)return 0f;
+   float oldShift=residual*index/(count-1f);
+   if(index==0||index==count-1||Math.abs(residual)>6f)return oldShift;
+   float span=total-(firstAdvance+lastAdvance)*.5f;
+   if(span<=0f)return oldShift;
+   float fraction=(x+advance*.5f-firstAdvance*.5f)/span;
+   float measured=residual*Math.max(0f,Math.min(1f,fraction));
+   return oldShift+Math.max(-.5f,Math.min(.5f,measured-oldShift));
+  }
   // TEST231: choose the combination whose measured advances agree with the
   // live node width. Persist only individual digits, never a clock sequence.
   private final class ClockLayoutChoice {
@@ -2178,7 +2202,7 @@ final class ShadeTextGradient {
     states=next;if(states.isEmpty())return null;
    }
    ArrayList<ClockSlice> best=null;float bestCost=Float.MAX_VALUE;
-   String bestDetail="";
+   String bestDetail="";RightMeasuredChoice bestChoice=null;
    for(RightMeasuredChoice choice:states.values()){
     float residual=w-choice.width;
     if(Math.abs(residual)>tolerance||(choice.sources.indexOf('0')<0&&choice.sources.indexOf('1')<0))continue;
@@ -2199,12 +2223,31 @@ final class ShadeTextGradient {
     }
     float cost=choice.cost+Math.abs(residual)*6;
     if(valid&&slices.size()==value.length()&&painted.height()>=h*.40f&&painted.height()<=h*.75f&&cost<bestCost){
-     best=slices;bestCost=cost;
+     best=slices;bestCost=cost;bestChoice=choice;
      bestDetail="來源(0本方向/1右側其他方向/2左側)="+choice.sources+"，寬差="+Math.round(residual*100)/100f+"px，"+detail;
     }
    }
-   if(best!=null)rightMeasuredDetail=bestDetail;
-   return best;
+   if(best==null)return null;
+   rightMeasuredDetail=bestDetail+"｜字距維持236";
+   // Refine only the already accepted TEST236 candidate, without rerunning
+   // the search or changing its masks, order, baseline or fallback selection.
+   if(bestChoice==null||!bestChoice.sources.matches("0+"))return best;
+   float residual=w-bestChoice.width,x=0f,previousRight=-1f;
+   int count=bestChoice.digits.size(),maxDelta=0;
+   ArrayList<ClockSlice> refined=new ArrayList<>();StringBuilder detail=new StringBuilder();
+   for(int i=0;i<count;i++){
+    NativeDigit d=bestChoice.digits.get(i);ClockSlice base=best.get(i);
+    float shift=rightClockSpacingShift(residual,i,count,x,d.cw,bestChoice.digits.get(0).cw,
+      bestChoice.digits.get(count-1).cw,bestChoice.width);
+    float left=Math.round(x+d.cx+shift);RectF dest=new RectF(base.dest);
+    int delta=Math.round(left-base.dest.left);dest.offset(delta,0);
+    if(Math.abs(delta)>1||dest.left<previousRight||!new RectF(0,0,w,h).contains(dest))return best;
+    refined.add(new ClockSlice(base.mask,base.crop,dest));maxDelta=Math.max(maxDelta,Math.abs(delta));
+    if(i>0)detail.append(";");detail.append(value.charAt(i)).append(":").append(delta);
+    previousRight=dest.right;x+=d.cw;
+   }
+   rightMeasuredDetail=bestDetail+"｜微距最大位移="+maxDelta+"px｜逐字ΔX="+detail;
+   return refined;
   }
   private String rightPlanKey="";
   private boolean rightMeasuredPlan;
@@ -2274,11 +2317,14 @@ final class ShadeTextGradient {
    RectF painted=new RectF();for(ClockSlice slice:rightPlan)painted.union(slice.dest);
    int layer=canvas.saveLayer(0,0,w,h,null);
    p.setShader(null);p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setFilterBitmap(false);
-   for(ClockSlice slice:rightPlan)drawRightRefinedMask(canvas,slice.mask,slice.crop,slice.dest);
+   for(ClockSlice slice:rightPlan){
+    if(rightMeasuredPlan&&createdLocked&&locked())drawRightClockRefinedMask(canvas,slice.mask,slice.crop,slice.dest);
+    else drawRightRefinedMask(canvas,slice.mask,slice.crop,slice.dest);
+   }
    spec.paint(p,Color.WHITE,painted.left,painted.top,painted.width(),painted.height(),0);
    p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
    canvas.drawRect(0,0,w,h,p);p.setXfermode(null);p.setShader(null);canvas.restoreToCount(layer);
-   setRoute(rightMeasuredPlan?"內屏右側原廠字形／逐字實測邊距與基線":"內屏右側原廠字形／TEST235備援");driftDraw(this,painted);
+   setRoute(rightMeasuredPlan?"內屏右側原廠字形／逐字實測／微距與透明邊緣精修":"內屏右側原廠字形／TEST235備援");driftDraw(this,painted);
    if(isShown()&&getWindowVisibility()==View.VISIBLE)postInvalidateDelayed(spec.animated()?80L:1000L);
    return true;
   }
