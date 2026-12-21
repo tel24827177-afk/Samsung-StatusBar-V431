@@ -1,7 +1,7 @@
-name: V4.31 TEST245 七彩高級設定＋七彩注音 TEST47 整合
+name: V4.31 TEST246 七彩高級設定＋七彩注音 TEST47 整合
 on:
   push:
-    branches: [test245-unified-color-picker]
+    branches: [test246-theme-fast-menu-order]
     paths: ['.github/workflows/test221-native-glyph-recovery.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**', 'keyboard/**', 'settings.gradle', 'build.gradle', 'gradle.properties']
   workflow_dispatch:
 jobs:
@@ -58,7 +58,7 @@ jobs:
           git -C "$RUNNER_TEMP/mcbopomofo" fetch --depth=1 https://github.com/openvanilla/McBopomofo.git b9487570054bda879448a53b2cb05cd0c68186ee
           git -C "$RUNNER_TEMP/mcbopomofo" checkout --detach FETCH_HEAD
           python3 keyboard-source/tools/build_zhuyin.py "$RUNNER_TEMP/mcbopomofo" keyboard-source/app/src/main/assets
-      - name: Apply TEST245 integrated keyboard toolbar changes
+      - name: Apply TEST246 integrated keyboard toolbar changes
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -137,7 +137,7 @@ jobs:
           replace(p,'l.addView(e);\n    }','l.addView(e);\n tw.rainbow.zhuyin.SettingsGroups.group(l,"1. 啟用七彩注音輸入法","+啟用與切換輸入法","智慧省電","智慧省電","按鍵音效","按鍵音效與震動","整體七彩外框","七彩外框・速度與亮度","內螢幕鍵盤高度","內外螢幕鍵盤尺寸及留白","退格長按啟動時間","退格與按鍵間距・字體大小","記憶上次使用的鍵盤模式","輸入習慣與英文數字列","🎨 鍵盤主題","鍵盤主題・背景・按鍵色盤","內螢幕手寫區高度","注音聯想及手寫設定","國際鍵盤：","國際鍵盤與 Google 翻譯","GIF 網路圖庫","GIF 圖庫與 API 金鑰","語音：","AI 語音及模型管理","Google 語音連續辨識","Google 語音與麥克風權限");\n    }')
           p=kb/"ThemeActivity.java"
           group(p,'label(page,"照片只儲存在七彩注音的私人空間，不會上傳。原本七彩設定和下載模型不受影響。",13);',"page","tw.rainbow.zhuyin",["＋ 三星相簿","+目前主題與相簿背景","我的主題（長按可刪除）","我的收藏主題","內建主題 · 20 款","+內建 20 款主題"])
-          print("TEST245 settings grouping source patch complete")
+          print("TEST246 settings grouping source patch complete")
           PY
       - name: Unify all custom color pickers
         run: |
@@ -168,7 +168,7 @@ jobs:
           between(p,' private void customTheme(){','\n}'," private void customTheme(){\n  new tw.rainbow.zhuyin.ColorPicker(this,\"自訂介面主題顏色\",accent==0?0xff087e80:accent,0xff087e80,color->{\n   appearance.edit().putInt(\"accent\",color).apply();recreate();\n  });\n }")
           p=base/"preview/WallpaperEditorActivity.java"
           between(p,'    private void chooseColor(){','    private void changed(){',"    private void chooseColor(){\n        new tw.rainbow.zhuyin.ColorPicker(this,\"自訂背景顏色\",fillColor,0xffaaaaaa,color->{\n            fillColor=color;fillMode=3;changed();\n        });\n    }")
-          print("TEST245 shared picker installed in keyboard and all six application color entry paths")
+          print("TEST246 shared picker installed in keyboard and all six application color entry paths")
           PY
       - name: Verify source artwork archive
         run: python3 tools/verify_test165_device_archive.py
@@ -243,11 +243,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-245.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-245.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='648' versionName='4.31-TEST245'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-246.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-246.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='649' versionName='4.31-TEST246'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-245.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-246.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -259,7 +259,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-245.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-246.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -291,6 +291,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-245
-          path: release/Fold8 Ultr七彩高級設定V431-245.apk
+          name: Fold8 Ultr七彩高級設定V431-246
+          path: release/Fold8 Ultr七彩高級設定V431-246.apk
           if-no-files-found: error

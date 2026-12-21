@@ -27,6 +27,12 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
     private LinearLayout root, iconGrid;
     private TextView smartCount, packStatus;
     private String lastPackStamp="";
+    private final java.util.concurrent.ExecutorService thumbnails=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.ExecutorService summaries=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private volatile int renderGeneration, previewGeneration, scanGeneration;
+    private volatile boolean destroyed;
+    private boolean gridDirty=true;
+    private android.view.ViewTreeObserver.OnGlobalLayoutListener gridVisibilityListener;
     private static final String SMART_PREF="smart_icon_exports_v1";
     private RadioGroup iconStyle;
     private CheckBox originalArtwork;
@@ -36,7 +42,7 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
     private String selectedStyle(){int i=iconStyle==null?1:iconStyle.getCheckedRadioButtonId()-301;return STYLES[Math.max(0,Math.min(6,i))];}
     private String styleTitle(String style){for(int i=0;i<STYLES.length;i++)if(STYLES[i].equals(style))return TITLES[i];return TITLES[1];}
     private void applySelected(){String style=selectedStyle();boolean original=originalArtwork!=null&&originalArtwork.isChecked();String modeTitle=styleTitle(style)+(original?"・手機原圖":"・內建圖案");String pkg="tw.rainbow.iconpack."+style+(original?"":"stock"); boolean installed;try{getPackageManager().getApplicationInfo(pkg,0);installed=true;}catch(Exception e){installed=false;}new AlertDialog.Builder(this).setTitle("套用 "+modeTitle).setMessage((installed?"已安裝獨立圖示包。":"尚未偵測到此獨立圖示包，請先安裝對應 APK。")+"\n主題公園 → 圖示 → 建立新項目 → 圖示包 → 選擇「"+modeTitle+"」→ 儲存 → 套用。此按鈕只開啟主題公園，不會直接改寫系統主題。\n若找不到圖示包，可使用單張 PNG 匯出手動指定。 ").setPositiveButton("開啟主題公園",(d,w)->openPark()).setNegativeButton("取消",null).show();}
-    private final Map<String,ComponentName> originalComponents=new HashMap<>();
+    private final Map<String,ComponentName> originalComponents=new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<String,Bitmap> plates=new HashMap<>();
     private final Map<String,String> artworkStatus=new java.util.concurrent.ConcurrentHashMap<>();
     private RadioGroup ratio, format;
@@ -92,7 +98,8 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
         button("重新讀取已安裝圖示包",()->{originalComponents.clear();loadOriginalComponents();renderIcons();});
         iconGrid=new LinearLayout(this);iconGrid.setOrientation(LinearLayout.VERTICAL);root.addView(iconGrid);
         iconStyle.setOnCheckedChangeListener((g,id)->{getPreferences(MODE_PRIVATE).edit().putInt("icon_style",id).apply();renderIcons();});
-        renderIcons();
+        gridVisibilityListener=()->{if(gridDirty&&iconGrid.isShown())renderIcons();};
+        iconGrid.getViewTreeObserver().addOnGlobalLayoutListener(gridVisibilityListener);
         info("點選任一圖示可單獨匯出，或匯出目前整組。各風格獨立相簿，不覆蓋其他風格。",14);
         button("匯出目前整組透明 PNG 至三星相簿",()->exportIcons(currentKeys(),selectedStyle()));
         info("整組套用請安裝對應的獨立風格圖示包，需 Theme Park 辨識，尚未配對的 APP 可用匯出的 PNG 個別設定。尚未製作 Galaxy Themes 官方整套主題包；鎖屏時鐘、AOD、系統撥號及設定背景目前不會被修改。",14);
@@ -132,14 +139,29 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
     @Override protected void onResume(){
         super.onResume();
         if(smartCount!=null)refreshSmartCount();
-        if(iconGrid!=null&&!lastPackStamp.equals(packStamp()))renderIcons();
+        if(iconGrid!=null&&!gridDirty&&!lastPackStamp.equals(packStamp()))renderIcons();
     }
     private void refreshSmartCount(){
-        try{
-            ArrayList<SmartApp> apps=scanSmartApps();int missing=0;
-            for(SmartApp a:apps)if(!a.mapped)missing++;
-            smartCount.setText("可啟動元件 "+apps.size()+" 個｜未列入整組圖示包 "+missing+" 個");
-        }catch(Exception e){smartCount.setText("掃描未完成，請開啟智慧圖示管理重試");}
+        final int generation=++scanGeneration;
+        if(destroyed)return;
+        summaries.execute(()->{
+            if(destroyed||generation!=scanGeneration)return;
+            String message;
+            try{
+                ArrayList<SmartApp> apps=scanSmartApps();int missing=0;
+                for(SmartApp app:apps)if(!app.mapped)missing++;
+                message="可啟動元件 "+apps.size()+" 個｜未列入整組圖示包 "+missing+" 個";
+            }catch(Exception e){message="掃描未完成，請開啟智慧圖示管理重試";}
+            final String result=message;
+            runOnUiThread(()->{if(!destroyed&&generation==scanGeneration&&smartCount!=null)smartCount.setText(result);});
+        });
+    }
+    @Override protected void onDestroy(){
+        destroyed=true;++renderGeneration;++previewGeneration;++scanGeneration;
+        if(iconGrid!=null&&gridVisibilityListener!=null&&iconGrid.getViewTreeObserver().isAlive())
+            iconGrid.getViewTreeObserver().removeOnGlobalLayoutListener(gridVisibilityListener);
+        thumbnails.shutdownNow();summaries.shutdownNow();
+        super.onDestroy();
     }
     private String recordKey(SmartApp a,String style){return a.id()+"|"+style;}
     private int recordedStyles(SmartApp a){
@@ -478,30 +500,74 @@ public final class GlassThemeActivity extends com.samsung.colorstatusbar.Setting
     }
     private String iconAsset(String key,String style,boolean useOriginal){return (useOriginal?"glass_theme/":"stock_theme/")+(style.equals("glass")?"":style+"/")+key+".png";}
     private void renderIcons(){
+        gridDirty=true;
+        final int generation=++renderGeneration;
+        if(destroyed||iconGrid==null||!iconGrid.isShown())return;
+        gridDirty=false;
         iconGrid.removeAllViews();
         final String style=selectedStyle();
-        boolean original=originalArtwork!=null&&originalArtwork.isChecked();
+        final boolean original=originalArtwork!=null&&originalArtwork.isChecked();
         lastPackStamp=packStamp();
         if(packStatus!=null)packStatus.setText(styleTitle(style)+(original?"・手機原圖":"・內建圖案")+(hasPack(style,original)?"：已安裝獨立圖示包":"：尚未安裝對應圖示包；可用本機合成及保留素材，缺少圖示請安裝對應包。"));
-        String[] keys=currentKeys();
-        int columns=getResources().getConfiguration().screenWidthDp>=600?4:3;
+        final String[] keys=currentKeys();
+        final int columns=getResources().getConfiguration().screenWidthDp>=600?4:3;
+        final ImageView[] images=new ImageView[keys.length];
+        final TextView[] labels=new TextView[keys.length];
+        final LinearLayout[] tiles=new LinearLayout[keys.length];
+        final String[] titles=new String[keys.length];
         LinearLayout row=null;
         for(int i=0;i<keys.length;i++){
             if(i%columns==0){row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);iconGrid.addView(row);}
-            final String key=keys[i], label=iconName(i);
+            final String key=keys[i],label=iconName(i);
             LinearLayout tile=new LinearLayout(this);tile.setOrientation(LinearLayout.VERTICAL);tile.setGravity(android.view.Gravity.CENTER);
             ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            Bitmap b=localIcon(key,style,original,192);
-            if(b!=null)image.setImageBitmap(b);
             tile.addView(image,new LinearLayout.LayoutParams(-1,dp(80)));
-            TextView title=new TextView(this);title.setText(label+(b==null?"（需圖示包）":original&&artworkStatus.getOrDefault(key,"").startsWith("fallback")?"（備援）":""));title.setGravity(android.view.Gravity.CENTER);tile.addView(title);
+            TextView title=new TextView(this);title.setText(label);title.setGravity(android.view.Gravity.CENTER);tile.addView(title);
             row.addView(tile,new LinearLayout.LayoutParams(0,dp(110),1));
-            tile.setContentDescription(label+"，點選匯出圖示");
-            tile.setOnClickListener(v->{if(b==null){toast("請先安裝對應風格圖示包");return;}new AlertDialog.Builder(this).setTitle(label+"｜透明 PNG").setMessage("匯出這款圖示到三星相簿？").setPositiveButton("匯出",(dialog,which)->exportIcons(new String[]{key},style)).setNegativeButton("取消",null).show();});
+            tile.setContentDescription(label+"，預覽載入中");
+            tile.setOnClickListener(v->toast("圖示預覽載入中"));
+            images[i]=image;labels[i]=title;tiles[i]=tile;titles[i]=label;
         }
+        styleSettings(iconGrid);
+        thumbnails.execute(()->{
+            for(int i=0;i<keys.length;i++){
+                if(destroyed||generation!=renderGeneration||Thread.currentThread().isInterrupted())return;
+                final int index=i;
+                final String key=keys[i],label=titles[i];
+                Bitmap loaded=null;
+                try{loaded=localIcon(key,style,original,192);}catch(Exception ignored){}
+                final Bitmap bitmap=loaded;
+                final boolean fallback=original&&artworkStatus.getOrDefault(key,"").startsWith("fallback");
+                if(destroyed||generation!=renderGeneration){if(bitmap!=null)bitmap.recycle();return;}
+                runOnUiThread(()->{
+                    if(destroyed||generation!=renderGeneration){if(bitmap!=null)bitmap.recycle();return;}
+                    if(bitmap!=null)images[index].setImageBitmap(bitmap);
+                    labels[index].setText(label+(bitmap==null?"（需圖示包）":fallback?"（備援）":""));
+                    tiles[index].setContentDescription(label+"，點選匯出圖示");
+                    tiles[index].setOnClickListener(v->{if(bitmap==null){toast("請先安裝對應風格圖示包");return;}new AlertDialog.Builder(this).setTitle(label+"｜透明 PNG").setMessage("匯出這款圖示到三星相簿？").setPositiveButton("匯出",(dialog,which)->exportIcons(new String[]{key},style)).setNegativeButton("取消",null).show();});
+                });
+            }
+        });
     }
     private String ratioName(){return ratio.getCheckedRadioButtonId()==102?"inner":"cover";}
-    private void preview(){try(InputStream in=getAssets().open("glass_theme/"+ratioName()+".jpg")){preview.setImageBitmap(BitmapFactory.decodeStream(in));}catch(IOException ex){toast("預覽素材讀取失敗");}}
+    private void preview(){
+        final String asset="glass_theme/"+ratioName()+".jpg";
+        final int generation=++previewGeneration;
+        if(destroyed)return;
+        summaries.execute(()->{
+            if(destroyed||generation!=previewGeneration)return;
+            Bitmap loaded=null;
+            try(InputStream in=getAssets().open(asset)){
+                BitmapFactory.Options opts=new BitmapFactory.Options();opts.inSampleSize=2;
+                loaded=BitmapFactory.decodeStream(in,null,opts);
+            }catch(IOException ignored){}
+            final Bitmap bitmap=loaded;
+            runOnUiThread(()->{
+                if(destroyed||generation!=previewGeneration){if(bitmap!=null)bitmap.recycle();return;}
+                if(bitmap!=null)preview.setImageBitmap(bitmap);else toast("預覽素材讀取失敗");
+            });
+        });
+    }
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     private static void copy(InputStream in,OutputStream out)throws IOException{byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);}
     private void importMedia(boolean lock){

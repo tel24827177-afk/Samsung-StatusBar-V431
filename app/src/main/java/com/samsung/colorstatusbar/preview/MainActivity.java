@@ -17,10 +17,10 @@ public class MainActivity extends com.samsung.colorstatusbar.SettingsThemeActivi
  TextView integratedInfo = new TextView(this);
  integratedInfo.setText("V4.30 整合測試：七彩邊框沿用 V4.29 原有程式。狀態列 V3 在另一個設定畫面，請分別手動啟用兩項無障礙服務。初次測試先關閉舊 App 的同類無障礙服務，避免重疊；不必卸載舊版。");
  integratedInfo.setTextSize(16); root.addView(integratedInfo);
- Button statusSettings = new Button(this);statusSettings.setText("開啟彩色狀態列 V3 設定");root.addView(statusSettings);
- statusSettings.setOnClickListener(v -> startActivity(new Intent(this, com.samsung.colorstatusbar.StatusBarSettingsActivity.class)));
  button("影片動態桌布（選取影片／預覽／套用）",v->startActivity(new Intent(this,VideoWallpaperActivity.class)));
  button("Pinterest 素材下載（影片／照片／GIF）",v->startActivity(new Intent(this,PinterestDownloadActivity.class)));
+ Button statusSettings = new Button(this);statusSettings.setText("開啟彩色狀態列 V3 設定");root.addView(statusSettings);
+ statusSettings.setOnClickListener(v -> startActivity(new Intent(this, com.samsung.colorstatusbar.StatusBarSettingsActivity.class)));
  TextView title=new TextView(this);title.setText("七彩邊框 V4.29｜整合測試 V4.30");title.setTextSize(22);root.addView(title);
  TextView info=new TextView(this);info.setText("V4.24 保留你實機確認的 V4.22 外螢幕四邊銜接方式，移除 V4.17 衝突實驗。鎖屏、底部邊框、觸控穿透與內螢幕維持原邏輯；請手動啟用無障礙服務。");root.addView(info);
  checkbox("enabled","開啟八色邊框",false);checkbox("always","螢幕亮起持續顯示",true);checkbox("notifications","任何 App 通知來時亮邊（預設關閉）",false);checkbox("charging","充電期間持續顯示七彩邊框（拔除後停止）",false);
