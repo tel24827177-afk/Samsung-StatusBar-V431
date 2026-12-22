@@ -38,19 +38,34 @@ public final class LockClockArtwork {
   if(android.os.Build.VERSION.SDK_INT>=28)return Typeface.create(Typeface.create(family,Typeface.NORMAL),w,false);
   return Typeface.create(family,w>=600?Typeface.BOLD:Typeface.NORMAL);
  }
- public void draw(Canvas canvas,int w,int h,SharedPreferences prefs,String prefix){
+ public void draw(Canvas canvas,int w,int h,SharedPreferences prefs,String prefix){draw(canvas,w,h,prefs,prefix,0,h);}
+ public void draw(Canvas canvas,int w,int h,SharedPreferences prefs,String prefix,int layoutTop,int layoutHeight){
   if(w<=0||h<=0)return;
   int style=clamp(prefs.getInt("style",0),0,11),mode=prefs.getInt("mode",0);boolean date=prefs.getBoolean("date",false);
   Date now=new Date();String time=new SimpleDateFormat(prefs.getBoolean("seconds",false)?"HH:mm:ss":"HH:mm",Locale.TAIWAN).format(now);
-  float size=Math.min(w*prefs.getInt(prefix+"size",23)/100f,h*(date?.56f:.83f));
+  float size=Math.min(ClockGeometry.requestedSize(w,prefs.getInt(prefix+"size",23)),h*(date?.60f:.83f));
   p.setTypeface(face(style,prefs.getInt("weight",0)));p.setTextSize(size);p.setTextAlign(Paint.Align.CENTER);
   p.setStyle(Paint.Style.FILL);p.clearShadowLayer();p.setShader(null);
   if(p.measureText(time)>w*.94f){size*=w*.94f/p.measureText(time);p.setTextSize(size);}
   float tw=p.measureText(time),x=Math.max(tw/2,Math.min(w-tw/2,w*prefs.getInt(prefix+"x",50)/100f));
-  float baseline=h*(date?.61f:.5f)-(p.ascent()+p.descent())/2;
-  float top=baseline+p.ascent(),bottom=baseline+p.descent();
+  float timeAscent=p.ascent(),timeDescent=p.descent(),half=(timeDescent-timeAscent)/2;
+  Typeface timeFace=p.getTypeface();
+  String d="";float ds=0,da=0,dd=0;float gap=Math.max(1,w*.008f);
+  if(date){
+   int format=prefs.getInt("date_format",0);
+   String fmt=format==1?"M月d日 E":format==2?"MM/dd E":format==3?"yyyy/MM/dd":"M月d日 EEEE";
+   d=new SimpleDateFormat(fmt,Locale.TAIWAN).format(now);
+   if(format==1||format==2)d=d.replace("星期","週");
+   p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(ClockGeometry.dateSize(size,prefs.getInt(prefix+"date_size",23)));
+   if(p.measureText(d)>w*.94f)p.setTextSize(p.getTextSize()*w*.94f/p.measureText(d));
+   ds=p.getTextSize();da=p.ascent();dd=p.descent();
+   p.setTypeface(timeFace);p.setTextSize(size);
+  }
+  float center=ClockGeometry.clamp(layoutTop+layoutHeight*(date?.61f:.5f),half+(date?dd-da+gap:0),Math.max(half,h-half));
+  float baseline=center-(timeAscent+timeDescent)/2;
+  float top=baseline+timeAscent,bottom=baseline+timeDescent;
   if(style==11){
-   float radius=Math.min(w*.2f,h*(date?.29f:.42f));float cx=Math.max(radius,Math.min(w-radius,w*prefs.getInt(prefix+"x",50)/100f));float cy=h*(date?.65f:.5f);
+   float radius=Math.min(ClockGeometry.requestedSize(w,prefs.getInt(prefix+"size",23))*.87f,h*(date?.34f:.42f));float cx=Math.max(radius,Math.min(w-radius,w*prefs.getInt(prefix+"x",50)/100f));float cy=ClockGeometry.clamp(layoutTop+layoutHeight*(date?.65f:.5f),radius+(date?dd-da+gap:0),Math.max(radius,h-radius));top=cy-radius;bottom=cy+radius;
    colors(prefs,mode,style,false,cx-radius,cy-radius,radius*2,radius*2);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,radius*.045f));canvas.drawCircle(cx,cy,radius,p);
    p.setStrokeCap(Paint.Cap.ROUND);
@@ -70,14 +85,10 @@ public final class LockClockArtwork {
    if(style==3||style==5){p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,size*.008f));p.setColor(0x99ffffff);canvas.drawText(time,x,baseline,p);}
   }
   if(date){
-   int dateMode=prefs.getInt("date_mode",0),format=prefs.getInt("date_format",0);
-   String fmt=format==1?"M月d日 E":format==2?"MM/dd E":format==3?"yyyy/MM/dd":"M月d日 EEEE";
-   String d=new SimpleDateFormat(fmt,Locale.TAIWAN).format(now);
-   if(format==1||format==2)d=d.replace("星期","週");
-   p.setStyle(Paint.Style.FILL);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(Math.min(size*prefs.getInt(prefix+"date_size",23)/100f,h*.24f));
-   if(p.measureText(d)>w*.94f)p.setTextSize(p.getTextSize()*w*.94f/p.measureText(d));
+   int dateMode=prefs.getInt("date_mode",0);
+   p.setStyle(Paint.Style.FILL);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(ds);
    float dw=p.measureText(d),dx=Math.max(dw/2,Math.min(w-dw/2,w*prefs.getInt(prefix+"x",50)/100f));
-   float dy=Math.max(-p.ascent(),Math.min(h-p.descent(),h*(.19f-prefs.getInt(prefix+"date_gap",0)/100f)));
+   float dy=ClockGeometry.clamp(layoutTop+layoutHeight*(.19f-prefs.getInt(prefix+"date_gap",0)/100f),-da,Math.min(h-dd,top-gap-dd));
    if(dateMode!=0)colors(prefs,dateMode-1,0,true,dx-dw/2,dy+p.ascent(),dw,p.descent()-p.ascent());
    else colors(prefs,mode,style,false,x-tw/2,top,tw,bottom-top);
    canvas.drawText(d,dx,dy,p);
