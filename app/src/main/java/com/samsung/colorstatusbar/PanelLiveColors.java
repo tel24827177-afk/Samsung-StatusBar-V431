@@ -39,6 +39,8 @@ final class PanelLiveColors {
  // Verified non-content SystemUI glyph silhouettes only. Never persist screenshots or user content.
  private final LinkedHashMap<String,Ink> tileMasks=new LinkedHashMap<>(96,.75f,true);
  private final HashSet<String> liveMaskKeys=new HashSet<>();
+  private final LinkedHashMap<String,Ink> sharedTileInk=new LinkedHashMap<>(64,.75f,true);
+  private int sharedHits=0;
  private boolean pixelBusy=false;private long lastPixel=0,pixelMinute=-1;private int pixelRounds=0,pixelSerial=0;
  private String pixelStatus="尚未取樣";
  private final LinkedHashMap<String,String> history=new LinkedHashMap<>();
@@ -57,7 +59,7 @@ final class PanelLiveColors {
  void geometryChanged(){String next=geometryKey();if(!next.equals(geometry)){geometry=next;hide();}refresh();}
  private String geometryKey(){if(wm==null)return "";try{Rect r=Build.VERSION.SDK_INT>=30?wm.getCurrentWindowMetrics().getBounds():new Rect(0,0,service.getResources().getDisplayMetrics().widthPixels,service.getResources().getDisplayMetrics().heightPixels);return r.toShortString()+":"+service.getResources().getConfiguration().orientation;}catch(RuntimeException e){return "";}}
  void hide(){clearInk();h.removeCallbacks(task);scheduled=false;if(layer!=null){layer.targets=Collections.emptyList();try{wm.removeViewImmediate(layer);}catch(RuntimeException ignored){}layer=null;}}
- void close(){closed=true;hide();tileMasks.clear();}
+ void close(){closed=true;hide();tileMasks.clear();sharedTileInk.clear();}
  private boolean allowed(){return !closed&&prefs.getBoolean(ENABLE,false)&&wm!=null&&power!=null&&power.isInteractive()&&keyguard!=null&&(!keyguard.isKeyguardLocked()||prefs.getBoolean(PREFIX+"lock",false));}
  private int dp(float v){return Math.round(v*service.getResources().getDisplayMetrics().density);}
  private static boolean sys(AccessibilityNodeInfo n){return n!=null&&"com.android.systemui".contentEquals(n.getPackageName()==null?"":n.getPackageName());}
@@ -270,16 +272,52 @@ final class PanelLiveColors {
   if(Math.min(a[1],a[2])<Math.max(8,Math.max(a[1],a[2])*.30f)||Math.min(a[3],a[4])<Math.max(8,Math.max(a[3],a[4])*.30f))return false;
   return a[5]<w*.40f&&a[7]>w*.60f&&a[6]<h*.40f&&a[8]>h*.60f;
  }
- private Ink cachedInk(Target t){
+ private String sharedKey(Target t,int w,int h){
+   if(t.notice||t.marquee||t.tileKey.isEmpty())return "";
+   String role=t.maskId;
+   // Share only identified icon shapes at the same density and state.
+   if(t.icon==4&&role.startsWith("tile:TileIcon: ")&&!role.contains("Aux_"))
+    return "icon|"+service.getResources().getDisplayMetrics().densityDpi+"|"+role+"|"+w+"x"+h;
+   // Fixed text can be reused only with identical dimensions and semantic state.
+   if(t.icon==0&&role.startsWith("grid:TileIcon: ")&&FIXED_GRID.contains(role.substring(15))){
+    int split=t.tileKey.indexOf("|grid:");
+    if(split>=0)return "text|"+service.getResources().getDisplayMetrics().densityDpi+t.tileKey.substring(split);
+   }
+   return "";
+  }
+  private void rememberShared(Target t,Ink ink){
+   String key=sharedKey(t,ink.bitmap.getWidth(),ink.bitmap.getHeight());
+   if(key.isEmpty())return;
+   sharedTileInk.put(key,ink);
+   while(sharedTileInk.size()>160)sharedTileInk.remove(sharedTileInk.keySet().iterator().next());
+  }
+  private Ink compatibleShared(Target t){
+   int w=t.box.width(),h=t.box.height();
+   String key=sharedKey(t,w,h);
+   if(key.isEmpty())return null;
+   Ink exact=sharedTileInk.get(key);if(exact!=null){sharedHits++;return exact;}
+   if(t.icon!=4)return null;
+   for(int dw=-1;dw<=1;dw++)for(int dh=-1;dh<=1;dh++){
+    if(dw==0&&dh==0)continue;
+    Ink candidate=sharedTileInk.get(sharedKey(t,w+dw,h+dh));
+    if(candidate!=null&&fullCardMask(t.maskId,candidate.bitmap)){
+     Bitmap scaled=Bitmap.createScaledBitmap(candidate.bitmap,w,h,true);
+     Ink result=new Ink(scaled);sharedHits++;return result;
+    }
+   }
+   return null;
+  }
+  private Ink cachedInk(Target t){
   Ink ink=tileMasks.get(t.tileKey);
-  if(ink!=null){if(t.icon==0||fullCardMask(t.maskId,ink.bitmap))return ink;tileMasks.remove(t.tileKey);}
+  if(ink!=null){if(t.icon==0||fullCardMask(t.maskId,ink.bitmap)){rememberShared(t,ink);return ink;}tileMasks.remove(t.tileKey);}
+   Ink shared=compatibleShared(t);if(shared!=null){tileMasks.put(t.tileKey,shared);return shared;}
   if(!diskSafe(t)||diskMisses.contains(t.tileKey))return null;
   File f=diskFile(t.tileKey);
   if(f!=null&&f.isFile()&&f.length()<=200000){
    try{
     Bitmap b=BitmapFactory.decodeFile(f.getPath());
     if(b!=null&&b.getWidth()==t.box.width()&&b.getHeight()==t.box.height()&&(t.icon==0||fullCardMask(t.maskId,b))){
-     ink=new Ink(b);tileMasks.put(t.tileKey,ink);diskHits++;return ink;
+     ink=new Ink(b);tileMasks.put(t.tileKey,ink);rememberShared(t,ink);diskHits++;return ink;
     }
     if(b!=null)b.recycle();f.delete();
    }catch(RuntimeException ignored){}
@@ -479,7 +517,7 @@ final class PanelLiveColors {
     boolean accept=footer||!footerText(value)&&((labelId||inTile||inQuick)&&isKnown||dynamic);
     if(accept&&value.length()>0&&value.length()<=48&&!value.contains("\n")&&!value.contains("\r")){
      s.candidates++;
-     RectF[] c=characters(node,value,r);
+     RectF[] c=characters(node,value,r,!footer&&Math.min(screen.width(),screen.height())>=dp(600)&&(value.equals("Smart View")||value.equals("SmartThings")));
      if(c!=null){Target t=new Target(value,r,c,0,footer);t.marquee=!footer&&Math.min(screen.width(),screen.height())>=dp(600)&&(value.equals("Smart View")||value.equals("SmartThings"));if(!footer&&isKnown&&!t.marquee){t.maskId="label:"+id+":"+value;t.tileKey=nativeKey(t.maskId,r);}s.targets.add(t);decision(s,id,cls,r,"字元成功");}
      else{
       s.skipped++;
@@ -520,7 +558,14 @@ final class PanelLiveColors {
    }
    android.os.Parcelable[] raw=n.getExtras().getParcelableArray(key);if(raw==null||raw.length<value.length())return null;
    RectF[] out=new RectF[value.length()];RectF allowed=new RectF(box);allowed.inset(-dp(2),-dp(2));
-   for(int i=0;i<value.length();i++){if(Character.isWhitespace(value.charAt(i)))continue;if(!(raw[i] instanceof RectF))return null;RectF r=new RectF((RectF)raw[i]);if(r.width()<=0||r.height()<=0||!allowed.contains(r))return null;out[i]=r;}
+   int validChars=0;
+    boolean partialMarquee=knownVirtual&&(value.equals("Smart View")||value.equals("SmartThings"));
+    for(int i=0;i<value.length();i++){if(Character.isWhitespace(value.charAt(i)))continue;
+     if(!(raw[i] instanceof RectF)){if(partialMarquee)continue;return null;}
+     RectF r=new RectF((RectF)raw[i]);if(r.width()<=0||r.height()<=0||!allowed.contains(r)){if(partialMarquee)continue;return null;}
+     out[i]=r;validChars++;
+    }
+    if(partialMarquee&&validChars<2)return null;
    if(knownVirtual){
     float prev=Float.NEGATIVE_INFINITY;for(RectF r:out)if(r!=null){if(r.left<prev-dp(1))return null;prev=r.left;}
    }
@@ -565,7 +610,7 @@ final class PanelLiveColors {
        if(mask!=null){
         Ink prior=t.tileKey.isEmpty()?masks.get(t.maskKey):cachedInk(t);
         if(t.icon>0&&(!fullCardMask(t.maskId,mask)||t.bundled&&!compatibleWithBundled(t,mask)||!t.bundled&&prior!=null&&!coverageCompatible(prior.bitmap,mask))){partialRejected++;mask.recycle();continue;}
-        Ink ink=new Ink(mask);masks.put(t.maskKey,ink);if(!t.tileKey.isEmpty()){tileMasks.put(t.tileKey,ink);saveInk(t,mask);}ok++;
+        Ink ink=new Ink(mask);masks.put(t.maskKey,ink);if(!t.tileKey.isEmpty()){tileMasks.put(t.tileKey,ink);rememberShared(t,ink);saveInk(t,mask);}ok++;
        }else if(t.icon>0)partialRejected++;
      }
      while(masks.size()>96)masks.remove(masks.keySet().iterator().next());
@@ -692,7 +737,7 @@ final class PanelLiveColors {
  private void check(){
   scheduled=false;String nextGeometry=geometryKey();if(!nextGeometry.equals(geometry)){clearInk();geometry=nextGeometry;}
   if(!allowed()){hide();return;}
-  boolean locked=keyguard.isKeyguardLocked();if(!prefs.getBoolean(NATIVE,false)){tileMasks.clear();clearDiskInk();}if(locked||!nativeEnabled())clearInk();ArrayList<Target> targets=new ArrayList<>(),wanted=new ArrayList<>();int sampleWindow=-1;Rect sampleBounds=null;liveMaskKeys.clear();LinkedHashSet<String> ids=new LinkedHashSet<>(),decisions=new LinkedHashSet<>();boolean panelSeen=false,quickSeen=false,noticeSeen=false;int skipped=0,visited=0,candidates=0,iconCandidates=0,fallback=0,visible=0,filtered=0,virtualLabels=0,customLabels=0,customIcons=0;
+  boolean locked=keyguard.isKeyguardLocked();if(!prefs.getBoolean(NATIVE,false)){tileMasks.clear();sharedTileInk.clear();clearDiskInk();}if(locked||!nativeEnabled())clearInk();ArrayList<Target> targets=new ArrayList<>(),wanted=new ArrayList<>();int sampleWindow=-1;Rect sampleBounds=null;liveMaskKeys.clear();LinkedHashSet<String> ids=new LinkedHashSet<>(),decisions=new LinkedHashSet<>();boolean panelSeen=false,quickSeen=false,noticeSeen=false;int skipped=0,visited=0,candidates=0,iconCandidates=0,fallback=0,visible=0,filtered=0,virtualLabels=0,customLabels=0,customIcons=0;
   try{
    Rect screen=Build.VERSION.SDK_INT>=30?new Rect(wm.getCurrentWindowMetrics().getBounds()):new Rect(0,0,service.getResources().getDisplayMetrics().widthPixels,service.getResources().getDisplayMetrics().heightPixels);
    List<AccessibilityWindowInfo> windows=service.getWindows();int activeOther=Integer.MIN_VALUE;
@@ -704,7 +749,7 @@ final class PanelLiveColors {
     if(panel.top>screen.top+dp(96)||panel.width()<screen.width()*.30f||panel.height()<dp(160)||!screen.contains(panel))continue;
     AccessibilityNodeInfo root=w.getRoot();if(root==null)continue;Scan s=new Scan();
     try{if(!sys(root))continue;scan(root,screen,panel,s,false,false,false,locked,0);}finally{root.recycle();}
-    if(s.credential){hide();report="TEST265｜安全畫面：停止顯示\n本機輪廓還原："+diskHits+"｜本機輪廓保存："+diskWrites+(history.isEmpty()?"":"\n\n保留較完整紀錄：\n"+String.join("\n\n",history.values()));return;}
+    if(s.credential){hide();report="TEST266｜安全畫面：停止顯示\n本機輪廓還原："+diskHits+"｜本機輪廓保存："+diskWrites+(history.isEmpty()?"":"\n\n保留較完整紀錄：\n"+String.join("\n\n",history.values()));return;}
     if(!s.quick&&!s.notice)continue;
     boolean inner=Math.min(screen.width(),screen.height())>=dp(600);
     resolveCurrent(s,screen,panel,locked);customLabels+=s.customLabels;customIcons+=s.customIcons;
@@ -722,7 +767,7 @@ final class PanelLiveColors {
      history.remove(profile);history.put(profile,record);historyScores.put(profile,score);
      while(history.size()>8){String first=history.keySet().iterator().next();history.remove(first);historyScores.remove(first);}
     }
-    long bundledNow=targets.stream().filter(t->t.bundled).count();bundledDraws+=bundledNow;StringBuilder combined=new StringBuilder("TEST265｜最近掃描（不含通知內容）\n第三方圖標候選：").append(customIcons).append("｜第三方文字候選：").append(customLabels).append("\n內建完整圖標：").append(bundledNow).append("｜累計繪製：").append(bundledDraws).append("\n本機輪廓還原：").append(diskHits).append("｜本機輪廓保存：").append(diskWrites).append("\n半截輪廓拒絕：").append(partialRejected).append("｜滑動裁切：").append(clippedRejected).append("｜過期座標拒絕：").append(movedRejected).append('\n').append(record);
+    long bundledNow=targets.stream().filter(t->t.bundled).count();bundledDraws+=bundledNow;StringBuilder combined=new StringBuilder("TEST266｜最近掃描（不含通知內容）\n第三方圖標候選：").append(customIcons).append("｜第三方文字候選：").append(customLabels).append("\n內建完整圖標：").append(bundledNow).append("｜累計繪製：").append(bundledDraws).append("\n本機輪廓還原：").append(diskHits).append("｜本機輪廓保存：").append(diskWrites).append("｜跨屏相容輪廓：").append(sharedHits).append("\n半截輪廓拒絕：").append(partialRejected).append("｜滑動裁切：").append(clippedRejected).append("｜過期座標拒絕：").append(movedRejected).append('\n').append(record);
     for(Map.Entry<String,String> entry:history.entrySet())if(!entry.getKey().equals(profile)||!entry.getValue().equals(record))combined.append("\n\n保留較完整紀錄：\n").append(entry.getValue());
     report=combined.toString();
    }
@@ -756,15 +801,33 @@ final class PanelLiveColors {
    for(Target t:targets){Style style=t.notice?notice:t.icon>0?icons:text;if(style.mode==0)continue;animated|=style.animated();RectF box=new RectF(t.box);c.save();c.clipRect(box);
     if(t.mask!=null){int save=c.saveLayer(box,null);p.setShader(null);p.setColor(Color.WHITE);p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setFilterBitmap(t.bundled);c.drawBitmap(t.mask,null,box,p);style.paint(p,box,now);p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));c.drawRect(box,p);p.setXfermode(null);c.restoreToCount(save);c.restore();continue;}
     if(t.icon>0){drawIcon(c,t,style,now);c.restore();continue;}
+    if(t.notice&&t.chars!=null){drawFooter(c,t,style,now,box);c.restore();continue;}
     p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextAlign(Paint.Align.LEFT);p.setStyle(Paint.Style.FILL);
     if(t.chars==null){
      p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextAlign(Paint.Align.LEFT);p.setShader(null);p.setTextSize(Math.min(dp(16),box.height()*.78f));Rect ink=new Rect();p.getTextBounds(t.text,0,t.text.length(),ink);
-     float sx=Math.min(1.18f,(box.width()-dp(1))/Math.max(1,ink.width()));p.setTextScaleX(sx);float x=box.centerX()-ink.exactCenterX()*sx,baseline=box.centerY()-ink.exactCenterY();style.paint(p,box,now);p.setStyle(Paint.Style.FILL_AND_STROKE);p.setStrokeWidth(dp(.45f));c.drawText(t.text,x,baseline,p);p.setTextScaleX(1);p.setStyle(Paint.Style.FILL);c.restore();continue;
+     float sx=Math.min(1.18f,(box.width()-dp(1))/Math.max(1,ink.width()));p.setTextScaleX(sx);float x=box.centerX()-ink.exactCenterX()*sx,baseline=box.centerY()-ink.exactCenterY();style.paint(p,box,now);p.setStyle(t.notice?Paint.Style.FILL:Paint.Style.FILL_AND_STROKE);p.setStrokeWidth(t.notice?0:dp(.45f));c.drawText(t.text,x,baseline,p);p.setTextScaleX(1);p.setStyle(Paint.Style.FILL);c.restore();continue;
     }
     for(int i=0;i<t.text.length();i++){RectF r=t.chars[i];if(r==null)continue;String glyph=t.text.substring(i,i+1);p.setShader(null);p.setTextSize(r.height()*.83f);Rect ink=new Rect();p.getTextBounds(glyph,0,glyph.length(),ink);if(ink.width()<=0||ink.height()<=0)continue;float sx=Math.min(1.25f,r.width()/ink.width());float x=r.centerX()-ink.exactCenterX()*sx,y=r.centerY()-ink.exactCenterY();style.paint(p,box,now);p.setTextScaleX(sx);p.setStyle(Paint.Style.FILL_AND_STROKE);p.setStrokeWidth(dp(.45f));c.drawText(glyph,x,y,p);p.setTextScaleX(1);p.setStyle(Paint.Style.FILL);}
     c.restore();
    }
    c.restore();p.setShader(null);if(animated&&!targets.isEmpty())postInvalidateDelayed(80);
+  }
+  // Footer uses a single text run, anchored to the current character advance bounds.
+  private void drawFooter(Canvas c,Target t,Style style,long now,RectF box){
+   RectF line=new RectF();boolean have=false;
+   for(RectF r:t.chars)if(r!=null){if(!have){line.set(r);have=true;}else line.union(r);}
+   if(!have||line.width()<=0||line.height()<=0)return;
+   p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+   p.setTextAlign(Paint.Align.LEFT);p.setTextScaleX(1);p.setStyle(Paint.Style.FILL);
+   p.setStrokeWidth(0);p.setShader(null);p.setTextSize(dp(16));
+   Paint.FontMetrics fm=p.getFontMetrics();
+   float size=p.getTextSize()*line.height()/Math.max(1f,fm.descent-fm.ascent);
+   p.setTextSize(Math.min(dp(24),Math.max(dp(8),size)));fm=p.getFontMetrics();
+   float advance=p.measureText(t.text);if(advance<=0)return;
+   p.setTextScaleX(line.width()/advance);
+   float baseline=line.centerY()-(fm.ascent+fm.descent)*.5f;
+   style.paint(p,box,now);c.drawText(t.text,line.left,baseline,p);
+   p.setTextScaleX(1);
   }
   private void drawIcon(Canvas c,Target t,Style s,long now){
    RectF r=new RectF(t.box);s.paint(p,r,now);float x=r.centerX(),y=r.centerY(),z=Math.min(r.width(),r.height())*.33f;float stroke=Math.max(1,z*.22f);p.setStrokeWidth(stroke);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);p.setStyle(Paint.Style.STROKE);
