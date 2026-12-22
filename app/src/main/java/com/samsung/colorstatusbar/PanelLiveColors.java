@@ -31,6 +31,7 @@ final class PanelLiveColors {
  private Layer layer;
  private int emptyChecks=0, partialRejected=0, clippedRejected=0, movedRejected=0, diskHits=0, diskWrites=0;
  private final HashSet<String> diskMisses=new HashSet<>();
+ private final HashMap<String,Bitmap> bundledGlyphs=new HashMap<>();
  private long nextScanAt=0;
  private boolean scrolling=false;
  static final String NATIVE=PREFIX+"native_ink";
@@ -89,7 +90,7 @@ final class PanelLiveColors {
  }
  private static final class Target{
   final String text;final Rect box;final RectF[] chars;final int icon;final boolean notice;
-  String maskId="",maskKey="",tileKey="";boolean maskOnly=false,virtual=false,marquee=false;Bitmap mask;
+  String maskId="",maskKey="",tileKey="";boolean maskOnly=false,virtual=false,marquee=false,bundled=false;Bitmap mask;
   Target(String t,Rect b,RectF[] c,int i,boolean n){text=t;box=new Rect(b);chars=c;icon=i;notice=n;}
  }
  private static final class Slot{
@@ -192,6 +193,42 @@ final class PanelLiveColors {
   // A generic icon has no stable semantic identity; keep it position-specific.
   String state=fixedShape(slot.id)?"fixed-shape":slot.state;
   return geometry+"|"+service.getResources().getDisplayMetrics().densityDpi+"|"+slot.id+"|"+state+"|"+b.width()+"x"+b.height()+(slot.id.startsWith("TileIcon:")?"":"|"+b.toShortString());
+ }
+ // Alpha-only silhouettes reconstructed from fixed SystemUI control samples, not screen images.
+ private static String bundledData(String role){
+  switch(role){
+   case "edit":return "eNpjYBh4wFg5GUNM8/2fADQhgfn//19FVxfz//9fVIWMASz3///fhCIm+UwAqPA5shDT+n+JLOf/f0cWkwKp8fl/Bdk0oKX/EpnPFSCb9h8IvguYCSApWw8S+1+IbJoEWOj/UwYMZf8LMJV9R7MUBBLQLQVZi18ZB6YyBtv/mI7Lx1TGsB7DbQxM50FCP1ACExS8//+hmMbA/h7NC0DA9e///98JqGK2//+sakKLQqtTLQLo0cpkwDA4AACz24tz";
+   case "power":return "eNpjYBhgILFTAEPM/38CqgCzAlCsgEEYWaxnMVCskXnOZISQ5v+fDPH/G9n//zaACTHO//8dqK6Q7f3/w3Ar//2fCDKPse7/bwWoWOz/lwJgO4AKJ0C1rv+/gAEsxtD//jJEjPX+H6DRdiD3af//ARFjf/8d7OZGoPT7XxDfSP0/AvMH0/6/ENfY/N8EJDleg6yc/w/iQ9//DXDX1/8LgIotRBJLQNILAf1QMZ3/m+Fi8/8GQO19Cg+z878FoO77BQtidpibmc5DDWEQiPt/BWbw/yuMYI8zn4c7Qfv/X4hCn/9/YIHKfP/9CwcgHX4erpWBIeb//5tlqZ33/0F9AQIs6/////8OiI8ixZvk+f8gcNIAOTI99/3//++kA2qss5WXlykMcPIEAJ5biIw=";
+   case "settings":return "eNpjYKAfYHQvL0EXY7337q0DmpjE////G9HEtIFim9DE/IBiT5DNryx13w8U++0cPl0BKsb2/t/9/yBw5/3/AqiYzr//cAA1k7EfIfT/B0SMGazx3933IOovxEAWsNhSo2iwGMThjPMhesD0TwGIZi0gewOQlgHSG2HuW///XwKQZn///7cAzNH5//+BjGF9//8bA5JYANjtCDGgxf8aIHr/wsLLF2j2JZB/gPRViBAT2P8ODMzngfQfiEJWsJvvzNyL5Gam80j+hTkmFkkMah4DJ5LYRKgY8/4T6aBA+be8+7UBzIGmBgygMPwhwByMHEd6QLHLaPEmBRRbiCbGDhRLQBNjnjl7pwLDwAIAJBXZtw==";
+   case "nearby":return "eNpjYBhgEL0ZQ8j8/x8BVBGm2v///xuYoYjl/f/9/rfAfWTtnP+vG1g2MdT/S0CIrf+pAKJYzn+DC3H8L4AwpP47wMT8v8M1XISxzm9gYGBUUgK6RRYmy/LPgIHB9t27ywwM7P+gjuT6DdL1//8PoOr7UJtlQbbt////J0hqAURM/xNEHUis/iBU7CJCnT/UYnskMf2HEDG5gwi9MHVMCgh1MPMYGDHtZVpXANOr9R/qPq7/QAf63r13mIFhPkyM5x/IB4pCQG+dfw/Vy/7/Fyw06v8HQFlZsPBjYJuKEc47UOLjhiIDg8j+f8jxlvv/z4rZ7/8fQRZjrAHG7//jqJHOaD5zZvJAJ08AZ3J8RQ==";
+   case "device":return "eNpjYBgiwGMahhD7//8L0MXkvsd+RRfzv8D2A11M77H0d3Qxzn/3L6IIuBswMM7/Y8DAlCoAE5L+/0uAgfsjA0P9/yswsf6T9wsYfL8JMP+f/Rem8LyB/wHO//8Psf9gOO+AEPu1/mXNn3lAMQOoWP3N++//OTCe//9/9R+YeVL/f6oDOfWL8v4fhrvFxIARaHh/ApOzALITzzeKvDdA80f+3/O/UEUYndff+/vPWQFZLPb/HyXF+f9fIAkx/T/3G6j9z/8ChBjHLyagBfsL4g8gBdR3hvsGQD/IIwUX679KoPvmH9uPHCXz/z9hYJD5/xfZYtbpQB5jRuHQSHYAv7hlUQ==";
+   case "mode":return "eNpjYKAREGQQQBMRrn3E/LYFRVT8/P/HzO//b0USYrn3Hyz2fxFCLP8/VOyvAUyI7T9M7P9TmJg/QuwfVCHjfYTY/4sQMc7/SGI/IGJ2yGL/FMBi/Uhif6eC3c14HiG20xGilfk/VOz/3xYgF6yXFSZ2S5GBQajmCkiMHSoGYpvv+/8NSewr0ORqoEuRxf4Eme0F0d+QzPv/F+y+/1+Q7IWBTyAxpvvvkcU+gh24HkVsA1isHkWvA1hMFlnoDySeWJHFvkLDeT+S2ASomDRC6Dcsipnvw8UOweNSCib0UwERwbVQ7wUgJQSmOWB3NKKkIUb3WaenOTLQDwAAv9A5aA==";
+   case "qr":return "eNpjEGAQFBQUYBQEAwYmAUEhJQYwYBQUAFECIJagEJBUNjZWgEgJubgoMgkwMjCwds6cWQgRE585szMBpC171e7VjRAxyd2rdm8FKmNetTw0zAAiJpKa1rULaA7r7gAGGADawb4aqJl9lwEDEmDdg09MxImBUYHBxAkm9tqAge3ObYfoTWxnzjgwsJ4pYGBgu63AEHtz7UKfg9Y35x5mYNoLtJIxmIFhboPkM5GAvAlcLxgYXKEGr0vg/MbAkF/A+QNhWe6R+Cs6h/ye+n5FiEn//9dg95Dz/9+FCDHGrmkMdpcYu1YIIDuVUdB6IwMK0N7Mc6ZRawsjspj+F/7/C3i/oqiTLGBJTc1sCw1TQBJUDWSI/8T1/78DUmDc/21gtcRj1Sokdf5/729k1H4KjEsEWD9J9zuDDKod9xO4vkstc181Cxq8zG0CDP1b/J7afwHaEcDAWAk0k/O/AoPs//8TNCaxzpxpwMD6v4GBgeOvAgPz/hcwn7K8B4Yzxz+gYiG4I1hBYpx/UePtPVhvALIY+z+gOvb/h5HDzPcf0H9M7//s3lUATVerVr3/DbJN5////5cgYrpAJjhoGWfvXtMAEZPYveeEAAPVAQBIrZVP";
+   case "battery":return "eNpjYIACQUFBISUIgAmB2IKoYkKVM2fODEIVYwMKzWxiFAQyGeFiK1etWjURaCpQTBAsImzsARRatcTZkAEmxjR71+pVq3fv3n17lwMDWC0DA/tuKNhzZhHMHRyr4YLHYGKSuzHFpM7AAYbY2bt3r8HEpO9ABZHF7t69e/be3bv3kMS4gUL/dqSmhmW/fQ4Xe3v33WEQg/P/d5iYzLt3fwRADC6EmOz//48ZMMUasIg5MDAXoIspMMR9QrEDKGbA/n8C0DIUscD5P4AMOxSx0/8TgIx8FLH/V0Chfh5Z7B84jKT+IYn9TWJ0EWAQWf8fSey3Us3/HR37/yOL/b/77/1/MEC24+5/TLH/5IrxIsS+wcS4EGIXYWIM62BCfw3gYmwd5RBQwEApAAD1owP4";
+   case "smartview":return "eNpjYKAcmIamhaCKMHW/////3wkDZKG+/2DwSwEhFvv/347S0Kr7/5/DhTj+/y0C0Wr3/989CBWb/38ihCH+/v8vAaiybzAd9e//QeyJ/xcAE4v//x8sxnQProxBFqqX8/8CuBjz7EYwzfdPAcNX9T9ApNQRqPPBrtr/GUTaQ93D/RtIMJ4HO9Pu/x+w7Vz/HIDGvm+AiEF8y/4/gYGB5X8BVOz/NaA7WNHEQCw2dLEAmNh7uBjIOWAxpvsLoGLPBcABArL+/CeI2C+w77nBAdMPdp/93wSwm/X+gEgWsHc5FyL7lIFBACm27oNNYpC60wAX4/w/AUz3//+CCKS/YE2M5///gAmx/v8Kphn3//8NM7HuPdSY/P//t0BYVv9/wTTMfP9/qyHQTs/3UBtAwPr//z9l6euAoYUUJzmQNHQDJba8z77//3arAGrsCbm6GFIhaTMAAP36pVE=";
+   default:return null;
+  }
+ }
+ private Bitmap bundledGlyph(String role){
+  Bitmap b=bundledGlyphs.get(role);if(b!=null)return b;
+  String encoded=bundledData(role);if(encoded==null)return null;
+  try{
+   byte[] compressed=android.util.Base64.decode(encoded,android.util.Base64.DEFAULT);
+   byte[] packed=new byte[800];int n=0;
+   try(java.util.zip.InflaterInputStream in=new java.util.zip.InflaterInputStream(new ByteArrayInputStream(compressed))){
+    while(n<packed.length){int k=in.read(packed,n,packed.length-n);if(k<0)break;n+=k;}
+    if(n!=packed.length||in.read()!=-1)return null;
+   }
+   int[] out=new int[1600];for(int i=0;i<800;i++){int v=packed[i]&255;out[i*2]=(((v>>4)*17)<<24)|0xffffff;out[i*2+1]=(((v&15)*17)<<24)|0xffffff;}
+   b=Bitmap.createBitmap(out,40,40,Bitmap.Config.ARGB_8888);bundledGlyphs.put(role,b);return b;
+  }catch(IOException|RuntimeException ex){return null;}
+ }
+ private boolean useBundled(Target t,String role){
+  Rect screen=wm.getCurrentWindowMetrics().getBounds();int w=Math.min(screen.width(),screen.height()),h=Math.max(screen.width(),screen.height());
+  if(service.getResources().getDisplayMetrics().densityDpi!=420||!((w==1080&&h==2520)||(w==2256&&h==2504)))return false;
+  int expected=role.equals("edit")||role.equals("power")||role.equals("settings")?62:role.equals("nearby")||role.equals("device")?116:role.equals("mode")||role.equals("smartview")?92:80;
+  if(Math.abs(t.box.width()-expected)>5||Math.abs(t.box.height()-expected)>5)return false;
+  Bitmap b=bundledGlyph(role);if(b==null)return false;t.mask=b;t.bundled=true;return true;
  }
  private static final Set<String> FIXED_ICONS=new HashSet<>(Arrays.asList("Wifi","Bluetooth","ScreenCapture","ScreenRecorder","AirplaneMode","MobileData","Flashlight","QRScanner","Hotspot","BatteryMode","RotationLock","Location","Translator","SecureFolder","Nfc","ShareLive","MultiControl","UiModeNight","SoundMode","AllShareCast","LifestyleMode","Aux_Brightness","Aux_Volume","Aux_PlayMusicNote","Aux_MediaOutput","Aux_NearbyDevices","Aux_DeviceControl"));
  private static final Set<String> FIXED_GRID=new HashSet<>(Arrays.asList("ScreenCapture","ScreenRecorder","AirplaneMode","MobileData","Flashlight","QRScanner","Hotspot","BatteryMode","Location","Translator","SecureFolder","Nfc","MultiControl"));
@@ -316,7 +353,15 @@ final class PanelLiveColors {
   private void auxIcon(Scan s,Rect screen,Rect panel,String role,int x,int y,int size){
    int d=dp(size);Rect r=new Rect(x-d/2,y-d/2,x+(d+1)/2,y+(d+1)/2);
    if(!screen.contains(r)||!panel.contains(r))return;
-   for(Slot other:s.tileIcons)if(Rect.intersects(other.bounds,r))return;
+   for(Iterator<Slot> it=s.tileIcons.iterator();it.hasNext();){
+    Slot other=it.next();if(!Rect.intersects(other.bounds,r))continue;
+    boolean card=role.equals("NearbyDevices")||role.equals("DeviceControl");
+    if(card&&other.id.equals("icon")&&Math.abs(other.bounds.centerX()-r.centerX())<=dp(12)&&Math.abs(other.bounds.centerY()-r.centerY())<=dp(12)){
+     int cx=other.bounds.centerX(),cy=other.bounds.centerY();r.set(cx-d/2,cy-d/2,cx+(d+1)/2,cy+(d+1)/2);it.remove();continue;
+    }
+    return;
+   }
+   if(!screen.contains(r)||!panel.contains(r))return;
    s.tileIcons.add(new Slot("TileIcon: Aux_"+role,"",r,"verified-anchor"));
    decision(s,"aux:"+role,"View",r,"補充圖標候選／必須通過原廠輪廓");
   }
@@ -407,7 +452,15 @@ final class PanelLiveColors {
    boolean labelScope=labelId||inFooter||inTile&&(generic||id.equals("app_label")||labelClass)||inQuick&&labelClass&&controlId(id);
    if((labelScope||id.equals("app_label"))&&!head&&r.height()<=dp(100)&&r.width()<=dp(420)){
     CharSequence raw=node.getText();String value=raw==null?"":raw.toString().trim();
-    if(value.isEmpty()&&(id.equals("tile_label")||id.equals("qs_tile_label")||id.equals("tile_text")||id.equals("app_label"))&&r.height()>=dp(10)&&r.height()<=dp(42)){String hint=knownCaption(node.getContentDescription());if(hint.isEmpty())hint=parentCaption(node,r,id.equals("app_label"));s.labelSlots.add(new Slot(id,hint,r,compactCardPart(node,r,true)?"card":""));}
+    if(value.isEmpty()&&(id.equals("tile_label")||id.equals("qs_tile_label")||id.equals("tile_text")||id.equals("app_label"))&&r.height()>=dp(10)&&r.height()<=dp(42)){
+     String hint=knownCaption(node.getContentDescription());if(hint.isEmpty())hint=parentCaption(node,r,id.equals("app_label"));
+     s.labelSlots.add(new Slot(id,hint,r,compactCardPart(node,r,true)?"card":""));
+     if(!id.equals("app_label")&&(hint.equals("Smart View")||hint.equals("SmartThings"))&&Math.min(screen.width(),screen.height())>=dp(600)){
+      RectF[] live=characters(node,hint,r,true);
+      if(live!=null){Target t=new Target(hint,r,live,0,false);t.marquee=true;s.targets.add(t);s.candidates++;decision(s,id,cls,r,"內屏英文現場字元定位");}
+      else decision(s,id,cls,r,"內屏英文缺少可驗證的即時字元座標");
+     }
+    }
     boolean isKnown=known(value),footer=footerText(value)&&(inFooter||footerNode);
     boolean privateValue=id.contains("secondary")||id.equals("app_label")||id.contains("media")||id.contains("wifi")||id.contains("bluetooth");
     boolean dynamic=!locked&&!privateValue&&(id.equals("tile_label")||id.equals("qs_tile_label")||id.equals("tile_text")||inTile&&Arrays.asList("label","label_text","primary_label").contains(id));
@@ -433,23 +486,32 @@ final class PanelLiveColors {
     if(kind>0&&r.width()>=dp(12)&&r.height()>=dp(12)&&r.width()<=dp(80)&&r.height()<=dp(80)&&Math.abs(r.width()-r.height())<=dp(24)){
      int d=Math.min(dp(32),Math.min(r.width(),r.height()));
      Rect ink=new Rect(r.centerX()-d/2,r.centerY()-d/2,r.centerX()+(d+1)/2,r.centerY()+(d+1)/2);
-     Target t=new Target("",ink,null,kind,false);t.maskId="header:"+id;t.tileKey=nativeKey(t.maskId,ink);s.targets.add(t);decision(s,id,cls,r,"圖標中心備援");
+     Target t=new Target("",ink,null,kind,false);t.maskId="header:"+id;t.tileKey=nativeKey(t.maskId,ink);if(nativeDisplayEnabled())useBundled(t,kind==1?"edit":kind==2?"power":"settings");s.targets.add(t);decision(s,id,cls,r,t.bundled?"內建原廠完整輪廓":"圖標中心備援");
     }else decision(s,id,cls,r,"圖標範圍不符");
    }
   }else if(visible&&knownControl)decision(s,id,cls,r,"超出視窗／尺寸不符");
   int count=node.getChildCount();for(int i=0;i<count&&s.visited<1600;i++){AccessibilityNodeInfo child=node.getChild(i);if(child!=null)try{scan(child,screen,panel,s,inQuick,inTile,inFooter,locked,depth+1);}finally{child.recycle();}}
  }
- private RectF[] characters(AccessibilityNodeInfo n,String value,Rect box){
+ private RectF[] characters(AccessibilityNodeInfo n,String value,Rect box){return characters(n,value,box,false);}
+ private RectF[] characters(AccessibilityNodeInfo n,String value,Rect box,boolean knownVirtual){
   if(Build.VERSION.SDK_INT<26)return null;
   try{
    String key=AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY;
    if(!n.getAvailableExtraData().contains(key))return null;
    Bundle args=new Bundle();args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX,0);args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH,value.length());
    if(!n.refreshWithExtraData(key,args))return null;
-   CharSequence current=n.getText();if(current==null||!value.contentEquals(current))return null;
+   CharSequence current=n.getText();
+   if(current==null||!value.contentEquals(current)){
+    if(!knownVirtual||current!=null&&current.length()>0)return null;
+    String hint=knownCaption(n.getContentDescription());if(hint.isEmpty())hint=parentCaption(n,box,false);
+    if(!hint.equals(value))return null;
+   }
    android.os.Parcelable[] raw=n.getExtras().getParcelableArray(key);if(raw==null||raw.length<value.length())return null;
    RectF[] out=new RectF[value.length()];RectF allowed=new RectF(box);allowed.inset(-dp(2),-dp(2));
    for(int i=0;i<value.length();i++){if(Character.isWhitespace(value.charAt(i)))continue;if(!(raw[i] instanceof RectF))return null;RectF r=new RectF((RectF)raw[i]);if(r.width()<=0||r.height()<=0||!allowed.contains(r))return null;out[i]=r;}
+   if(knownVirtual){
+    float prev=Float.NEGATIVE_INFINITY;for(RectF r:out)if(r!=null){if(r.left<prev-dp(1))return null;prev=r.left;}
+   }
    return out;
   }catch(RuntimeException e){return null;}
  }
@@ -582,7 +644,17 @@ final class PanelLiveColors {
     if(raw.width()<raw.height()*.82f||raw.height()<raw.width()*.82f){clippedRejected++;continue;}
     Rect inkBox=tileInkBounds(slot);
     Target t=nativeTarget("tile:"+slot.id+":"+slot.state,inkBox,4,true);
-    t.tileKey=tileCacheKey(slot,inkBox);Ink cached=cachedInk(t);if(cached!=null)t.mask=cached.bitmap;
+    t.tileKey=tileCacheKey(slot,inkBox);
+     String role="";switch(slot.id){
+      case "TileIcon: Aux_NearbyDevices":case "TileIcon: NearbyDevices":case "TileIcon: NearbyDevice":role="nearby";break;
+      case "TileIcon: Aux_DeviceControl":case "TileIcon: SmartThings":case "TileIcon: DeviceControl":role="device";break;
+      case "TileIcon: LifestyleMode":if(!slot.state.startsWith("1")&&!slot.state.startsWith("01"))role="mode";break;
+      case "TileIcon: AllShareCast":if(!slot.state.startsWith("1")&&!slot.state.startsWith("01"))role="smartview";break;
+      case "TileIcon: QRScanner":role="qr";break;
+      case "TileIcon: BatteryMode":role="battery";break;
+     }
+     if(!role.isEmpty()&&useBundled(t,role))decision(s,slot.id,"View",inkBox,"內建原廠完整輪廓");
+     else{Ink cached=cachedInk(t);if(cached!=null)t.mask=cached.bitmap;}
     s.targets.add(t);s.iconCandidates++;
    }
  }
@@ -609,13 +681,13 @@ final class PanelLiveColors {
     if(panel.top>screen.top+dp(96)||panel.width()<screen.width()*.30f||panel.height()<dp(160)||!screen.contains(panel))continue;
     AccessibilityNodeInfo root=w.getRoot();if(root==null)continue;Scan s=new Scan();
     try{if(!sys(root))continue;scan(root,screen,panel,s,false,false,false,locked,0);}finally{root.recycle();}
-    if(s.credential){hide();report="安全畫面：停止顯示"+(history.isEmpty()?"":"\n\n保留較完整紀錄：\n"+String.join("\n\n",history.values()));return;}
+    if(s.credential){hide();report="TEST264｜安全畫面：停止顯示\n本機輪廓還原："+diskHits+"｜本機輪廓保存："+diskWrites+(history.isEmpty()?"":"\n\n保留較完整紀錄：\n"+String.join("\n\n",history.values()));return;}
     if(!s.quick&&!s.notice)continue;
     boolean inner=Math.min(screen.width(),screen.height())>=dp(600);
     resolveCurrent(s,screen,panel,locked);
     boolean sample=nativeEnabled()&&s.quick&&!s.notice&&!s.tileIcons.isEmpty()&&(w.isActive()||w.isFocused());
     panelSeen=true;quickSeen|=s.quick;noticeSeen|=s.notice;skipped+=s.skipped;visited+=s.visited;candidates+=s.candidates;iconCandidates+=s.iconCandidates;fallback+=s.fallback;virtualLabels+=s.virtualLabels;visible+=s.visible;filtered+=s.filtered;ids.addAll(s.ids);decisions.addAll(s.decisions);
-    for(Target t:s.targets){if(outsideVisibleHeader(s,t)){clippedRejected++;continue;}if((t.notice&&!s.notice)||(!t.notice&&!s.quick))continue;String prefix=t.notice?NOTICE:t.icon>0?ICON:TEXT;if(prefs.getInt(prefix+"mode",0)==0)continue;if(nativeDisplayEnabled()&&!t.tileKey.isEmpty()){Ink cached=cachedInk(t);if(cached!=null)t.mask=cached.bitmap;}if(sample&&!t.maskId.isEmpty()&&(sampleWindow<0||sampleWindow==w.getId())){sampleWindow=w.getId();sampleBounds=new Rect(panel);t.maskKey=sampleWindow+"|"+geometry+"|"+t.maskId+"|"+t.box.toShortString();liveMaskKeys.add(t.maskKey);Ink ink=masks.get(t.maskKey);if(!t.tileKey.isEmpty()){Ink cached=cachedInk(t);if(cached!=null){t.mask=cached.bitmap;if(SystemClock.uptimeMillis()-cached.at>=30000)wanted.add(t);}else wanted.add(t);}else if(t.marquee){wanted.add(t);}else if(ink!=null&&SystemClock.uptimeMillis()-ink.at<8000)t.mask=ink.bitmap;else wanted.add(t);}
+    for(Target t:s.targets){if(outsideVisibleHeader(s,t)){clippedRejected++;continue;}if((t.notice&&!s.notice)||(!t.notice&&!s.quick))continue;String prefix=t.notice?NOTICE:t.icon>0?ICON:TEXT;if(prefs.getInt(prefix+"mode",0)==0)continue;if(nativeDisplayEnabled()&&!t.bundled&&!t.tileKey.isEmpty()){Ink cached=cachedInk(t);if(cached!=null)t.mask=cached.bitmap;}if(sample&&!t.bundled&&!t.maskId.isEmpty()&&(sampleWindow<0||sampleWindow==w.getId())){sampleWindow=w.getId();sampleBounds=new Rect(panel);t.maskKey=sampleWindow+"|"+geometry+"|"+t.maskId+"|"+t.box.toShortString();liveMaskKeys.add(t.maskKey);Ink ink=masks.get(t.maskKey);if(!t.tileKey.isEmpty()){Ink cached=cachedInk(t);if(cached!=null){t.mask=cached.bitmap;if(SystemClock.uptimeMillis()-cached.at>=30000)wanted.add(t);}else wanted.add(t);}else if(t.marquee){wanted.add(t);}else if(ink!=null&&SystemClock.uptimeMillis()-ink.at<8000)t.mask=ink.bitmap;else wanted.add(t);}
      if((t.maskOnly||nativeDisplayEnabled()&&t.icon>=1&&t.icon<=3)&&t.mask==null)continue;boolean duplicate=false;for(Target old:targets)if(old.icon==t.icon&&old.text.equals(t.text)&&Rect.intersects(old.box,t.box)){duplicate=true;break;}if(!duplicate&&targets.size()<64)targets.add(t);}
    }
    if(sampleWindow>=0&&sampleBounds!=null){masks.keySet().retainAll(liveMaskKeys);requestMasks(sampleWindow,sampleBounds,wanted);}else if(!liveMaskKeys.isEmpty()||!masks.isEmpty()||pixelBusy)clearInk();
@@ -627,7 +699,7 @@ final class PanelLiveColors {
      history.remove(profile);history.put(profile,record);historyScores.put(profile,score);
      while(history.size()>8){String first=history.keySet().iterator().next();history.remove(first);historyScores.remove(first);}
     }
-    StringBuilder combined=new StringBuilder("TEST263｜最近掃描（不含通知內容）\n本機輪廓還原：").append(diskHits).append("｜本機輪廓保存：").append(diskWrites).append("\n半截輪廓拒絕：").append(partialRejected).append("｜滑動裁切：").append(clippedRejected).append("｜過期座標拒絕：").append(movedRejected).append('\n').append(record);
+    StringBuilder combined=new StringBuilder("TEST264｜最近掃描（不含通知內容）\n內建完整圖標：").append(targets.stream().filter(t->t.bundled).count()).append("\n本機輪廓還原：").append(diskHits).append("｜本機輪廓保存：").append(diskWrites).append("\n半截輪廓拒絕：").append(partialRejected).append("｜滑動裁切：").append(clippedRejected).append("｜過期座標拒絕：").append(movedRejected).append('\n').append(record);
     for(Map.Entry<String,String> entry:history.entrySet())if(!entry.getKey().equals(profile)||!entry.getValue().equals(record))combined.append("\n\n保留較完整紀錄：\n").append(entry.getValue());
     report=combined.toString();
    }
@@ -659,7 +731,7 @@ final class PanelLiveColors {
    super.onDraw(c);if(!allowed())return;getLocationOnScreen(loc);c.save();c.translate(-loc[0],-loc[1]);boolean animated=false;long now=SystemClock.uptimeMillis();
    Style text=new Style(prefs,TEXT),icons=new Style(prefs,ICON),notice=new Style(prefs,NOTICE);
    for(Target t:targets){Style style=t.notice?notice:t.icon>0?icons:text;if(style.mode==0)continue;animated|=style.animated();RectF box=new RectF(t.box);c.save();c.clipRect(box);
-    if(t.mask!=null){int save=c.saveLayer(box,null);p.setShader(null);p.setColor(Color.WHITE);p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setFilterBitmap(false);c.drawBitmap(t.mask,null,box,p);style.paint(p,box,now);p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));c.drawRect(box,p);p.setXfermode(null);c.restoreToCount(save);c.restore();continue;}
+    if(t.mask!=null){int save=c.saveLayer(box,null);p.setShader(null);p.setColor(Color.WHITE);p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setFilterBitmap(t.bundled);c.drawBitmap(t.mask,null,box,p);style.paint(p,box,now);p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));c.drawRect(box,p);p.setXfermode(null);c.restoreToCount(save);c.restore();continue;}
     if(t.icon>0){drawIcon(c,t,style,now);c.restore();continue;}
     p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextAlign(Paint.Align.LEFT);p.setStyle(Paint.Style.FILL);
     if(t.chars==null){
