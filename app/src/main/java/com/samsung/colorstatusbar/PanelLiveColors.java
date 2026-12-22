@@ -56,23 +56,25 @@ final class PanelLiveColors {
   final ArrayList<Target> targets=new ArrayList<>();final LinkedHashSet<String> ids=new LinkedHashSet<>();
   boolean quick,notice,credential;int visited,skipped;
  }
- private void scan(AccessibilityNodeInfo node,Rect screen,Rect panel,Scan s,boolean inQuick,boolean locked,int depth){
+ private void scan(AccessibilityNodeInfo node,Rect screen,Rect panel,Scan s,boolean inQuick,boolean inTile,boolean locked,int depth){
   if(node==null||depth>32||s.visited++>=1100||!sys(node))return;
   String id=id(node);String cls=String.valueOf(node.getClassName());
   if(node.isPassword()||credential(id,cls)){s.credential=true;return;}
   if(PRIVATE_BRANCH.contains(id)||cls.contains("ExpandableNotificationRow"))return;
   inQuick|=QUICK.contains(id)||cls.contains("QSTileView")||cls.contains("SecQSTile");
+  inTile|=id.equals("qs_tile_view")||id.equals("sec_qs_tile_view")||id.equals("qs_tile")||cls.contains("QSTileView")||cls.contains("SecQSTile");
+  if(NOTICE_MARKERS.contains(id)){inQuick=false;inTile=false;}
   s.quick|=QUICK.contains(id);s.notice|=NOTICE_MARKERS.contains(id);
   if((inQuick||FOOTER.contains(id))&&!id.isEmpty()&&s.ids.size()<64)s.ids.add(id);
   Rect r=new Rect();node.getBoundsInScreen(r);
   if(node.isVisibleToUser()&&panel.contains(r)&&screen.contains(r)&&r.width()>=dp(9)&&r.height()>=dp(9)&&s.targets.size()<48){
    boolean footer=FOOTER.contains(id);boolean label=cls.endsWith("TextView")||cls.endsWith("Button");
-   if(label&&!id.equals("media_title")&&!id.equals("media_player_title")&&(footer||(inQuick&&LABELS.contains(id)))&&r.height()<=dp(64)&&r.width()<=dp(320)){
+   if(label&&!id.equals("media_title")&&!id.equals("media_player_title")&&(footer||(inQuick&&LABELS.contains(id)&&(!Arrays.asList("label","label_text","primary_label","secondary_label","secondary_label_text").contains(id)||inTile))))&&r.height()<=dp(64)&&r.width()<=dp(320)){
     CharSequence raw=node.getText();String value=raw==null?"":raw.toString().trim();
     boolean privateValue=id.contains("secondary")||id.contains("media_output");
     // Dynamic quick-tile primary labels can change with user rearrangement.
     // Secondary labels and media may carry personal content, so only static captions.
-    if(value.length()>0&&value.length()<=48&&!value.contains("\n")&&((!locked&&!footer&&!privateValue)||LOCKED_LABELS.contains(value))){
+    if(value.length()>0&&value.length()<=48&&!value.contains("\n")&&((!locked&&!footer&&!privateValue&&inTile)||LOCKED_LABELS.contains(value))){
      RectF[] c=characters(node,value,r);
      if(c!=null)s.targets.add(new Target(value,r,c,0,footer));else s.skipped++;
     }
@@ -82,7 +84,7 @@ final class PanelLiveColors {
      s.targets.add(new Target("",r,null,kind,false));
    }
   }
-  int count=node.getChildCount();for(int i=0;i<count&&s.visited<1100;i++){AccessibilityNodeInfo child=node.getChild(i);if(child!=null)try{scan(child,screen,panel,s,inQuick,locked,depth+1);}finally{child.recycle();}}
+  int count=node.getChildCount();for(int i=0;i<count&&s.visited<1100;i++){AccessibilityNodeInfo child=node.getChild(i);if(child!=null)try{scan(child,screen,panel,s,inQuick,inTile,locked,depth+1);}finally{child.recycle();}}
  }
  private RectF[] characters(AccessibilityNodeInfo n,String value,Rect box){
   if(Build.VERSION.SDK_INT<26)return null;
@@ -112,7 +114,7 @@ final class PanelLiveColors {
     Rect panel=new Rect();w.getBoundsInScreen(panel);
     if(panel.top>screen.top+dp(96)||panel.width()<screen.width()*.30f||panel.height()<dp(160)||!screen.contains(panel))continue;
     AccessibilityNodeInfo root=w.getRoot();if(root==null)continue;Scan s=new Scan();
-    try{if(!sys(root))continue;scan(root,screen,panel,s,false,locked,0);}finally{root.recycle();}
+    try{if(!sys(root))continue;scan(root,screen,panel,s,false,false,locked,0);}finally{root.recycle();}
     if(s.credential){hide();report="安全畫面：停止顯示";return;}
     if(!s.quick&&!s.notice)continue;panelSeen=true;skipped+=s.skipped;visited+=s.visited;ids.addAll(s.ids);
     for(Target t:s.targets){if((t.notice&&!s.notice)||(!t.notice&&!s.quick))continue;String prefix=t.notice?NOTICE:t.icon>0?ICON:TEXT;if(prefs.getInt(prefix+"mode",0)==0)continue;boolean duplicate=false;for(Target old:targets)if(old.icon==t.icon&&old.text.equals(t.text)&&Rect.intersects(old.box,t.box)){duplicate=true;break;}if(!duplicate&&targets.size()<48)targets.add(t);}
