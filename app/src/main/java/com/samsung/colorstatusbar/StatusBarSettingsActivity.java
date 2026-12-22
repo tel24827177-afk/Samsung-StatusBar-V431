@@ -431,7 +431,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         root=headerAlignParent;
         Button shadeDiag=new Button(this);shadeDiag.setText("查看／複製下拉面板診斷");root.addView(shadeDiag);
         shadeDiag.setOnClickListener(v->{
-            final String record="4.31-TEST256\n"+ShadeTextGradient.report;
+            final String record="4.31-TEST257\n"+ShadeTextGradient.report;
             android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
                 .setTitle("下拉面板診斷").setMessage(record)
                 .setNegativeButton("關閉",null).setPositiveButton("複製完整報告",null).create();
@@ -452,7 +452,8 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         LinearLayout liveParent=beginSettingsSection("快速面板・通知七彩主題（實驗）");
         addCheckBox(PanelLiveColors.ENABLE,"啟用文字與圖標自動辨識",false);
         addCheckBox(PanelLiveColors.PREFIX+"lock","鎖屏面板也啟用（僅已知系統控制項）",false);
-        note("已知虛擬標籤可依即時圖標 ID 與位置配對。未知或不確定的文字維持原廠；上方三圖標仍為覆蓋測試。不含通知內容。");
+        addCheckBox(PanelLiveColors.NATIVE,"原廠像素輪廓（實驗：僅解鎖快速設定）",false);
+        note("啟用原廠像素輪廓後，僅在解鎖快速設定視窗取樣已辨識的控制項區域，於本機記憶體重著色，不儲存或上傳畫面；鎖屏與通知面板不取樣。內屏疑似跑馬燈長標籤保留原廠，避免重疊。");
         LinearLayout liveTextParent=beginSettingsSection("快速設定功能文字");
         addLiveColors(PanelLiveColors.TEXT,"功能文字");root=liveTextParent;
         LinearLayout liveNoticeParent=beginSettingsSection("通知面板系統文字");
