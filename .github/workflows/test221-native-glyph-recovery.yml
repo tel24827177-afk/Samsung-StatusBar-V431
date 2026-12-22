@@ -1,7 +1,7 @@
-name: V4.31 TEST251 七彩高級設定＋七彩注音 TEST47 整合
+name: V4.31 TEST252 七彩高級設定＋七彩注音 TEST47 整合
 on:
   push:
-    branches: [test251-clean-settings-fallback-pages]
+    branches: [test252-effective-settings-cleanup]
     paths: ['.github/workflows/test221-native-glyph-recovery.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**', 'keyboard/**', 'settings.gradle', 'build.gradle', 'gradle.properties']
   workflow_dispatch:
 jobs:
@@ -35,15 +35,17 @@ jobs:
           git diff --exit-code dde34f2180b9cde3e9eb5a2b548c9a828580d787 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/SettingsThemeActivity.java' ':!app/src/main/AndroidManifest.xml' ':!settings.gradle' ':!build.gradle' ':!gradle.properties' ':!keyboard/**' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowDashboard.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowBackupActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/ClockGeometry.java' ':!app/src/main/java/com/samsung/colorstatusbar/LockClockArtwork.java' ':!app/src/main/java/com/samsung/colorstatusbar/RainbowLockClock.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/WallpaperClockLayer.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/WallpaperVideoRenderer.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/LocalVideoWallpaperService.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusSettingsPages.java'
           # Preserve the TEST246 approved theme gallery source.
           git diff --exit-code 69e9575d3663917839eb297a4521eccad092b791 HEAD -- app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java
-          # Only the approved TEST251 dashboard, backup manager, manifest, version and workflow may differ from TEST246.
+          # Only the approved TEST252 dashboard, backup manager, manifest, version and workflow may differ from TEST246.
           git diff --exit-code 402f7c8c6f68046a4cdeb73afb74c79fed74f5fb HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/AndroidManifest.xml' ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowDashboard.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowBackupActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/SettingsThemeActivity.java' ':!keyboard/src/main/java/tw/rainbow/zhuyin/SharedSettingsAppearance.java' ':!keyboard/src/main/java/tw/rainbow/zhuyin/RainbowUi.java' ':!app/src/main/java/com/samsung/colorstatusbar/ClockGeometry.java' ':!app/src/main/java/com/samsung/colorstatusbar/LockClockArtwork.java' ':!app/src/main/java/com/samsung/colorstatusbar/RainbowLockClock.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/WallpaperClockLayer.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/WallpaperVideoRenderer.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/LocalVideoWallpaperService.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusSettingsPages.java'
           git diff --exit-code 42538303e5280bb1a989b83cf0f914f77f1283fe HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowDashboard.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowBackupActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/SettingsThemeActivity.java' ':!keyboard/src/main/java/tw/rainbow/zhuyin/SharedSettingsAppearance.java' ':!keyboard/src/main/java/tw/rainbow/zhuyin/RainbowUi.java' ':!app/src/main/java/com/samsung/colorstatusbar/ClockGeometry.java' ':!app/src/main/java/com/samsung/colorstatusbar/LockClockArtwork.java' ':!app/src/main/java/com/samsung/colorstatusbar/RainbowLockClock.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/WallpaperClockLayer.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/WallpaperVideoRenderer.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/LocalVideoWallpaperService.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusSettingsPages.java'
-          # TEST251 only changes shared settings appearance and version metadata.
+          # TEST252 only changes shared settings appearance and version metadata.
           git diff --exit-code 1ebdf60c64dd07810c915a2277610fd946af8399 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/SettingsThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowDashboard.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowBackupActivity.java' ':!keyboard/src/main/java/tw/rainbow/zhuyin/RainbowUi.java' ':!keyboard/src/main/java/tw/rainbow/zhuyin/SharedSettingsAppearance.java' ':!app/src/main/java/com/samsung/colorstatusbar/ClockGeometry.java' ':!app/src/main/java/com/samsung/colorstatusbar/LockClockArtwork.java' ':!app/src/main/java/com/samsung/colorstatusbar/RainbowLockClock.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/WallpaperClockLayer.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/WallpaperVideoRenderer.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/LocalVideoWallpaperService.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusSettingsPages.java'
-          # TEST251: preserve all TEST249 code except lock-clock sizing, redraw and version metadata.
+          # TEST252: preserve all TEST249 code except lock-clock sizing, redraw and version metadata.
           git diff --exit-code 94e0852a0dde22df82361dfcd0ac005335bc1f97 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowDashboard.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowBackupActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/ClockGeometry.java' ':!app/src/main/java/com/samsung/colorstatusbar/LockClockArtwork.java' ':!app/src/main/java/com/samsung/colorstatusbar/RainbowLockClock.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/WallpaperClockLayer.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/WallpaperVideoRenderer.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/LocalVideoWallpaperService.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusSettingsPages.java'
-          # TEST251: only settings navigation and visual cleanup; clock and positioning engines remain pinned to TEST250.
+          # TEST252: only settings navigation and visual cleanup; clock and positioning engines remain pinned to TEST250.
           git diff --exit-code 5afd53c19b7a89eb815f0d446bb83dd119eacde2 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowDashboard.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowBackupActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusSettingsPages.java'
+          # TEST252: preserve positioning, wallpaper and keyboard engines from TEST251.
+          git diff --exit-code 0c27bb8ffb37416b95974486efcf58ea42cf267e HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusSettingsPages.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowDashboard.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowBackupActivity.java'
           mkdir -p /tmp/battery-spacing-test
           javac -d /tmp/battery-spacing-test app/src/main/java/com/samsung/colorstatusbar/BatterySpacing.java tests/BatterySpacingRegression.java
           java -cp /tmp/battery-spacing-test com.samsung.colorstatusbar.BatterySpacingRegression
@@ -105,7 +107,7 @@ jobs:
           git -C "$RUNNER_TEMP/mcbopomofo" fetch --depth=1 https://github.com/openvanilla/McBopomofo.git b9487570054bda879448a53b2cb05cd0c68186ee
           git -C "$RUNNER_TEMP/mcbopomofo" checkout --detach FETCH_HEAD
           python3 keyboard-source/tools/build_zhuyin.py "$RUNNER_TEMP/mcbopomofo" keyboard-source/app/src/main/assets
-      - name: Apply TEST251 integrated keyboard toolbar changes
+      - name: Apply TEST252 integrated keyboard toolbar changes
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -206,7 +208,12 @@ jobs:
           replace(p,"setContentView(root);changed();ready(false);","setContentView(root);if(tw.rainbow.zhuyin.RainbowUi.synced(this)){tw.rainbow.zhuyin.RainbowUi.window(this);top.setBackground(tw.rainbow.zhuyin.RainbowUi.pageBackground(this));bottom.setBackground(tw.rainbow.zhuyin.RainbowUi.pageBackground(this));tw.rainbow.zhuyin.RainbowUi.styleTree(top,null);tw.rainbow.zhuyin.RainbowUi.styleTree(bottom,null);}changed();ready(false);")
           p=base/"StatusBarSettingsActivity.java"
           replace(p,"setContentView(scroll);styleSettings(root);","root=StatusSettingsPages.arrange(this,root,scroll);setContentView(scroll);styleSettings(root);")
-          print("TEST251 settings grouping source patch complete")
+          p=base/"StatusBarSettingsActivity.java"
+          ui=p.read_text(encoding="utf-8")
+          assert all(x not in ui for x in ["共同左側邊距","共同右側邊距","共同上方間距","原本共同邊距（未設定獨立值時使用）"])
+          assert all(x in ui for x in ['status_margin_','shade_text_clock_scale','shade_text_date_scale','shade_text_cover_stroke','gradientListener(mode','gradientListener(palette','speedGroup.setVisibility(m==1'])
+          assert all(x in (base/"StatusSettingsPages.java").read_text(encoding="utf-8") for x in ['shade-panel-0','shade-panel-1','shade-panel-2','shade-panel-3'])
+          print("TEST252 settings grouping source patch complete")
           PY
       - name: Unify all custom color pickers
         run: |
@@ -239,7 +246,7 @@ jobs:
           between(p,'    private void chooseColor(){','    private void changed(){',"    private void chooseColor(){\n        new tw.rainbow.zhuyin.ColorPicker(this,\"自訂背景顏色\",fillColor,0xffaaaaaa,color->{\n            fillColor=color;fillMode=3;changed();\n        });\n    }")
           p=base/"StatusBarSettingsActivity.java"
           replace(p,"colorPreview = new View(this);\n        root.addView(colorPreview, new LinearLayout.LayoutParams(-1, dp(16)));","colorPreview = selectColor;")
-          print("TEST251 shared picker installed in keyboard and all six application color entry paths")
+          print("TEST252 shared picker installed in keyboard and all six application color entry paths")
           PY
       - name: Verify source artwork archive
         run: python3 tools/verify_test165_device_archive.py
@@ -314,11 +321,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-251.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-251.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='654' versionName='4.31-TEST251'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-252.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-252.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='655' versionName='4.31-TEST252'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-251.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-252.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -333,7 +340,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-251.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-252.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -365,6 +372,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-251
-          path: release/Fold8 Ultr七彩高級設定V431-251.apk
+          name: Fold8 Ultr七彩高級設定V431-252
+          path: release/Fold8 Ultr七彩高級設定V431-252.apk
           if-no-files-found: error
