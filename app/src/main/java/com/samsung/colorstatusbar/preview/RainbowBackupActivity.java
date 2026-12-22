@@ -117,7 +117,7 @@ public final class RainbowBackupActivity extends Activity {
   File tmp=File.createTempFile("rainbow-settings-",".rbk",getCacheDir());
   try{
    JSONObject settings=new JSONObject();JSONArray groups=new JSONArray();for(int i=0;i<selected.length;i++)if(selected[i]){groups.put(GROUPS[i]);for(String n:PREFS[i]){JSONObject values=new JSONObject();for(Map.Entry<String,?> item:getSharedPreferences(n,MODE_PRIVATE).getAll().entrySet())if(!secret(item.getKey()))values.put(item.getKey(),typed(item.getValue()));if(values.length()>0)settings.put(n,values);}}
-   JSONObject manifest=new JSONObject().put("format","rainbow-settings").put("schema",1).put("package",getPackageName()).put("version","4.31-TEST254").put("created",System.currentTimeMillis()).put("groups",groups).put("settings",settings);
+   JSONObject manifest=new JSONObject().put("format","rainbow-settings").put("schema",1).put("package",getPackageName()).put("version","4.31-TEST255").put("created",System.currentTimeMillis()).put("groups",groups).put("settings",settings);
    byte[] json=manifest.toString().getBytes("UTF-8");if(json.length>MAX_JSON)throw new IOException("設定資料過大");
    long[] count={0,0};try(ZipOutputStream z=new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(tmp)))){z.putNextEntry(new ZipEntry("settings.json"));z.write(json);z.closeEntry();if(selected[8])for(String n:MEDIA)addMedia(z,new File(getFilesDir(),n),"media/"+n,count);}
    try(ZipFile z=new ZipFile(tmp)){if(z.getEntry("settings.json")==null)throw new IOException("備份驗證失敗");}
