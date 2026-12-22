@@ -13,8 +13,8 @@ public final class RainbowDashboard {
  private final MainActivity a;
  private final int columns;
  private final LinearLayout root;
- private static final int[] RAINBOW={0xff5ff6ff,0xff6871ff,0xffbd68ff,0xffff65c0,0xffffa65a,0xff67f5c1,0xff5ff6ff};
- private RainbowDashboard(MainActivity activity){a=activity;columns=a.getResources().getConfiguration().screenWidthDp>=600?4:2;root=vertical();}
+ private final int[] RAINBOW;
+ private RainbowDashboard(MainActivity activity){a=activity;RAINBOW=tw.rainbow.zhuyin.RainbowUi.colors(a);columns=a.getResources().getConfiguration().screenWidthDp>=600?4:2;root=vertical();}
  static void show(MainActivity a,Runnable theme){new RainbowDashboard(a).build(theme);}
  private int dp(float v){return Math.round(v*a.getResources().getDisplayMetrics().density);}
  private LinearLayout vertical(){LinearLayout l=new LinearLayout(a);l.setOrientation(1);return l;}
@@ -23,33 +23,35 @@ public final class RainbowDashboard {
  private void edge(int section){a.startActivity(new Intent(a,MainActivity.class).putExtra("edge_section",section));}
  private void backup(int mode){a.startActivity(new Intent(a,RainbowBackupActivity.class).putExtra("mode",mode));}
  private void build(Runnable theme){
-  ScrollView scroll=new ScrollView(a);scroll.setFillViewport(true);scroll.setBackgroundColor(0xff080d28);
+  ScrollView scroll=new ScrollView(a);scroll.setFillViewport(true);scroll.setBackground(tw.rainbow.zhuyin.RainbowUi.pageBackground(a));
   root.setPadding(dp(8),dp(6),dp(8),dp(18));scroll.addView(root);a.setContentView(scroll);
-  android.view.Window w=a.getWindow();w.setStatusBarColor(0xff080d28);w.setNavigationBarColor(0xff080d28);w.getDecorView().setSystemUiVisibility(0);
+  android.view.Window w=a.getWindow();w.setStatusBarColor(tw.rainbow.zhuyin.RainbowUi.background(a));w.setNavigationBarColor(tw.rainbow.zhuyin.RainbowUi.background(a));w.getDecorView().setSystemUiVisibility(0);
   FrameLayout header=new FrameLayout(a);header.setBackground(new Glass(0,0xff11183e));root.addView(header,new LinearLayout.LayoutParams(-1,dp(columns==4?138:125)));
   header.addView(new Aurora(a),new FrameLayout.LayoutParams(-1,-1));
   LinearLayout title=vertical();title.setGravity(Gravity.CENTER);title.setPadding(dp(42),dp(4),dp(42),dp(4));header.addView(title,new FrameLayout.LayoutParams(-1,-1));
   title.addView(text("三星 Fold8 Ultra",columns==4?21:15,true));
   TextView rainbow=text("七彩高級設定",columns==4?34:25,true);rainbow.setLayerType(View.LAYER_TYPE_SOFTWARE,null);rainbow.setShadowLayer(dp(6),0,0,0xffa044ff);title.addView(rainbow);
   rainbow.post(()->{rainbow.getPaint().setShader(new LinearGradient(0,0,Math.max(1,rainbow.getWidth()),0,RAINBOW,null,Shader.TileMode.CLAMP));rainbow.invalidate();});
-  title.addView(text("V4.31-247",15,true));title.addView(text("狀態列・邊框・主題・鍵盤・桌布・下載器",columns==4?13:10,false));
+  title.addView(text("V4.31-248",15,true));TextView mode=text(tw.rainbow.zhuyin.RainbowUi.simple(a)?"簡易模式・點擊切換":"完整模式・點擊切換",12,false);title.addView(mode);mode.setOnClickListener(v->tw.rainbow.zhuyin.RainbowUi.picker(a,theme));
   TextView menu=text("☰",25,true),settings=text("⚙",25,true);FrameLayout.LayoutParams left=new FrameLayout.LayoutParams(dp(40),dp(45),Gravity.TOP|Gravity.LEFT),right=new FrameLayout.LayoutParams(dp(40),dp(45),Gravity.TOP|Gravity.RIGHT);
-  header.addView(menu,left);header.addView(settings,right);menu.setOnClickListener(v->new AlertDialog.Builder(a).setTitle("快速選單").setItems(new String[]{"七彩備份與還原中心","原有邊框設定","版本資訊"},(d,i)->{if(i==0)backup(0);else if(i==1)edge(0);else version();}).show());settings.setOnClickListener(v->theme.run());
+  header.addView(menu,left);header.addView(settings,right);menu.setOnClickListener(v->new AlertDialog.Builder(a).setTitle("快速選單").setItems(new String[]{"七彩備份與還原中心","原有邊框設定","版本資訊"},(d,i)->{if(i==0)backup(0);else if(i==1)edge(0);else version();}).show());settings.setOnClickListener(v->tw.rainbow.zhuyin.RainbowUi.picker(a,theme));
   String[] names={"共用介面設定","七彩注音鍵盤","七彩玻璃煙火","七彩鎖屏時鐘","影片動態桌布","多平台素材下載","彩色狀態列","七彩邊框設定"};
   String[] subs={"淺色／深色／主題色","設定與主題","桌布與圖示主題","造型與位置","選取影片／預覽／套用","影片／照片／GIF","電池・下拉面板・底部三鍵","開關與顯示方式"};
   String[] icons={"⚙","⌨","✺","◷","▷","⇩","▰","▢"};
-  Runnable[] actions={theme,()->open(tw.rainbow.zhuyin.SettingsActivity.class),()->open(GlassThemeActivity.class),()->open(com.samsung.colorstatusbar.LockClockSettingsActivity.class),()->open(VideoWallpaperActivity.class),()->open(PinterestDownloadActivity.class),()->open(com.samsung.colorstatusbar.StatusBarSettingsActivity.class),()->edge(0)};
+  Runnable[] actions={()->tw.rainbow.zhuyin.RainbowUi.picker(a,theme),()->open(tw.rainbow.zhuyin.SettingsActivity.class),()->open(GlassThemeActivity.class),()->open(com.samsung.colorstatusbar.LockClockSettingsActivity.class),()->open(VideoWallpaperActivity.class),()->open(PinterestDownloadActivity.class),()->open(com.samsung.colorstatusbar.StatusBarSettingsActivity.class),()->edge(0)};
   grid(names,subs,icons,actions,columns,columns==4?140:126,46);
+  if(!tw.rainbow.zhuyin.RainbowUi.simple(a)){
   TextView advanced=text("✦ 進階設定與工具",18,true);advanced.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);advanced.setPadding(dp(6),dp(12),0,dp(4));root.addView(advanced);
   String[] more={"色彩模式\n與流動方向","自訂多色色盤\n與預設","邊框服務\n與無障礙","亮起時間\n粗細・透明度・速度","權限與\n通知存取","啟動・測試\n診斷・停止"};
   String[] mi={"◉","✿","◇","☷","♧","⚒"};Runnable[] ma=new Runnable[6];for(int i=0;i<6;i++){final int n=i+1;ma[i]=()->edge(n);}
   grid(more,null,mi,ma,columns==4?6:3,columns==4?92:100,28);
+  }else{TextView common=text("✦ 常用工具",18,true);common.setGravity(Gravity.LEFT);root.addView(common);}
   String[] bottom={"主題預覽","匯入主題","備份設定","還原設定","恢復原廠主題","版本資訊"};
   String[] bi={"▷","⇩","▣","↶","✎","ⓘ"};
   Runnable[] ba={()->open(GlassThemeActivity.class),()->new AlertDialog.Builder(a).setTitle("匯入主題素材").setItems(new String[]{"七彩注音主題／相簿背景","玻璃煙火桌布與圖示","從備份檔還原七彩設定"},(d,i)->{if(i==0)open(tw.rainbow.zhuyin.SettingsActivity.class);else if(i==1)open(GlassThemeActivity.class);else backup(2);}).show(),()->backup(1),()->backup(2),()->new AlertDialog.Builder(a).setTitle("恢復三星原廠主題").setMessage("Galaxy Themes → 我的項目 → 主題 → 預設 → 套用。這不會清除七彩設定。").setPositiveButton("開啟主題", (d,i)->{try{Intent t=a.getPackageManager().getLaunchIntentForPackage("com.samsung.android.themestore");if(t!=null)a.startActivity(t);else open(GlassThemeActivity.class);}catch(Exception e){open(GlassThemeActivity.class);}}).setNegativeButton("取消",null).show(),this::version};
   grid(bottom,null,bi,ba,columns==4?6:3,76,25);
  }
- private void version(){new AlertDialog.Builder(a).setTitle("版本資訊").setMessage("Fold8 Ultr七彩高級設定\nV4.31-TEST247\n七彩注音 TEST47 整合\n原有功能保留；本機備份不會上傳。").setPositiveButton("確認",null).show();}
+ private void version(){new AlertDialog.Builder(a).setTitle("版本資訊").setMessage("Fold8 Ultr七彩高級設定\nV4.31-TEST248\n七彩注音 TEST47 整合\n原有功能保留；本機備份不會上傳。").setPositiveButton("確認",null).show();}
  private void grid(String[] names,String[] subs,String[] icons,Runnable[] actions,int cols,int height,int iconSize){
   for(int start=0;start<names.length;start+=cols){LinearLayout row=new LinearLayout(a);row.setOrientation(0);root.addView(row,new LinearLayout.LayoutParams(-1,dp(height)));
    for(int c=0;c<cols;c++){int i=start+c;LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);lp.setMargins(dp(3),dp(4),dp(3),dp(4));
@@ -65,7 +67,7 @@ public final class RainbowDashboard {
  static void openSection(LinearLayout root,ScrollView scroll,int section){
   String[] labels={"七彩邊框｜開關與顯示方式","色彩模式與流動方向","自訂多色色盤與預設","邊框服務與無障礙","亮起時間・粗細・透明度・速度","權限與通知存取","啟動・測試・診斷・停止"};
   if(section<0||section>=labels.length)return;
-  for(int i=0;i<root.getChildCount();i++){View v=root.getChildAt(i);if(v instanceof Button&&((Button)v).getText().toString().equals("▶ "+labels[section])){v.performClick();scroll.post(()->scroll.smoothScrollTo(0,v.getTop()));return;}}
+  for(int i=0;i<root.getChildCount();i++){View v=root.getChildAt(i);if(v instanceof TextView&&"rainbow-section".equals(v.getTag())&&((TextView)v).getText().toString().equals(labels[section])){scroll.post(()->scroll.smoothScrollTo(0,v.getTop()));return;}}
  }
  private final class Glass extends Drawable{
   final int idx,base;final Paint p=new Paint(3);Glass(int i,int b){idx=i;base=b;}
@@ -75,7 +77,7 @@ public final class RainbowDashboard {
   }
   @Override public void setAlpha(int a){p.setAlpha(a);}@Override public void setColorFilter(ColorFilter f){p.setColorFilter(f);}@Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
  }
- private static final class Aurora extends View{
+ private final class Aurora extends View{
   final Paint p=new Paint(3);Aurora(Context c){super(c);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
   @Override protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight();if(w==0||h==0)return;
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);for(int n=0;n<5;n++){Path wave=new Path();wave.moveTo(0,h*(.67f+n*.055f));wave.cubicTo(w*.25f,h*.3f,w*.3f,h*1.1f,w*.54f,h*.84f);wave.cubicTo(w*.7f,h*.65f,w*.86f,h*.33f,w,h*(.62f+n*.065f));p.setShader(new LinearGradient(0,0,w,0,RAINBOW,null,Shader.TileMode.CLAMP));c.drawPath(wave,p);}p.setShader(null);
