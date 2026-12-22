@@ -17,6 +17,7 @@ import org.json.JSONObject;
 public class SharedSettingsAppearance extends Activity {
     private boolean dark;
     private int accent;
+    private int rainbowFingerprint;
     private View contentRoot;
     private final WeakHashMap<View, Boolean> styled = new WeakHashMap<>();
     private final ViewTreeObserver.OnGlobalLayoutListener layoutListener = () -> {
@@ -27,9 +28,11 @@ public class SharedSettingsAppearance extends Activity {
         SharedPreferences appearance = getSharedPreferences("wallpaper_ui", MODE_PRIVATE);
         dark = appearance.getBoolean("dark", false);
         accent = appearance.getInt("accent", 0);
-        setTheme(dark ? android.R.style.Theme_Material_NoActionBar
+        rainbowFingerprint=RainbowUi.fingerprint(this);
+        setTheme((dark || RainbowUi.synced(this)) ? android.R.style.Theme_Material_NoActionBar
                       : android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(state);
+        RainbowUi.window(this);
         repairTest242Skin(this);
     }
 
@@ -37,7 +40,7 @@ public class SharedSettingsAppearance extends Activity {
         super.onResume();
         SharedPreferences appearance = getSharedPreferences("wallpaper_ui", MODE_PRIVATE);
         if (dark != appearance.getBoolean("dark", false)
-                || accent != appearance.getInt("accent", 0)) {
+                || accent != appearance.getInt("accent", 0) || rainbowFingerprint!=RainbowUi.fingerprint(this)) {
             recreate();
             return;
         }
@@ -66,6 +69,7 @@ public class SharedSettingsAppearance extends Activity {
     }
 
     private void styleTree(View view) {
+        if(RainbowUi.synced(this)){if(view==contentRoot&&!styled.containsKey(view))view.setBackground(RainbowUi.pageBackground(this));RainbowUi.styleTree(view,styled);return;}
         if (accent == 0 || "palette-swatch".equals(view.getTag())) return;
         if (!styled.containsKey(view)) {
             styled.put(view, Boolean.TRUE);
