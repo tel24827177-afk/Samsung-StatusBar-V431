@@ -389,13 +389,15 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addGradientSettings(RainbowGradient.BATTERY,"電池數字");
         root = batteryGradientParent;
         heading("下拉面板與通知", 18);
-        LinearLayout shadeParent=beginSettingsSection("下拉面板／通知｜字體漸層（實驗）");
-        note("TEST201：面板開啟時持續追蹤原廠時間／日期元件位置；內屏下拉三鍵持續重新定位，穩定後降低頻率。不擷取鎖屏畫面。原廠白字仍可能可見。鎖屏只允許明確辨識的時間日期標頭，可另開啟內屏左側通知標頭。不修改解鎖或讀取通知內容。");
+        LinearLayout shadeParent=beginSettingsSection("七彩字體與色彩");
+        note("自動追蹤原廠時間／日期及內屏三鍵；鎖屏不擷取畫面、不修改解鎖或讀取通知內容。原廠白字仍可能可見。");
         addCheckBox(ShadeTextGradient.ENABLE,"啟用下拉面板字體實驗",false);
         addCheckBox("shade_text_lock_quick","鎖屏下拉快速設定也顯示七彩",false);
         addCheckBox("shade_text_lock_inner_notice","內螢幕鎖屏左側通知時間／日期也顯示七彩",false);
-        addGradientSettings(ShadeTextGradient.QUICK,"快速設定面板");
-        addGradientSettings(ShadeTextGradient.NOTIFY,"通知面板");
+        LinearLayout quickColors=beginSettingsSection("快速設定面板色彩");
+        addGradientSettings(ShadeTextGradient.QUICK,"快速設定面板");root=quickColors;
+        LinearLayout noticeColors=beginSettingsSection("通知面板色彩");
+        addGradientSettings(ShadeTextGradient.NOTIFY,"通知面板");root=noticeColors;
         addGradientColor("shade_text_backdrop","實驗文字局部底色／透明度",0xff505050);
         note("鎖屏原廠輪廓單次繪製：時間與日期獨立。只調整既有遮罩邊緣透明度，不擴張筆畫。0＝原樣；舊版白邊加粗設定不再套用。");
         addSlider("shade_lock_clock_ink_alpha_v216","鎖屏時鐘輪廓邊緣增益",0,0,20,"%");
@@ -434,7 +436,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         root=headerAlignParent;
         Button shadeDiag=new Button(this);shadeDiag.setText("查看／複製下拉面板診斷");root.addView(shadeDiag);
         shadeDiag.setOnClickListener(v->{
-            final String record="4.31-TEST240\n"+ShadeTextGradient.report;
+            final String record="4.31-TEST251\n"+ShadeTextGradient.report;
             android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
                 .setTitle("下拉面板診斷").setMessage(record)
                 .setNegativeButton("關閉",null).setPositiveButton("複製完整報告",null).create();
@@ -453,9 +455,10 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         });
         root=shadeParent;
         heading("底部七彩導覽列", 18);
-        LinearLayout navGradientParent = beginSettingsSection("底部三鍵｜時鐘式漸層色彩");
+        LinearLayout navGradientParent = beginSettingsSection("三鍵顯示與色彩");
         note("須開啟原本底部三鍵顯示總開關。此處僅改顏色，不會修改已校正的位置。");
-        addGradientSettings(RainbowGradient.NAV,"三鍵");
+        LinearLayout navColors=beginSettingsSection("三鍵色彩與漸層");
+        addGradientSettings(RainbowGradient.NAV,"三鍵");root=navColors;
         root = navGradientParent;
         navigationSummary = label("", 15);
         root.addView(navigationSummary);
@@ -779,7 +782,9 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         if (colorPreview == null || colorTarget == null) return;
         int at = colorTarget.getSelectedItemPosition();
         if (at < 0 || at >= COLOR_KEYS.length) at = 0;
-        colorPreview.setBackgroundColor(getIndividualColor(settings, at));
+        int color=getIndividualColor(settings,at);
+        if(colorPreview instanceof Button)colorButton((Button)colorPreview,"開啟自訂色盤（36 色／RGB）",color);
+        else colorPreview.setBackgroundColor(color);
     }
 
     private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
@@ -813,6 +818,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         toggle.setText("展開｜" + name);
         parent.addView(toggle);
         LinearLayout section = new LinearLayout(this);
+        StatusSettingsPages.section(section,name);
         section.setOrientation(LinearLayout.VERTICAL);
         section.setVisibility(View.GONE);
         parent.addView(section);
@@ -842,8 +848,8 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
     private void addSlider(String key, String title, int def, int min, int max, String unit) {
         int initial = Math.max(min, Math.min(max, settings.getInt(key, def)));
         TextView caption = label(title + "：" + initial + unit, 15);
-        root.addView(caption);
-        SeekBar bar = new SeekBar(this);
+        StatusSettingsPages.control(caption,key);root.addView(caption);
+        SeekBar bar = new SeekBar(this);StatusSettingsPages.control(bar,key);
         bar.setMax(max - min); bar.setProgress(initial - min);
         root.addView(bar);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -861,7 +867,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
     }
 
     private void addNavigationFineStepper(String key, String title, int limit) {
-        LinearLayout line = new LinearLayout(this);
+        LinearLayout line = new LinearLayout(this);StatusSettingsPages.control(line,key);
         line.setOrientation(LinearLayout.HORIZONTAL);
         line.setGravity(Gravity.CENTER_VERTICAL);
         TextView caption = label(title,15);
