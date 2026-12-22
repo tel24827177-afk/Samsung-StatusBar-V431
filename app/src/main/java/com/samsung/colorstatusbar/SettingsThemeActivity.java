@@ -13,20 +13,22 @@ public class SettingsThemeActivity extends Activity {
  private SharedPreferences appearance;
  private boolean dark;
  private int accent;
+ private int rainbowFingerprint;
  @Override public void onCreate(Bundle state){
   appearance=getSharedPreferences("wallpaper_ui",MODE_PRIVATE);
-  dark=appearance.getBoolean("dark",false);accent=appearance.getInt("accent",0);
-  setTheme(dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
-  super.onCreate(state);
+  dark=appearance.getBoolean("dark",false);accent=appearance.getInt("accent",0);rainbowFingerprint=tw.rainbow.zhuyin.RainbowUi.fingerprint(this);
+  setTheme((dark||tw.rainbow.zhuyin.RainbowUi.synced(this))?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
+  super.onCreate(state);tw.rainbow.zhuyin.RainbowUi.window(this);
  }
  @Override protected void onResume(){
   super.onResume();
-  if(appearance!=null&&(dark!=appearance.getBoolean("dark",false)||accent!=appearance.getInt("accent",0)))recreate();
+  if(appearance!=null&&(dark!=appearance.getBoolean("dark",false)||accent!=appearance.getInt("accent",0)||rainbowFingerprint!=tw.rainbow.zhuyin.RainbowUi.fingerprint(this)))recreate();
  }
- protected int settingsBackground(){return dark?0xff181818:Color.WHITE;}
- protected int settingsForeground(){return dark?0xfff4f4f4:Color.BLACK;}
+ protected int settingsBackground(){return tw.rainbow.zhuyin.RainbowUi.synced(this)?tw.rainbow.zhuyin.RainbowUi.background(this):dark?0xff181818:Color.WHITE;}
+ protected int settingsForeground(){return (dark||tw.rainbow.zhuyin.RainbowUi.synced(this))?0xfff4f4f4:Color.BLACK;}
  private int contrasting(int color){return (Color.red(color)*299+Color.green(color)*587+Color.blue(color)*114)/1000>145?Color.BLACK:Color.WHITE;}
  protected void styleSettings(View view){
+  if(tw.rainbow.zhuyin.RainbowUi.synced(this)){tw.rainbow.zhuyin.RainbowUi.stylePage(view);return;}
   if("palette-swatch".equals(view.getTag()))return;
   if(accent!=0){
    int control=accent|0xff000000;
