@@ -70,7 +70,7 @@ public final class StatusSettingsPages {
    return main;
   }
   LinearLayout page=column(a);page.setPadding(dp(a,18),dp(a,12),dp(a,18),dp(a,30));
-  Button back=new Button(a);back.setAllCaps(false);back.setText("‹ 返回彩色狀態列");back.setOnClickListener(v->a.finish());page.addView(back);
+  Button back=new Button(a);back.setAllCaps(false);back.setText("‹ 返回上一頁");back.setOnClickListener(v->a.finish());page.addView(back);
   View selected=null;String title="";
   switch(mode){
    case "shade":title="下拉時間／日期手動備援";selected=shade;break;
@@ -81,11 +81,19 @@ public final class StatusSettingsPages {
    case "inner":title="內螢幕三鍵手動備援";selected=inner;break;
    case "shape":title="三鍵圖案大小與筆畫";selected=shapes;break;
    case "support":title="進階相容性與故障排查";selected=support;break;
+   case "shade-panel-0":title="外螢幕｜快速設定獨立校正";selected=locate(main,title);break;
+   case "shade-panel-1":title="外螢幕｜通知面板獨立校正";selected=locate(main,title);break;
+   case "shade-panel-2":title="內螢幕｜快速設定獨立校正";selected=locate(main,title);break;
+   case "shade-panel-3":title="內螢幕｜通知面板獨立校正";selected=locate(main,title);break;
    default:return main;
   }
   page.addView(RainbowUi.heading(a,title));
-  if(mode.equals("outer")||mode.equals("inner")||mode.equals("shade"))desc(a,page,"只有原廠追蹤或像素辨識不足時才需手動校正；既有數值保留。");
+  if(mode.equals("outer")||mode.equals("inner")||mode.startsWith("shade"))desc(a,page,"只有原廠追蹤或像素辨識不足時才需手動校正；既有數值保留。");
   if(mode.equals("shape"))desc(a,page,"自動定位主要對準中心；此處可調圖案尺寸、筆畫與露白補償，不改觸控區。");
+  if(mode.equals("shade")){
+   String[] names={"外螢幕｜快速設定獨立校正","外螢幕｜通知面板獨立校正","內螢幕｜快速設定獨立校正","內螢幕｜通知面板獨立校正"};
+   for(int i=0;i<names.length;i++)replaceSection(a,locate(main,names[i]),names[i],"shade-panel-"+i);
+  }
   move(selected,page);
   scroll.removeAllViews();scroll.addView(page);
   return page;
