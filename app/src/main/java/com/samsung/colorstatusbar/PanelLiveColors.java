@@ -52,13 +52,13 @@ final class PanelLiveColors {
  private static int icon(String id){switch(id){case "edit_button":case "edit":case "qs_edit":case "qs_edit_button":return 1;case "power_button":case "power":case "qs_power_button":case "power_menu_button":return 2;case "settings_button":case "settings":case "qs_settings_button":case "settings_button_container":return 3;default:return 0;}}
  private static boolean privateBranch(String id,String cls){
   String k=id.toLowerCase(Locale.ROOT);
-  return PRIVATE_BRANCH.contains(id)||cls.contains("ExpandableNotificationRow")||k.contains("notification_row")||k.contains("notification_content")||k.contains("notification_template")||k.contains("notification_children")||k.contains("media_metadata")||k.contains("media_title")||k.contains("media_artist")||k.equals("remote_input");
+  return PRIVATE_BRANCH.contains(id)||cls.toLowerCase(Locale.ROOT).contains("expandablenotificationrow")||k.contains("expandablenotificationrow")||k.contains("notificationrow")||k.contains("notification_row")||k.contains("notification_content")||k.contains("notification_template")||k.contains("notification_children")||k.contains("media_metadata")||k.contains("media_title")||k.contains("media_artist")||k.equals("remote_input");
  }
- private static boolean footerId(String id){return FOOTER.contains(id)||id.contains("notification_settings")||id.contains("notification_setting")||id.contains("manage_notification")||id.contains("no_notification")||id.contains("empty_shade")||id.contains("clear_all")||id.contains("dismiss_all");}
+ private static boolean footerId(String id){return FOOTER.contains(id)||id.equals("noti_setting")||id.startsWith("noti_setting_")||id.contains("notification_settings")||id.contains("notification_setting")||id.contains("manage_notification")||id.contains("no_notification")||id.contains("empty_shade")||id.contains("clear_all")||id.contains("dismiss_all");}
  private static boolean footerText(String value){return Arrays.asList("無通知","没有通知","無任何通知","No notifications","通知設定","通知設置","通知设置","Notification settings","清除","全部清除","Clear","Clear all").contains(value);}
  private static boolean known(String value){return LOCKED_LABELS.contains(value)||footerText(value)||Arrays.asList("Wi-Fi","WiFi","螢幕投放","屏幕镜像","裝置控制","设备控制","蓝牙","播放音乐","附近设备","模式与日常程序","自動同步","掃描 QR 碼","掃描QR碼","螢幕錄影","螢幕截圖","安全資料夾","快速分享","Quick Share","Screen recorder","Screenshot","Auto sync","Secure Folder","Do not disturb","Extra dim","額外調暗","護眼模式","Eye comfort shield","深色模式","Dark mode","無線電力分享","Wireless power sharing").contains(value);}
  private static boolean quickId(String id,String cls){return QUICK.contains(id)||id.startsWith("qs_")||id.startsWith("sec_qs_")||id.startsWith("quick_qs_")||cls.contains("QSTileView")||cls.contains("SecQSTile");}
- private static boolean controlId(String id){return LABELS.contains(id)||id.contains("wifi")||id.contains("bluetooth")||id.contains("smart_view")||id.contains("smartview")||id.contains("smartthings")||id.contains("nearby")||id.contains("device_control")||id.contains("media_output")||id.contains("play_music")||id.contains("mode_label")||id.contains("tile_label")||id.contains("tile_text");}
+ private static boolean controlId(String id){return LABELS.contains(id)||id.equals("sec_play_last_song_text")||id.equals("sec_media_output_text")||id.contains("wifi")||id.contains("bluetooth")||id.contains("smart_view")||id.contains("smartview")||id.contains("smartthings")||id.contains("nearby")||id.contains("device_control")||id.contains("media_output")||id.contains("play_music")||id.contains("mode_label")||id.contains("tile_label")||id.contains("tile_text");}
  private static int knownIcon(String id,CharSequence desc){
   int k=icon(id);if(k!=0)return k;
   if(id.contains("edit_button")||id.contains("edit_icon")||id.contains("qs_edit"))return 1;
@@ -76,59 +76,80 @@ final class PanelLiveColors {
  }
  private static final class Scan{
   final ArrayList<Target> targets=new ArrayList<>();final LinkedHashSet<String> ids=new LinkedHashSet<>();
+  final LinkedHashSet<String> decisions=new LinkedHashSet<>();
   boolean quick,notice,credential;int visited,skipped,candidates,iconCandidates,fallback,visible,filtered;
  }
+ private static boolean actualTile(String id){return id.startsWith("TileIcon:")||id.equals("tile_label")||id.equals("qs_tile_label")||id.equals("tile_text");}
+ private static boolean exactCaption(String id){return id.equals("sec_play_last_song_text")||id.equals("sec_media_output_text")||id.equals("wifi_label")||id.equals("bluetooth_label")||id.equals("smart_view_text")||id.equals("smart_view_label")||id.equals("nearby_devices_text")||id.equals("nearby_devices_label")||id.equals("smartthings_text")||id.equals("smartthings_label")||id.equals("mode_text")||id.equals("modes_text");}
+ private static boolean headerIcon(String id){return id.equals("edit_button")||id.equals("power_button")||id.equals("settings_button")||id.equals("qs_edit_button")||id.equals("qs_power_button")||id.equals("qs_settings_button");}
+ private void decision(Scan s,String id,String cls,Rect r,String result){
+  if(s.decisions.size()>=50)return;
+  String type=cls.substring(cls.lastIndexOf('.')+1);
+  s.decisions.add((id.isEmpty()?"(child)":id)+" "+type+" "+r.toShortString()+" "+result);
+ }
+ private boolean tightText(String value,Rect r,boolean explicit){
+  if(r.height()<dp(10)||r.height()>dp(explicit?68:42)||r.width()>dp(300)||r.width()<dp(8))return false;
+  Paint m=new Paint();m.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));m.setTextSize(dp(14));
+  float width=m.measureText(value);
+  return r.width()>=width*.52f&&r.width()<=width+dp(explicit?72:32);
+ }
  private void scan(AccessibilityNodeInfo node,Rect screen,Rect panel,Scan s,boolean inQuick,boolean inTile,boolean inFooter,boolean locked,int depth){
-  if(node==null||depth>40||s.visited++>=1600)return;
-  if(!sys(node))return;
+  if(node==null||depth>40||s.visited++>=1600||!sys(node))return;
   String id=id(node);String cls=String.valueOf(node.getClassName());
   if(node.isPassword()||credential(id,cls)){s.credential=true;return;}
   if(privateBranch(id,cls)){s.filtered++;return;}
   inQuick|=quickId(id,cls);
-  inTile|=id.equals("qs_tile_view")||id.equals("sec_qs_tile_view")||id.equals("qs_tile")||cls.contains("QSTileView")||cls.contains("SecQSTile");
+  inTile|=id.startsWith("TileIcon:")||id.equals("qs_tile_view")||id.equals("sec_qs_tile_view")||id.equals("qs_tile")||cls.contains("QSTileView")||cls.contains("SecQSTile");
   inFooter|=footerId(id);
-  // notification_panel_view is a shared ancestor, not a reason to clear quick context.
   Rect r=new Rect();node.getBoundsInScreen(r);
   boolean visible=node.isVisibleToUser()&&Rect.intersects(panel,r)&&Rect.intersects(screen,r);
+  boolean tile=actualTile(id),caption=exactCaption(id),head=headerIcon(id),footerNode=footerId(id);
+  boolean labelId=tile&&!id.startsWith("TileIcon:")||caption||footerNode;
+  boolean generic=Arrays.asList("label","label_text","primary_label","secondary_label","secondary_label_text").contains(id);
+  boolean knownControl=labelId||head||id.startsWith("TileIcon:")||id.equals("app_label");
   if(visible){
    s.visible++;
-   s.quick|=QUICK.contains(id)||id.equals("sec_qs_container")||id.equals("qs_frame");
+   s.quick|=QUICK.contains(id)||id.equals("sec_qs_container")||id.equals("qs_frame")||tile||caption||head;
    s.notice|=NOTICE_MARKERS.contains(id)||inFooter;
    if(!id.isEmpty()&&s.ids.size()<100)s.ids.add(id);
   }
-  if(visible&&panel.contains(r)&&screen.contains(r)&&r.width()>=dp(7)&&r.height()>=dp(7)&&s.targets.size()<64){
-   boolean label=cls.endsWith("TextView")||cls.endsWith("Button")||cls.endsWith("CheckedTextView");
-   boolean named=controlId(id),safeScope=inQuick||inFooter||named||node.isClickable()&&cls.endsWith("Button");
-   // Never inspect arbitrary text: only control-like nodes, after pruning private notification/media branches.
-   if(label&&safeScope&&r.height()<=dp(76)&&r.width()<=dp(360)){
+  if(visible&&panel.contains(r)&&screen.contains(r)&&r.width()>=dp(5)&&r.height()>=dp(5)&&s.targets.size()<64){
+   // Samsung's virtual nodes may use android.view.View rather than TextView.
+   // Explicit control IDs and descendants of known tiles/footers are sufficient.
+   // Do not inspect text in unrelated nodes or notification/media content.
+   boolean labelClass=cls.endsWith("TextView")||cls.endsWith("Button")||cls.endsWith("CheckedTextView");
+   boolean labelScope=labelId||inFooter||inTile&&(generic||id.equals("app_label")||labelClass)||inQuick&&labelClass&&controlId(id);
+   if(labelScope&&!head&&r.height()<=dp(100)&&r.width()<=dp(420)){
     CharSequence raw=node.getText();String value=raw==null?"":raw.toString().trim();
-    boolean footer=footerText(value)&&(inFooter||footerId(id)||cls.endsWith("Button"));
-    boolean generic=Arrays.asList("label","label_text","primary_label","secondary_label","secondary_label_text").contains(id);
-    boolean isKnown=known(value);
-    boolean dynamic=!locked&&inTile&&named&&!id.contains("secondary")&&!id.contains("media")&&!id.contains("wifi")&&!id.contains("bluetooth");
-    boolean accept=footer||(!footerText(value)&&((inQuick&&isKnown)||(named&&!generic&&isKnown)||dynamic));
-    if(accept&&value.length()>0&&value.length()<=48&&!value.contains("\n")){
+    boolean isKnown=known(value),footer=footerText(value)&&(inFooter||footerNode);
+    boolean privateValue=id.contains("secondary")||id.equals("app_label")||id.contains("media")||id.contains("wifi")||id.contains("bluetooth");
+    boolean dynamic=!locked&&!privateValue&&(id.equals("tile_label")||id.equals("qs_tile_label")||id.equals("tile_text")||inTile&&Arrays.asList("label","label_text","primary_label").contains(id));
+    boolean accept=footer||!footerText(value)&&((labelId||inTile||inQuick)&&isKnown||dynamic);
+    if(accept&&value.length()>0&&value.length()<=48&&!value.contains("\n")&&!value.contains("\r")){
      s.candidates++;
      RectF[] c=characters(node,value,r);
-     if(c!=null)s.targets.add(new Target(value,r,c,0,footer));
+     if(c!=null){s.targets.add(new Target(value,r,c,0,footer));decision(s,id,cls,r,"字元成功");}
      else{
       s.skipped++;
-      // Conservative single-line fallback for known system captions with tight bounds only.
-      // Never use content descriptions or arbitrary notification strings as replacement text.
-      if(isKnown&&r.height()>=dp(12)&&r.height()<=dp(42)&&r.width()<=dp(220)&&r.width()>=r.height()*.65f&&(footer||named||inTile)){
-       float estimate=dp(14);Paint measure=new Paint();measure.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));measure.setTextSize(estimate);
-       float expected=measure.measureText(value);
-       boolean tight=r.width()<=expected+dp(32)&&r.width()>=expected*.55f;
-       if(tight){s.targets.add(new Target(value,r,null,0,footer));s.fallback++;}
-      }
+      // Fallback only for known system captions. For a dynamic label use real
+      // character locations, not guessed text placement.
+      if(isKnown&&tightText(value,r,labelId||inFooter)){
+       s.targets.add(new Target(value,r,null,0,footer));s.fallback++;decision(s,id,cls,r,"邊界備援");
+      }else decision(s,id,cls,r,"字元缺失／備援不符");
      }
-    }
+    }else if(knownControl||inFooter&&labelClass)decision(s,id,cls,r,value.isEmpty()?"未提供文字":"文字非合格系統標籤");
+   }else if(knownControl&&!head)decision(s,id,cls,r,"僅容器／超出文字範圍");
+   if(head&&prefs.getInt(ICON+"mode",0)!=0&&!inFooter){
+    int kind=knownIcon(id,null);s.iconCandidates++;
+    // A SystemUI header button often exposes its touch target instead of the
+    // ink bounds. Keep the painted icon centered and capped at 24dp.
+    if(kind>0&&r.width()>=dp(12)&&r.height()>=dp(12)&&r.width()<=dp(80)&&r.height()<=dp(80)&&Math.abs(r.width()-r.height())<=dp(24)){
+     int d=Math.min(dp(32),Math.min(r.width(),r.height()));
+     Rect ink=new Rect(r.centerX()-d/2,r.centerY()-d/2,r.centerX()+(d+1)/2,r.centerY()+(d+1)/2);
+     s.targets.add(new Target("",ink,null,kind,false));decision(s,id,cls,r,"圖標中心備援");
+    }else decision(s,id,cls,r,"圖標範圍不符");
    }
-   if(prefs.getInt(ICON+"mode",0)!=0&&(inQuick||id.contains("qs_")||id.contains("button"))&&!inFooter&&(cls.endsWith("ImageView")||cls.endsWith("ImageButton"))){
-    int kind=knownIcon(id,node.getContentDescription());
-    if(kind>0){s.iconCandidates++;if(r.width()<=dp(44)&&r.height()<=dp(44)&&Math.abs(r.width()-r.height())<=dp(8))s.targets.add(new Target("",r,null,kind,false));}
-   }
-  }
+  }else if(visible&&knownControl)decision(s,id,cls,r,"超出視窗／尺寸不符");
   int count=node.getChildCount();for(int i=0;i<count&&s.visited<1600;i++){AccessibilityNodeInfo child=node.getChild(i);if(child!=null)try{scan(child,screen,panel,s,inQuick,inTile,inFooter,locked,depth+1);}finally{child.recycle();}}
  }
  private RectF[] characters(AccessibilityNodeInfo n,String value,Rect box){
@@ -148,7 +169,7 @@ final class PanelLiveColors {
  private void check(){
   scheduled=false;geometry=geometryKey();
   if(!allowed()){hide();return;}
-  boolean locked=keyguard.isKeyguardLocked();ArrayList<Target> targets=new ArrayList<>();LinkedHashSet<String> ids=new LinkedHashSet<>();boolean panelSeen=false,quickSeen=false,noticeSeen=false;int skipped=0,visited=0,candidates=0,iconCandidates=0,fallback=0,visible=0,filtered=0;
+  boolean locked=keyguard.isKeyguardLocked();ArrayList<Target> targets=new ArrayList<>();LinkedHashSet<String> ids=new LinkedHashSet<>(),decisions=new LinkedHashSet<>();boolean panelSeen=false,quickSeen=false,noticeSeen=false;int skipped=0,visited=0,candidates=0,iconCandidates=0,fallback=0,visible=0,filtered=0;
   try{
    Rect screen=Build.VERSION.SDK_INT>=30?new Rect(wm.getCurrentWindowMetrics().getBounds()):new Rect(0,0,service.getResources().getDisplayMetrics().widthPixels,service.getResources().getDisplayMetrics().heightPixels);
    List<AccessibilityWindowInfo> windows=service.getWindows();int activeOther=Integer.MIN_VALUE;
@@ -161,18 +182,18 @@ final class PanelLiveColors {
     AccessibilityNodeInfo root=w.getRoot();if(root==null)continue;Scan s=new Scan();
     try{if(!sys(root))continue;scan(root,screen,panel,s,false,false,false,locked,0);}finally{root.recycle();}
     if(s.credential){hide();report="安全畫面：停止顯示";return;}
-    if(!s.quick&&!s.notice)continue;panelSeen=true;quickSeen|=s.quick;noticeSeen|=s.notice;skipped+=s.skipped;visited+=s.visited;candidates+=s.candidates;iconCandidates+=s.iconCandidates;fallback+=s.fallback;visible+=s.visible;filtered+=s.filtered;ids.addAll(s.ids);
+    if(!s.quick&&!s.notice)continue;panelSeen=true;quickSeen|=s.quick;noticeSeen|=s.notice;skipped+=s.skipped;visited+=s.visited;candidates+=s.candidates;iconCandidates+=s.iconCandidates;fallback+=s.fallback;visible+=s.visible;filtered+=s.filtered;ids.addAll(s.ids);decisions.addAll(s.decisions);
     for(Target t:s.targets){if((t.notice&&!s.notice)||(!t.notice&&!s.quick))continue;String prefix=t.notice?NOTICE:t.icon>0?ICON:TEXT;if(prefs.getInt(prefix+"mode",0)==0)continue;boolean duplicate=false;for(Target old:targets)if(old.icon==t.icon&&old.text.equals(t.text)&&Rect.intersects(old.box,t.box)){duplicate=true;break;}if(!duplicate&&targets.size()<48)targets.add(t);}
    }
    if(panelSeen){
     String profile=(Math.min(screen.width(),screen.height())>=dp(600)?"內螢幕":"外螢幕")+"｜"+(locked?"鎖屏":"解鎖")+"｜"+(quickSeen&&noticeSeen?"混合面板":quickSeen?"快速設定":"通知面板");
-    String record=profile+"\n有效文字："+targets.stream().filter(t->t.icon==0).count()+"｜有效圖標："+targets.stream().filter(t->t.icon>0).count()+"\n文字候選："+candidates+"｜圖標候選："+iconCandidates+"｜缺少精確座標："+skipped+"｜邊界備援："+fallback+"\n節點："+visited+"｜可見："+visible+"｜隱私區略過："+filtered+"\n元件 ID："+ids;
+    String record=profile+"\n有效文字："+targets.stream().filter(t->t.icon==0).count()+"｜有效圖標："+targets.stream().filter(t->t.icon>0).count()+"\n文字候選："+candidates+"｜圖標候選："+iconCandidates+"｜缺少精確座標："+skipped+"｜邊界備援："+fallback+"\n節點："+visited+"｜可見："+visible+"｜隱私區略過："+filtered+"\n元件 ID："+ids+"\n候選判斷（無文字內容）：\n"+String.join("\n",decisions);
     int score=targets.size()*1000+candidates*10+iconCandidates*10+Math.min(visible,100);
     if(!history.containsKey(profile)||score>=historyScores.get(profile)){
      history.remove(profile);history.put(profile,record);historyScores.put(profile,score);
-     while(history.size()>4){String first=history.keySet().iterator().next();history.remove(first);historyScores.remove(first);}
+     while(history.size()>8){String first=history.keySet().iterator().next();history.remove(first);historyScores.remove(first);}
     }
-    StringBuilder combined=new StringBuilder("TEST254｜最近掃描（不含通知內容）\n").append(record);
+    StringBuilder combined=new StringBuilder("TEST255｜最近掃描（不含通知內容）\n").append(record);
     for(Map.Entry<String,String> entry:history.entrySet())if(!entry.getKey().equals(profile)||!entry.getValue().equals(record))combined.append("\n\n保留較完整紀錄：\n").append(entry.getValue());
     report=combined.toString();
    }
