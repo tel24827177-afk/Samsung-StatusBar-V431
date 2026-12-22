@@ -17,7 +17,7 @@ public class SettingsThemeActivity extends Activity {
  @Override public void onCreate(Bundle state){
   appearance=getSharedPreferences("wallpaper_ui",MODE_PRIVATE);
   dark=appearance.getBoolean("dark",false);accent=appearance.getInt("accent",0);rainbowFingerprint=tw.rainbow.zhuyin.RainbowUi.fingerprint(this);
-  setTheme((dark||tw.rainbow.zhuyin.RainbowUi.synced(this))?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
+  setTheme(tw.rainbow.zhuyin.RainbowUi.pageDark(this)?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
   super.onCreate(state);tw.rainbow.zhuyin.RainbowUi.window(this);
  }
  @Override protected void onResume(){
