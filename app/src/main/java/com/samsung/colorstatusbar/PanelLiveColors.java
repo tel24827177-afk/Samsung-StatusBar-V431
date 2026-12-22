@@ -133,13 +133,49 @@ final class PanelLiveColors {
     String pid=id(p),hint="";
     if(pid.toLowerCase(Locale.ROOT).contains("nearby"))hint="附近裝置";
     else if(pid.toLowerCase(Locale.ROOT).contains("smartthings")||pid.toLowerCase(Locale.ROOT).contains("device_control"))hint="SmartThings";
-    if(hint.isEmpty()&&(p.isClickable()||pid.startsWith("TileIcon:")||pid.equals("label_group")))hint=cardHint(p.getContentDescription());
+    if(hint.isEmpty())hint=cardHint(p.getContentDescription());
+    if(hint.isEmpty())hint=cardChildHint(p,0);
     if(!hint.isEmpty())return secondary?(hint.equals("SmartThings")?"裝置操控":""):hint;
     next=p.getParent();
    }finally{p.recycle();}
    p=next;
   }
   if(p!=null)p.recycle();return "";
+ }
+ // Inspect only explicit SystemUI control IDs / exact known card descriptions, never notification or media content.
+ private String cardChildHint(AccessibilityNodeInfo p,int depth){
+  if(depth>2||!sys(p)||privateBranch(id(p),String.valueOf(p.getClassName())))return "";
+  String key=id(p).toLowerCase(Locale.ROOT);
+  if(key.contains("nearby"))return "附近裝置";
+  if(key.contains("smartthings")||key.contains("device_control")||key.contains("devicecontrol"))return "SmartThings";
+  String hint=cardHint(p.getContentDescription());if(!hint.isEmpty())return hint;
+  int count=Math.min(p.getChildCount(),16);
+  for(int i=0;i<count;i++){AccessibilityNodeInfo c=p.getChild(i);if(c!=null)try{hint=cardChildHint(c,depth+1);if(!hint.isEmpty())return hint;}finally{c.recycle();}}
+  return "";
+ }
+ // Confirm generic card icon and label live in one compact control, not just the same row.
+ private boolean relatedCardPart(AccessibilityNodeInfo n,Rect anchor,boolean needIcon,int depth){
+  if(depth>3||!sys(n)||privateBranch(id(n),String.valueOf(n.getClassName())))return false;
+  String key=id(n);Rect r=new Rect();n.getBoundsInScreen(r);
+  boolean kind=needIcon?(key.equals("icon")||key.startsWith("TileIcon:")):(key.equals("tile_label")||key.equals("qs_tile_label"));
+  int gap=needIcon?anchor.left-r.right:r.left-anchor.right;
+  if(kind&&n.isVisibleToUser()&&gap>=-dp(3)&&gap<=dp(40)&&Math.abs(anchor.centerY()-r.centerY())<=dp(30)&&r.width()>=dp(8)&&r.height()>=dp(10)&&r.width()<=dp(155)&&r.height()<=dp(65))return true;
+  for(int i=0;i<Math.min(n.getChildCount(),16);i++){AccessibilityNodeInfo c=n.getChild(i);if(c!=null)try{if(relatedCardPart(c,anchor,needIcon,depth+1))return true;}finally{c.recycle();}}
+  return false;
+ }
+ private boolean compactCardPart(AccessibilityNodeInfo n,Rect anchor,boolean needIcon){
+  AccessibilityNodeInfo p=n.getParent();
+  for(int d=0;d<4&&p!=null;d++){
+   AccessibilityNodeInfo next=null;
+   try{
+    Rect b=new Rect();p.getBoundsInScreen(b);
+    if(!sys(p)||privateBranch(id(p),String.valueOf(p.getClassName()))||!b.contains(anchor)||b.width()>dp(245)||b.height()>dp(115))return false;
+    if(relatedCardPart(p,anchor,needIcon,0))return true;
+    next=p.getParent();
+   }finally{p.recycle();}
+   p=next;
+  }
+  if(p!=null)p.recycle();return false;
  }
  private boolean nativeEnabled(){return Build.VERSION.SDK_INT>=34&&prefs.getBoolean(NATIVE,false)&&allowed()&&!keyguard.isKeyguardLocked();}
  private void clearInk(){pixelSerial++;pixelBusy=false;masks.clear();liveMaskKeys.clear();}
@@ -163,9 +199,9 @@ final class PanelLiveColors {
    // Without live character bounds do not leave a static overlay on moving text.
    boolean marquee=inner&&!secondary&&(value.equals("Smart View")||value.equals("SmartThings")||value.isEmpty()&&r.width()>=dp(72));
    if(marquee){decision(s,label.id,"View",r,"內屏長標籤可能跑馬燈／保留原廠");continue;}
-   boolean sample=!locked&&nativeEnabled()&&!s.notice&&(!secondary||!value.isEmpty());
+   boolean sample=!locked&&nativeEnabled()&&!s.notice&&(!secondary||!value.isEmpty()||label.state.equals("card"));
    if(value.isEmpty()||!known(value)||!tightText(value,r,true)){
-    if(sample&&r.width()<=dp(150)&&r.height()<=dp(42)){
+    if(sample&&(label.state.equals("card")||match!=null&&!ambiguous||!value.isEmpty())&&r.width()<=dp(150)&&r.height()<=dp(42)){
      Target t=nativeTarget("label:"+label.id,r,0,true);s.targets.add(t);s.candidates++;
      decision(s,label.id,"View",r,"未知系統標籤／只取原廠像素");
     }else decision(s,label.id,"View",r,"虛擬文字未確認／保留原廠");
@@ -211,7 +247,7 @@ final class PanelLiveColors {
    s.quick|=QUICK.contains(id)||id.equals("sec_qs_container")||id.equals("qs_frame")||tile||caption||head;
    s.notice|=NOTICE_MARKERS.contains(id)||inFooter;
    if(!id.isEmpty()&&s.ids.size()<100)s.ids.add(id);
-   if(id.startsWith("TileIcon:")&&panel.contains(r)&&screen.contains(r)&&r.width()>=dp(12)&&r.height()>=dp(12)&&r.width()<=dp(96)&&r.height()<=dp(96))s.tileIcons.add(new Slot(id,"",r,(node.isChecked()?"1":"0")+(node.isSelected()?"1":"0")+(node.isEnabled()?"1":"0")));
+   if((id.startsWith("TileIcon:")||id.equals("icon")&&inQuick&&compactCardPart(node,r,false))&&panel.contains(r)&&screen.contains(r)&&r.width()>=dp(12)&&r.height()>=dp(12)&&r.width()<=dp(96)&&r.height()<=dp(96))s.tileIcons.add(new Slot(id,"",r,(node.isChecked()?"1":"0")+(node.isSelected()?"1":"0")+(node.isEnabled()?"1":"0")));
   }
   if(visible&&panel.contains(r)&&screen.contains(r)&&r.width()>=dp(5)&&r.height()>=dp(5)&&s.targets.size()<64){
    // Samsung's virtual nodes may use android.view.View rather than TextView.
@@ -221,7 +257,7 @@ final class PanelLiveColors {
    boolean labelScope=labelId||inFooter||inTile&&(generic||id.equals("app_label")||labelClass)||inQuick&&labelClass&&controlId(id);
    if((labelScope||id.equals("app_label"))&&!head&&r.height()<=dp(100)&&r.width()<=dp(420)){
     CharSequence raw=node.getText();String value=raw==null?"":raw.toString().trim();
-    if(value.isEmpty()&&(id.equals("tile_label")||id.equals("qs_tile_label")||id.equals("tile_text")||id.equals("app_label"))&&r.height()>=dp(10)&&r.height()<=dp(42)){String hint=knownCaption(node.getContentDescription());if(hint.isEmpty())hint=parentCaption(node,r,id.equals("app_label"));s.labelSlots.add(new Slot(id,hint,r));}
+    if(value.isEmpty()&&(id.equals("tile_label")||id.equals("qs_tile_label")||id.equals("tile_text")||id.equals("app_label"))&&r.height()>=dp(10)&&r.height()<=dp(42)){String hint=knownCaption(node.getContentDescription());if(hint.isEmpty())hint=parentCaption(node,r,id.equals("app_label"));s.labelSlots.add(new Slot(id,hint,r,compactCardPart(node,r,true)?"card":""));}
     boolean isKnown=known(value),footer=footerText(value)&&(inFooter||footerNode);
     boolean privateValue=id.contains("secondary")||id.equals("app_label")||id.contains("media")||id.contains("wifi")||id.contains("bluetooth");
     boolean dynamic=!locked&&!privateValue&&(id.equals("tile_label")||id.equals("qs_tile_label")||id.equals("tile_text")||inTile&&Arrays.asList("label","label_text","primary_label").contains(id));
@@ -234,7 +270,7 @@ final class PanelLiveColors {
       s.skipped++;
       // Fallback only for known system captions. For a dynamic label use real
       // character locations, not guessed text placement.
-      if(isKnown&&tightText(value,r,labelId||inFooter)){
+      if(isKnown&&tightText(value,r,labelId||inFooter)&&!(Math.min(screen.width(),screen.height())>=dp(600)&&(value.equals("Smart View")||value.equals("SmartThings")))){
        s.targets.add(new Target(value,r,null,0,footer));s.fallback++;decision(s,id,cls,r,"邊界備援");
       }else decision(s,id,cls,r,"字元缺失／備援不符");
      }
@@ -298,7 +334,7 @@ final class PanelLiveColors {
       Rect b=new Rect(t.box);b.offset(-bounds.left,-bounds.top);
       if(b.left<0||b.top<0||b.right>copy.getWidth()||b.bottom>copy.getHeight()||b.width()*b.height()>50000)continue;
       int[] px=new int[b.width()*b.height()];copy.getPixels(px,0,b.width(),b.left,b.top,b.width(),b.height());
-      Bitmap mask=extractInk(px,b.width(),b.height(),t.icon>0);
+      Bitmap mask=t.icon==4?extractTileInk(px,b.width(),b.height()):extractInk(px,b.width(),b.height(),t.icon>0);
       if(mask!=null){masks.put(t.maskKey,new Ink(mask));ok++;}
      }
      while(masks.size()>64)masks.remove(masks.keySet().iterator().next());
@@ -308,6 +344,37 @@ final class PanelLiveColors {
     finally{if(copy!=null)copy.recycle();if(hw!=null)hw.recycle();buffer.close();if(pixelSerial==serial)pixelBusy=false;}
    }
   });}catch(RuntimeException e){pixelBusy=false;pixelStatus="像素取樣未支援";}
+ }
+ // Tile masks are sampled inside the existing button, not its circular background.
+ // Both light-on-dark and dark-on-light glyphs use the same local contrast test.
+ private static Bitmap extractTileInk(int[] px,int w,int h){
+  if(w<12||h<12)return null;
+  int[] rs=new int[w*h],gs=new int[w*h],bs=new int[w*h];int n=0;
+  for(int y=0;y<h;y++)for(int x=0;x<w;x++)if(x<3||x>=w-3||y<3||y>=h-3){
+   int v=px[y*w+x];rs[n]=Color.red(v);gs[n]=Color.green(v);bs[n]=Color.blue(v);n++;
+  }
+  if(n==0)return null;Arrays.sort(rs,0,n);Arrays.sort(gs,0,n);Arrays.sort(bs,0,n);
+  int br=rs[n/2],bg=gs[n/2],bb=bs[n/2],count=0,edge=0,minX=w,minY=h,maxX=-1,maxY=-1;
+  int[] out=new int[w*h];
+  for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+   int v=px[y*w+x];if(Color.alpha(v)<100)continue;
+   int dr=Math.abs(Color.red(v)-br),dg=Math.abs(Color.green(v)-bg),db=Math.abs(Color.blue(v)-bb);
+   int contrast=Math.max(dr,Math.max(dg,db));
+   if(contrast<30||dr+dg+db<57)continue;
+   count++;if(x<2||x>=w-2||y<2||y>=h-2)edge++;
+   minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+   out[y*w+x]=(Math.min(255,Math.max(0,(contrast-18)*5))<<24)|0xffffff;
+  }
+  if(count<Math.max(10,w*h/65)||count>w*h*.65f||edge>Math.max(5,count/10)||maxX-minX<4||maxY-minY<4)return null;
+  if(Math.abs((minX+maxX)*.5f-w*.5f)>w*.20f||Math.abs((minY+maxY)*.5f-h*.5f)>h*.20f)return null;
+  return Bitmap.createBitmap(out,w,h,Bitmap.Config.ARGB_8888);
+ }
+ private Rect tileInkBounds(Slot slot){
+  Rect b=new Rect(slot.bounds);
+  if(slot.id.startsWith("TileIcon:")&&Math.min(b.width(),b.height())>=dp(34)){
+   b.inset(Math.round(b.width()*.17f),Math.round(b.height()*.17f));
+  }
+  return b;
  }
  private static int inkClass(int v,int bg,boolean icon){
   if(Color.alpha(v)<100)return 0;
@@ -350,7 +417,7 @@ final class PanelLiveColors {
     boolean inner=Math.min(screen.width(),screen.height())>=dp(600);
     if(s.quick)resolveVirtual(s,locked,inner);
     boolean sample=nativeEnabled()&&s.quick&&!s.notice&&!s.tileIcons.isEmpty()&&(w.isActive()||w.isFocused());
-    if(sample&&prefs.getInt(ICON+"mode",0)!=0){for(Slot slot:s.tileIcons){if(s.targets.size()>=64)break;Target t=nativeTarget("tile:"+slot.id+":"+slot.state,slot.bounds,4,true);s.targets.add(t);s.iconCandidates++;}}
+    if(sample&&prefs.getInt(ICON+"mode",0)!=0){for(Slot slot:s.tileIcons){if(s.targets.size()>=64)break;Target t=nativeTarget("tile:"+slot.id+":"+slot.state,tileInkBounds(slot),4,true);s.targets.add(t);s.iconCandidates++;}}
     panelSeen=true;quickSeen|=s.quick;noticeSeen|=s.notice;skipped+=s.skipped;visited+=s.visited;candidates+=s.candidates;iconCandidates+=s.iconCandidates;fallback+=s.fallback;virtualLabels+=s.virtualLabels;visible+=s.visible;filtered+=s.filtered;ids.addAll(s.ids);decisions.addAll(s.decisions);
     for(Target t:s.targets){if((t.notice&&!s.notice)||(!t.notice&&!s.quick))continue;String prefix=t.notice?NOTICE:t.icon>0?ICON:TEXT;if(prefs.getInt(prefix+"mode",0)==0)continue;if(sample&&!t.maskId.isEmpty()&&(sampleWindow<0||sampleWindow==w.getId())){sampleWindow=w.getId();sampleBounds=new Rect(panel);t.maskKey=sampleWindow+"|"+geometry+"|"+t.maskId+"|"+t.box.toShortString();liveMaskKeys.add(t.maskKey);Ink ink=masks.get(t.maskKey);if(ink!=null&&SystemClock.uptimeMillis()-ink.at<8000)t.mask=ink.bitmap;else wanted.add(t);}
      if(t.maskOnly&&t.mask==null)continue;boolean duplicate=false;for(Target old:targets)if(old.icon==t.icon&&old.text.equals(t.text)&&Rect.intersects(old.box,t.box)){duplicate=true;break;}if(!duplicate&&targets.size()<48)targets.add(t);}
@@ -358,13 +425,13 @@ final class PanelLiveColors {
    if(sampleWindow>=0&&sampleBounds!=null){masks.keySet().retainAll(liveMaskKeys);requestMasks(sampleWindow,sampleBounds,wanted);}else if(!liveMaskKeys.isEmpty()||!masks.isEmpty()||pixelBusy)clearInk();
    if(panelSeen){
     String profile=(Math.min(screen.width(),screen.height())>=dp(600)?"內螢幕":"外螢幕")+"｜"+(locked?"鎖屏":"解鎖")+"｜"+(quickSeen&&noticeSeen?"混合面板":quickSeen?"快速設定":"通知面板");
-    String record=profile+"\n有效文字："+targets.stream().filter(t->t.icon==0).count()+"｜有效圖標："+targets.stream().filter(t->t.icon>0).count()+"\n文字候選："+candidates+"｜圖標候選："+iconCandidates+"｜缺少精確座標："+skipped+"｜邊界備援："+fallback+"｜虛擬標籤："+virtualLabels+"｜原廠像素："+targets.stream().filter(t->t.mask!=null).count()+"\n像素診斷："+pixelStatus+"\n節點："+visited+"｜可見："+visible+"｜隱私區略過："+filtered+"\n元件 ID："+ids+"\n候選判斷（無文字內容）：\n"+String.join("\n",decisions);
+    String record=profile+"\n有效文字："+targets.stream().filter(t->t.icon==0).count()+"｜有效圖標："+targets.stream().filter(t->t.icon>0).count()+"\n文字候選："+candidates+"｜圖標候選："+iconCandidates+"｜缺少精確座標："+skipped+"｜邊界備援："+fallback+"｜虛擬標籤："+virtualLabels+"｜原廠像素："+targets.stream().filter(t->t.mask!=null).count()+"｜原廠圖標輪廓："+targets.stream().filter(t->t.icon==4&&t.mask!=null).count()+"\n原廠取樣開關："+prefs.getBoolean(NATIVE,false)+"｜像素診斷："+pixelStatus+"\n節點："+visited+"｜可見："+visible+"｜隱私區略過："+filtered+"\n元件 ID："+ids+"\n候選判斷（無文字內容）：\n"+String.join("\n",decisions);
     int score=targets.size()*1000+candidates*10+iconCandidates*10+Math.min(visible,100);
     if(!history.containsKey(profile)||score>=historyScores.get(profile)){
      history.remove(profile);history.put(profile,record);historyScores.put(profile,score);
      while(history.size()>8){String first=history.keySet().iterator().next();history.remove(first);historyScores.remove(first);}
     }
-    StringBuilder combined=new StringBuilder("TEST257｜最近掃描（不含通知內容）\n").append(record);
+    StringBuilder combined=new StringBuilder("TEST258｜最近掃描（不含通知內容）\n").append(record);
     for(Map.Entry<String,String> entry:history.entrySet())if(!entry.getKey().equals(profile)||!entry.getValue().equals(record))combined.append("\n\n保留較完整紀錄：\n").append(entry.getValue());
     report=combined.toString();
    }
