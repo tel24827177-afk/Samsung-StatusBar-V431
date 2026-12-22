@@ -38,12 +38,12 @@ public final class LockClockArtwork {
   if(android.os.Build.VERSION.SDK_INT>=28)return Typeface.create(Typeface.create(family,Typeface.NORMAL),w,false);
   return Typeface.create(family,w>=600?Typeface.BOLD:Typeface.NORMAL);
  }
- public void draw(Canvas canvas,int w,int h,SharedPreferences prefs,String prefix){draw(canvas,w,h,prefs,prefix,0,h);}
- public void draw(Canvas canvas,int w,int h,SharedPreferences prefs,String prefix,int layoutTop,int layoutHeight){
+ public void draw(Canvas canvas,int w,int h,SharedPreferences prefs,String prefix){draw(canvas,w,h,prefs,prefix,0,h,w);}
+ public void draw(Canvas canvas,int w,int h,SharedPreferences prefs,String prefix,int layoutTop,int layoutHeight,int sizingWidth){
   if(w<=0||h<=0)return;
   int style=clamp(prefs.getInt("style",0),0,11),mode=prefs.getInt("mode",0);boolean date=prefs.getBoolean("date",false);
   Date now=new Date();String time=new SimpleDateFormat(prefs.getBoolean("seconds",false)?"HH:mm:ss":"HH:mm",Locale.TAIWAN).format(now);
-  float size=Math.min(ClockGeometry.requestedSize(w,prefs.getInt(prefix+"size",23)),h*(date?.60f:.83f));
+  float size=Math.min(ClockGeometry.requestedSize(sizingWidth,prefs.getInt(prefix+"size",23)),h*(date?.60f:.83f));
   p.setTypeface(face(style,prefs.getInt("weight",0)));p.setTextSize(size);p.setTextAlign(Paint.Align.CENTER);
   p.setStyle(Paint.Style.FILL);p.clearShadowLayer();p.setShader(null);
   if(p.measureText(time)>w*.94f){size*=w*.94f/p.measureText(time);p.setTextSize(size);}
@@ -65,7 +65,7 @@ public final class LockClockArtwork {
   float baseline=center-(timeAscent+timeDescent)/2;
   float top=baseline+timeAscent,bottom=baseline+timeDescent;
   if(style==11){
-   float radius=Math.min(ClockGeometry.requestedSize(w,prefs.getInt(prefix+"size",23))*.87f,h*(date?.34f:.42f));float cx=Math.max(radius,Math.min(w-radius,w*prefs.getInt(prefix+"x",50)/100f));float cy=ClockGeometry.clamp(layoutTop+layoutHeight*(date?.65f:.5f),radius+(date?dd-da+gap:0),Math.max(radius,h-radius));top=cy-radius;bottom=cy+radius;
+   float radius=Math.min(ClockGeometry.requestedSize(sizingWidth,prefs.getInt(prefix+"size",23))*.87f,h*(date?.34f:.42f));float cx=Math.max(radius,Math.min(w-radius,w*prefs.getInt(prefix+"x",50)/100f));float cy=ClockGeometry.clamp(layoutTop+layoutHeight*(date?.65f:.5f),radius+(date?dd-da+gap:0),Math.max(radius,h-radius));top=cy-radius;bottom=cy+radius;
    colors(prefs,mode,style,false,cx-radius,cy-radius,radius*2,radius*2);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,radius*.045f));canvas.drawCircle(cx,cy,radius,p);
    p.setStrokeCap(Paint.Cap.ROUND);
