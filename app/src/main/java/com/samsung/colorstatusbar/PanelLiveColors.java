@@ -69,7 +69,9 @@ final class PanelLiveColors {
   Rect r=new Rect();node.getBoundsInScreen(r);
   if(node.isVisibleToUser()&&panel.contains(r)&&screen.contains(r)&&r.width()>=dp(9)&&r.height()>=dp(9)&&s.targets.size()<48){
    boolean footer=FOOTER.contains(id);boolean label=cls.endsWith("TextView")||cls.endsWith("Button");
-   if(label&&!id.equals("media_title")&&!id.equals("media_player_title")&&(footer||(inQuick&&LABELS.contains(id)&&(!Arrays.asList("label","label_text","primary_label","secondary_label","secondary_label_text").contains(id)||inTile))))&&r.height()<=dp(64)&&r.width()<=dp(320)){
+   boolean genericLabel=Arrays.asList("label","label_text","primary_label","secondary_label","secondary_label_text").contains(id);
+   boolean controlLabel=footer||(inQuick&&LABELS.contains(id)&&(!genericLabel||inTile));
+   if(label&&!id.equals("media_title")&&!id.equals("media_player_title")&&controlLabel&&r.height()<=dp(64)&&r.width()<=dp(320)){
     CharSequence raw=node.getText();String value=raw==null?"":raw.toString().trim();
     boolean privateValue=id.contains("secondary")||id.contains("media_output");
     // Dynamic quick-tile primary labels can change with user rearrangement.
