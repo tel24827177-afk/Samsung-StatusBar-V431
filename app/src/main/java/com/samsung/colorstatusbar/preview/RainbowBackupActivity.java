@@ -48,7 +48,7 @@ public final class RainbowBackupActivity extends Activity {
  private TextView status;
  private LinearLayout root;
  private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
- @Override public void onCreate(Bundle b){super.onCreate(b);Arrays.fill(selectedGroups,true);show();if(INSTALL_RESULT.equals(getIntent().getAction()))handleInstallResult(getIntent());}
+ @Override public void onCreate(Bundle b){tw.rainbow.zhuyin.RainbowUi.darkTheme(this);super.onCreate(b);Arrays.fill(selectedGroups,true);show();if(INSTALL_RESULT.equals(getIntent().getAction()))handleInstallResult(getIntent());}
  @Override protected void onNewIntent(Intent i){super.onNewIntent(i);if(INSTALL_RESULT.equals(i.getAction()))handleInstallResult(i);}
  @Override protected void onDestroy(){destroyed=true;worker.shutdown();super.onDestroy();}
  private void show(){
@@ -69,6 +69,7 @@ public final class RainbowBackupActivity extends Activity {
   status=label("尚未執行備份或還原",15);status.setPadding(dp(8),dp(12),dp(8),dp(12));root.addView(status);
   labelAdd("注意：APK 備份不含其他 APP 私人設定、聊天紀錄或登入資料。系統權限、三星原廠主題及外部檔案授權需重新設定。備份檔未加密，請保存於自己掌控的資料夾。");
   int mode=getIntent().getIntExtra("mode",0);if(mode==1)status.setText("請選擇七彩設定備份，或其他 APP 安裝檔備份。");if(mode==2)status.setText("請選擇七彩設定備份檔，或 APK／APKS 安裝檔。");
+  tw.rainbow.zhuyin.RainbowUi.window(this);tw.rainbow.zhuyin.RainbowUi.stylePage(root);
  }
  private TextView label(String s,int size){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setTextColor(Color.WHITE);return v;}
  private void labelAdd(String s){TextView t=label(s,14);t.setTextColor(0xffc9d3fa);t.setPadding(dp(6),dp(6),dp(6),dp(6));root.addView(t);}
@@ -116,7 +117,7 @@ public final class RainbowBackupActivity extends Activity {
   File tmp=File.createTempFile("rainbow-settings-",".rbk",getCacheDir());
   try{
    JSONObject settings=new JSONObject();JSONArray groups=new JSONArray();for(int i=0;i<selected.length;i++)if(selected[i]){groups.put(GROUPS[i]);for(String n:PREFS[i]){JSONObject values=new JSONObject();for(Map.Entry<String,?> item:getSharedPreferences(n,MODE_PRIVATE).getAll().entrySet())if(!secret(item.getKey()))values.put(item.getKey(),typed(item.getValue()));if(values.length()>0)settings.put(n,values);}}
-   JSONObject manifest=new JSONObject().put("format","rainbow-settings").put("schema",1).put("package",getPackageName()).put("version","4.31-TEST247").put("created",System.currentTimeMillis()).put("groups",groups).put("settings",settings);
+   JSONObject manifest=new JSONObject().put("format","rainbow-settings").put("schema",1).put("package",getPackageName()).put("version","4.31-TEST248").put("created",System.currentTimeMillis()).put("groups",groups).put("settings",settings);
    byte[] json=manifest.toString().getBytes("UTF-8");if(json.length>MAX_JSON)throw new IOException("設定資料過大");
    long[] count={0,0};try(ZipOutputStream z=new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(tmp)))){z.putNextEntry(new ZipEntry("settings.json"));z.write(json);z.closeEntry();if(selected[8])for(String n:MEDIA)addMedia(z,new File(getFilesDir(),n),"media/"+n,count);}
    try(ZipFile z=new ZipFile(tmp)){if(z.getEntry("settings.json")==null)throw new IOException("備份驗證失敗");}
