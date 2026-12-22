@@ -221,12 +221,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         LinearLayout innerMarginParent=beginSettingsSection("內螢幕｜狀態列邊距");
         addStatusMarginSliders("inner");
         root=innerMarginParent;
-        note("內外螢幕分開儲存。左側數值增加，整組時間日期向右；右側增加，訊號與電池向左；上方增加，整排向下。未調整的項目沿用舊版共同邊距。");
-        LinearLayout commonMarginParent=beginSettingsSection("原本共同邊距（未設定獨立值時使用）");
-        addSlider("left", "共同左側邊距", 12, 0, 80, " dp");
-        addSlider("right", "共同右側邊距", 12, 0, 80, " dp");
-        addSlider("top_edge_gap", "共同上方間距", 4, 0, 16, " dp");
-        root=commonMarginParent;
+        note("內外螢幕分開儲存。左側增加：時間日期向右；右側增加：訊號電池向左；上方增加：整排向下。");
         addSlider("height", "狀態列高度", 44, 24, 90, " dp");
         addSlider("icon_spacing", "各圖標間距", 3, 0, 15, " dp");
         addSlider("battery_spacing", "訊號和電池的額外間距", 10, 0, 30, " dp");
@@ -415,9 +410,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addSlider("shade_text_clock_scale","下拉時間字體大小",80,50,100,"%");
         addSlider("shade_text_date_scale","下拉日期及固定文字大小",76,50,100,"%");
         addSlider("shade_text_cover_stroke","七彩文字覆蓋粗細（0＝原樣；每格約0.1 dp）",8,0,20,"");
-        Button resetShadeAlign=new Button(this);resetShadeAlign.setText("恢復時間／日期手動校正預設值");root.addView(resetShadeAlign);
-        resetShadeAlign.setOnClickListener(v->{android.content.SharedPreferences.Editor ed=settings.edit();for(String display:new String[]{"outer","inner"})for(String part:new String[]{"clock","date"}){String prefix="shade_text_"+display+"_"+part+"_";ed.remove(prefix+"width").remove(prefix+"x").remove(prefix+"y");}ed.apply();recreate();});
-        for(String display:new String[]{"outer","inner"}){heading(display.equals("outer")?"外螢幕":"內螢幕",16);for(String part:new String[]{"clock","date"}){String title=part.equals("clock")?"時間":"日期";String prefix="shade_text_"+display+"_"+part+"_";addSlider(prefix+"width",title+"字距／寬度",100,70,130,"%");addSlider(prefix+"x",title+"左右偏移",0,-8,8," dp");addSlider(prefix+"y",title+"上下偏移",0,-8,8," dp");}}
+        note("舊版共同偏移值只在沒有個別設定時作為備援，以下直接調整四組獨立面板。");
         note("以下為四組獨立手動校正；像素輪廓成功時直接沿用原廠筆畫，不套用手動粗細或偏移。");
         for(String display:new String[]{"outer","inner"})for(String area:new String[]{"quick","notice"}){
             LinearLayout parent=beginSettingsSection((display.equals("outer")?"外螢幕":"內螢幕")+"｜"+(area.equals("quick")?"快速設定":"通知面板")+"獨立校正");
@@ -430,13 +423,15 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
                 addSlider(prefix+"y",title+"上下偏移",settings.getInt(old+"y",0),-8,8," dp");
                 addSlider(prefix+"stroke",title+"覆蓋粗細",settings.getInt("shade_text_cover_stroke",8),0,20,"");
             }
+            Button resetPanel=new Button(this);resetPanel.setText("恢復此面板手動校正預設值");root.addView(resetPanel);
+            resetPanel.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("恢復此面板手動校正？").setMessage("時間與日期寬度 100%、左右及上下 0 dp、覆蓋粗細 8。其他面板及自動定位設定不變。").setNegativeButton("取消",null).setPositiveButton("恢復",(d,w)->{android.content.SharedPreferences.Editor ed=settings.edit();for(String part:new String[]{"clock","date"}){String prefix="shade_text_"+display+"_"+area+"_"+part+"_";ed.putInt(prefix+"width",100).putInt(prefix+"x",0).putInt(prefix+"y",0).putInt(prefix+"stroke",8);}ed.apply();recreate();}).show());
             root=parent;
         }
         root=manualShadeParent;
         root=headerAlignParent;
         Button shadeDiag=new Button(this);shadeDiag.setText("查看／複製下拉面板診斷");root.addView(shadeDiag);
         shadeDiag.setOnClickListener(v->{
-            final String record="4.31-TEST251\n"+ShadeTextGradient.report;
+            final String record="4.31-TEST252\n"+ShadeTextGradient.report;
             android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
                 .setTitle("下拉面板診斷").setMessage(record)
                 .setNegativeButton("關閉",null).setPositiveButton("複製完整報告",null).create();
@@ -617,16 +612,25 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addSlider(prefix+"left","左側間距（時間／日期／星期）",settings.getInt("left",12),0,80," dp");
         addSlider(prefix+"right","右側間距（訊號／電池）",settings.getInt("right",12),0,80," dp");
         addSlider(prefix+"top_edge_gap","上方間距（整排上下）",settings.getInt("top_edge_gap",4),0,16," dp");
-        Button reset=new Button(this);reset.setText("恢復原本共同邊距");root.addView(reset);
-        reset.setOnClickListener(v->{settings.edit().remove(prefix+"left").remove(prefix+"right").remove(prefix+"top_edge_gap").apply();recreate();});
+        Button reset=new Button(this);reset.setText("恢復"+("inner".equals(profile)?"內":"外")+"螢幕預設邊距");root.addView(reset);
+        reset.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("恢復此螢幕的預設邊距？").setMessage("左側 12 dp、右側 12 dp、上方 4 dp。另一螢幕設定不變。").setNegativeButton("取消",null).setPositiveButton("恢復",(d,w)->{settings.edit().putInt(prefix+"left",12).putInt(prefix+"right",12).putInt(prefix+"top_edge_gap",4).apply();recreate();}).show());
     }
     private void addGradientSettings(String prefix,String title){
-        gradientChoice(prefix+"mode",title+"色彩模式",RainbowGradient.BATTERY.equals(prefix)?new String[]{"原本變色方式","動態漸層","固定漸層","固定單色","跟隨狀態列漸層"}:ShadeTextGradient.NOTIFY.equals(prefix)?new String[]{"原本系統顏色","動態漸層","固定漸層","固定單色","跟隨快速設定面板"}:ShadeTextGradient.QUICK.equals(prefix)?new String[]{"原本系統顏色","動態漸層","固定漸層","固定單色"}:RainbowGradient.MODES);
-        gradientChoice(prefix+"palette",title+"漸層色盤",RainbowGradient.PALETTES);
-        addGradientColor(prefix+"fixed_color",title+"固定單色",Color.WHITE);
+        LinearLayout host=root;
+        Spinner mode=gradientChoice(prefix+"mode",title+"色彩模式",RainbowGradient.BATTERY.equals(prefix)?new String[]{"原本變色方式","動態漸層","固定漸層","固定單色","跟隨狀態列漸層"}:ShadeTextGradient.NOTIFY.equals(prefix)?new String[]{"原本系統顏色","動態漸層","固定漸層","固定單色","跟隨快速設定面板"}:ShadeTextGradient.QUICK.equals(prefix)?new String[]{"原本系統顏色","動態漸層","固定漸層","固定單色"}:RainbowGradient.MODES);
+        LinearLayout paletteGroup=new LinearLayout(this);paletteGroup.setOrientation(LinearLayout.VERTICAL);host.addView(paletteGroup);root=paletteGroup;
+        Spinner palette=gradientChoice(prefix+"palette",title+"漸層色盤",RainbowGradient.PALETTES);
+        LinearLayout customGroup=new LinearLayout(this);customGroup.setOrientation(LinearLayout.VERTICAL);paletteGroup.addView(customGroup);root=customGroup;
         for(int i=0;i<3;i++)addGradientColor(prefix+"custom"+(i+1),title+"自訂色 "+(i+1),RainbowGradient.CUSTOM_DEFAULTS[i]);
+        LinearLayout fixedGroup=new LinearLayout(this);fixedGroup.setOrientation(LinearLayout.VERTICAL);host.addView(fixedGroup);root=fixedGroup;
+        addGradientColor(prefix+"fixed_color",title+"固定單色",Color.WHITE);
+        LinearLayout speedGroup=new LinearLayout(this);speedGroup.setOrientation(LinearLayout.VERTICAL);host.addView(speedGroup);root=speedGroup;
         addSlider(prefix+"speed",title+"流動速度",4,1,10,"");
+        LinearLayout directionGroup=new LinearLayout(this);directionGroup.setOrientation(LinearLayout.VERTICAL);host.addView(directionGroup);root=directionGroup;
         gradientChoice(prefix+"direction",title+"流動方向",new String[]{"向右","向左","向下","向上"});
+        root=host;
+        Runnable refresh=()->{int m=mode.getSelectedItemPosition();boolean gradient=m==1||m==2;paletteGroup.setVisibility(gradient?View.VISIBLE:View.GONE);customGroup.setVisibility(gradient&&palette.getSelectedItemPosition()==5?View.VISIBLE:View.GONE);fixedGroup.setVisibility(m==3?View.VISIBLE:View.GONE);speedGroup.setVisibility(m==1?View.VISIBLE:View.GONE);directionGroup.setVisibility(gradient?View.VISIBLE:View.GONE);};
+        gradientListener(mode,prefix+"mode",refresh);gradientListener(palette,prefix+"palette",refresh);refresh.run();
     }
     private void addGradientColor(String key,String name,int def){
         Button b=new Button(this);colorButton(b,name,settings.getInt(key,def));
@@ -634,13 +638,16 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         root.addView(b);
         b.setOnClickListener(v->showColorPicker(key,name,def,b));
     }
-    private void gradientChoice(String key,String name,String[] values){
+    private Spinner gradientChoice(String key,String name,String[] values){
         root.addView(label(name,15));Spinner spinner=new Spinner(this);
         spinner.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,values));
         spinner.setSelection(Math.max(0,Math.min(values.length-1,settings.getInt(key,0))));root.addView(spinner);
+        gradientListener(spinner,key,()->{});return spinner;
+    }
+    private void gradientListener(Spinner spinner,String key,Runnable refresh){
         spinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
             public void onNothingSelected(android.widget.AdapterView<?> p){}
-            public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){if(settings.getInt(key,0)!=pos)settings.edit().putInt(key,pos).apply();}
+            public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){if(settings.getInt(key,0)!=pos)settings.edit().putInt(key,pos).apply();refresh.run();}
         });
     }
 
