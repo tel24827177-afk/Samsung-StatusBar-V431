@@ -1,7 +1,7 @@
-name: V4.31 TEST247 七彩高級設定＋七彩注音 TEST47 整合
+name: V4.31 TEST248 七彩高級設定＋七彩注音 TEST47 整合
 on:
   push:
-    branches: [test247-rainbow-dashboard-backup]
+    branches: [test248-flat-unified-glass]
     paths: ['.github/workflows/test221-native-glyph-recovery.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**', 'keyboard/**', 'settings.gradle', 'build.gradle', 'gradle.properties']
   workflow_dispatch:
 jobs:
@@ -35,8 +35,9 @@ jobs:
           git diff --exit-code dde34f2180b9cde3e9eb5a2b548c9a828580d787 HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/SettingsThemeActivity.java' ':!app/src/main/AndroidManifest.xml' ':!settings.gradle' ':!build.gradle' ':!gradle.properties' ':!keyboard/**' ':!app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowDashboard.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowBackupActivity.java'
           # Preserve the TEST246 approved theme gallery source.
           git diff --exit-code 69e9575d3663917839eb297a4521eccad092b791 HEAD -- app/src/main/java/com/samsung/colorstatusbar/preview/GlassThemeActivity.java
-          # Only the approved TEST247 dashboard, backup manager, manifest, version and workflow may differ from TEST246.
-          git diff --exit-code 402f7c8c6f68046a4cdeb73afb74c79fed74f5fb HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/AndroidManifest.xml' ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowDashboard.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowBackupActivity.java'
+          # Only the approved TEST248 dashboard, backup manager, manifest, version and workflow may differ from TEST246.
+          git diff --exit-code 402f7c8c6f68046a4cdeb73afb74c79fed74f5fb HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/AndroidManifest.xml' ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowDashboard.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowBackupActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/SettingsThemeActivity.java' ':!keyboard/src/main/java/tw/rainbow/zhuyin/SharedSettingsAppearance.java' ':!keyboard/src/main/java/tw/rainbow/zhuyin/RainbowUi.java'
+          git diff --exit-code 42538303e5280bb1a989b83cf0f914f77f1283fe HEAD -- . ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/build.gradle' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowDashboard.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowBackupActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/SettingsThemeActivity.java' ':!keyboard/src/main/java/tw/rainbow/zhuyin/SharedSettingsAppearance.java' ':!keyboard/src/main/java/tw/rainbow/zhuyin/RainbowUi.java'
           mkdir -p /tmp/battery-spacing-test
           javac -d /tmp/battery-spacing-test app/src/main/java/com/samsung/colorstatusbar/BatterySpacing.java tests/BatterySpacingRegression.java
           java -cp /tmp/battery-spacing-test com.samsung.colorstatusbar.BatterySpacingRegression
@@ -62,7 +63,7 @@ jobs:
           git -C "$RUNNER_TEMP/mcbopomofo" fetch --depth=1 https://github.com/openvanilla/McBopomofo.git b9487570054bda879448a53b2cb05cd0c68186ee
           git -C "$RUNNER_TEMP/mcbopomofo" checkout --detach FETCH_HEAD
           python3 keyboard-source/tools/build_zhuyin.py "$RUNNER_TEMP/mcbopomofo" keyboard-source/app/src/main/assets
-      - name: Apply TEST247 integrated keyboard toolbar changes
+      - name: Apply TEST248 integrated keyboard toolbar changes
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -109,7 +110,7 @@ jobs:
               import json
               args=",".join(json.dumps(a,ensure_ascii=False) for a in pairs)
               replace(p,anchor,package+".SettingsGroups.group("+root+","+args+");"+anchor)
-          helper="import android.view.View;\nimport android.widget.Button;\nimport android.widget.LinearLayout;\nimport android.widget.TextView;\nimport java.util.ArrayList;\n\n/** Groups existing controls without recreating listeners, preferences or renderers. */\npublic final class SettingsGroups {\n private SettingsGroups(){}\n public static void group(LinearLayout root,String... pairs){\n  ArrayList<View> views=new ArrayList<>();\n  for(int i=0;i<root.getChildCount();i++)views.add(root.getChildAt(i));\n  int[] indices=new int[pairs.length/2];\n  int last=-1;\n  for(int j=0;j<indices.length;j++){\n   indices[j]=-1;\n   for(int i=last+1;i<views.size();i++){\n    View v=views.get(i);\n    if(v instanceof TextView && ((TextView)v).getText().toString().startsWith(pairs[j*2])){\n     indices[j]=i;break;\n    }\n   }\n   if(indices[j]<0)return; // Preserve original layout if a future label changes.\n   last=indices[j];\n  }\n  for(int j=indices.length-1;j>=0;j--){\n   int start=indices[j],end=j+1<indices.length?indices[j+1]:views.size();\n   String raw=pairs[j*2+1];boolean open=raw.startsWith(\"+\");\n   final String title=open?raw.substring(1):raw;\n   LinearLayout panel=new LinearLayout(root.getContext());\n   panel.setOrientation(LinearLayout.VERTICAL);\n   for(int i=start;i<end;i++){\n    View v=views.get(i);android.view.ViewGroup.LayoutParams lp=v.getLayoutParams();\n    root.removeView(v);panel.addView(v,lp);\n   }\n   Button header=new Button(root.getContext());header.setAllCaps(false);header.setTextSize(17);\n   header.setGravity(android.view.Gravity.START|android.view.Gravity.CENTER_VERTICAL);\n   header.setText((open?\"▼ \":\"▶ \")+title);\n   panel.setVisibility(open?View.VISIBLE:View.GONE);\n   root.addView(header,start,new LinearLayout.LayoutParams(-1,-2));\n   root.addView(panel,start+1,new LinearLayout.LayoutParams(-1,-2));\n   header.setOnClickListener(v->{boolean show=panel.getVisibility()!=View.VISIBLE;panel.setVisibility(show?View.VISIBLE:View.GONE);header.setText((show?\"▼ \":\"▶ \")+title);});\n  }\n }\n}\n"
+          helper="import android.view.View;\nimport android.widget.Button;\nimport android.widget.LinearLayout;\nimport android.widget.TextView;\nimport java.util.ArrayList;\nimport tw.rainbow.zhuyin.RainbowUi;\n\n/** Fixed headings. Existing views, callbacks, values and order remain unchanged. */\npublic final class SettingsGroups {\n private SettingsGroups(){}\n public static void group(LinearLayout root,String... pairs){\n  ArrayList<View> views=new ArrayList<>();\n  for(int i=0;i<root.getChildCount();i++)views.add(root.getChildAt(i));\n  int last=-1;\n  for(int j=0;j<pairs.length/2;j++){\n   for(int i=last+1;i<views.size();i++){\n    View v=views.get(i);\n    if(v instanceof TextView&&((TextView)v).getText().toString().startsWith(pairs[j*2])){\n     String name=pairs[j*2+1];if(name.startsWith(\"+\"))name=name.substring(1);\n     TextView heading=RainbowUi.heading(root.getContext(),name);\n     root.addView(heading,root.indexOfChild(v),new LinearLayout.LayoutParams(-1,-2));\n     last=i;break;\n    }\n   }\n  }\n  if(root.getContext().getClass().getSimpleName().equals(\"MainActivity\")){\n   for(int i=0;i<root.getChildCount();i++){\n    View v=root.getChildAt(i);\n    if(\"rainbow-section\".equals(v.getTag())){\n     if(i>0)root.removeViews(0,i);\n     Button back=new Button(root.getContext());back.setText(\"‹ 返回七彩主選單\");back.setAllCaps(false);\n     back.setOnClickListener(x->{if(root.getContext() instanceof android.app.Activity)((android.app.Activity)root.getContext()).finish();});\n     root.addView(back,0);break;\n    }\n   }\n  }\n  RainbowUi.stylePage(root);\n }\n}\n"
           (base/"SettingsGroups.java").write_text("package com.samsung.colorstatusbar;\n"+helper,encoding="utf-8")
           (kb/"SettingsGroups.java").write_text("package tw.rainbow.zhuyin;\n"+helper,encoding="utf-8")
           p=base/"preview/MainActivity.java"
@@ -141,7 +142,27 @@ jobs:
           replace(p,'l.addView(e);\n    }','l.addView(e);\n tw.rainbow.zhuyin.SettingsGroups.group(l,"1. 啟用七彩注音輸入法","+啟用與切換輸入法","智慧省電","智慧省電","按鍵音效","按鍵音效與震動","整體七彩外框","七彩外框・速度與亮度","內螢幕鍵盤高度","內外螢幕鍵盤尺寸及留白","退格長按啟動時間","退格與按鍵間距・字體大小","記憶上次使用的鍵盤模式","輸入習慣與英文數字列","🎨 鍵盤主題","鍵盤主題・背景・按鍵色盤","內螢幕手寫區高度","注音聯想及手寫設定","國際鍵盤：","國際鍵盤與 Google 翻譯","GIF 網路圖庫","GIF 圖庫與 API 金鑰","語音：","AI 語音及模型管理","Google 語音連續辨識","Google 語音與麥克風權限");\n    }')
           p=kb/"ThemeActivity.java"
           group(p,'label(page,"照片只儲存在七彩注音的私人空間，不會上傳。原本七彩設定和下載模型不受影響。",13);',"page","tw.rainbow.zhuyin",["＋ 三星相簿","+目前主題與相簿背景","我的主題（長按可刪除）","我的收藏主題","內建主題 · 20 款","+內建 20 款主題"])
-          print("TEST247 settings grouping source patch complete")
+          p=base/"preview/MainActivity.java"
+          replace(p,"Button expand=new Button(this);expand.setText(\"展開｜邊框時鐘式漸層色彩\");parent.addView(expand);","TextView expand=tw.rainbow.zhuyin.RainbowUi.heading(this,\"邊框時鐘式漸層色彩\");parent.addView(expand);")
+          replace(p,"LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setVisibility(View.GONE);parent.addView(panel);","LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setVisibility(View.VISIBLE);parent.addView(panel);")
+          replace(p,"  expand.setOnClickListener(v->{boolean open=panel.getVisibility()!=View.VISIBLE;panel.setVisibility(open?View.VISIBLE:View.GONE);expand.setText((open?\"收合\":\"展開\")+\"｜邊框時鐘式漸層色彩\");});","")
+          p=base/"StatusBarSettingsActivity.java"
+          replace(p,"Button toggle = new Button(this);\n        toggle.setAllCaps(false);\n        toggle.setText(\"展開｜\" + name);","TextView toggle = tw.rainbow.zhuyin.RainbowUi.heading(this,name);")
+          replace(p,"section.setVisibility(View.GONE);","section.setVisibility(View.VISIBLE);")
+          replace(p,"        toggle.setOnClickListener(v -> {\n            boolean open = section.getVisibility() != View.VISIBLE;\n            section.setVisibility(open ? View.VISIBLE : View.GONE);\n            toggle.setText((open ? \"收合｜\" : \"展開｜\") + name);\n        });","")
+          p=base/"LockClockSettingsActivity.java"
+          replace(p,"super.onCreate(b);p=getSharedPreferences","tw.rainbow.zhuyin.RainbowUi.darkTheme(this);super.onCreate(b);tw.rainbow.zhuyin.RainbowUi.window(this);p=getSharedPreferences")
+          p=base/"preview/GlassThemeActivity.java"
+          replace(p,"private android.view.ViewTreeObserver.OnGlobalLayoutListener gridVisibilityListener;","private android.view.ViewTreeObserver.OnGlobalLayoutListener gridVisibilityListener;\n    private android.view.ViewTreeObserver.OnScrollChangedListener gridScrollListener;")
+          replace(p,"iconGrid=new LinearLayout(this);iconGrid.setOrientation(LinearLayout.VERTICAL);root.addView(iconGrid);","iconGrid=new LinearLayout(this);iconGrid.setOrientation(LinearLayout.VERTICAL);iconGrid.setMinimumHeight(dp(48));root.addView(iconGrid);")
+          replace(p,"gridVisibilityListener=()->{if(gridDirty&&iconGrid.isShown())renderIcons();};","gridVisibilityListener=()->{if(gridDirty&&iconGrid.isShown()&&iconGrid.getGlobalVisibleRect(new android.graphics.Rect()))renderIcons();};\n        gridScrollListener=()->gridVisibilityListener.onGlobalLayout();")
+          replace(p,"iconGrid.getViewTreeObserver().addOnGlobalLayoutListener(gridVisibilityListener);","iconGrid.getViewTreeObserver().addOnGlobalLayoutListener(gridVisibilityListener);\n        iconGrid.getViewTreeObserver().addOnScrollChangedListener(gridScrollListener);")
+          replace(p,"        thumbnails.shutdownNow();summaries.shutdownNow();","        if(iconGrid!=null&&gridScrollListener!=null&&iconGrid.getViewTreeObserver().isAlive())iconGrid.getViewTreeObserver().removeOnScrollChangedListener(gridScrollListener);\n        thumbnails.shutdownNow();summaries.shutdownNow();")
+          replace(p,"if(destroyed||iconGrid==null||!iconGrid.isShown())return;","if(destroyed||iconGrid==null||!iconGrid.isShown()||!iconGrid.getGlobalVisibleRect(new android.graphics.Rect()))return;")
+          p=base/"preview/WallpaperEditorActivity.java"
+          replace(p,"super.onCreate(state);","tw.rainbow.zhuyin.RainbowUi.darkTheme(this);super.onCreate(state);")
+          replace(p,"setContentView(root);changed();ready(false);","setContentView(root);if(tw.rainbow.zhuyin.RainbowUi.synced(this)){tw.rainbow.zhuyin.RainbowUi.window(this);top.setBackground(tw.rainbow.zhuyin.RainbowUi.pageBackground(this));bottom.setBackground(tw.rainbow.zhuyin.RainbowUi.pageBackground(this));tw.rainbow.zhuyin.RainbowUi.styleTree(top,null);tw.rainbow.zhuyin.RainbowUi.styleTree(bottom,null);}changed();ready(false);")
+          print("TEST248 settings grouping source patch complete")
           PY
       - name: Unify all custom color pickers
         run: |
@@ -172,7 +193,7 @@ jobs:
           between(p,' private void customTheme(){','\n}'," private void customTheme(){\n  new tw.rainbow.zhuyin.ColorPicker(this,\"自訂介面主題顏色\",accent==0?0xff087e80:accent,0xff087e80,color->{\n   appearance.edit().putInt(\"accent\",color).apply();recreate();\n  });\n }")
           p=base/"preview/WallpaperEditorActivity.java"
           between(p,'    private void chooseColor(){','    private void changed(){',"    private void chooseColor(){\n        new tw.rainbow.zhuyin.ColorPicker(this,\"自訂背景顏色\",fillColor,0xffaaaaaa,color->{\n            fillColor=color;fillMode=3;changed();\n        });\n    }")
-          print("TEST247 shared picker installed in keyboard and all six application color entry paths")
+          print("TEST248 shared picker installed in keyboard and all six application color entry paths")
           PY
       - name: Verify source artwork archive
         run: python3 tools/verify_test165_device_archive.py
@@ -247,11 +268,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-247.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-247.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='650' versionName='4.31-TEST247'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-248.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-248.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='651' versionName='4.31-TEST248'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-247.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-248.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -266,7 +287,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-247.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-248.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -298,6 +319,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-247
-          path: release/Fold8 Ultr七彩高級設定V431-247.apk
+          name: Fold8 Ultr七彩高級設定V431-248
+          path: release/Fold8 Ultr七彩高級設定V431-248.apk
           if-no-files-found: error
