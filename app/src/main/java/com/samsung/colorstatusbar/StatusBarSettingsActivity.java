@@ -431,7 +431,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         root=headerAlignParent;
         Button shadeDiag=new Button(this);shadeDiag.setText("查看／複製下拉面板診斷");root.addView(shadeDiag);
         shadeDiag.setOnClickListener(v->{
-            final String record="4.31-TEST254\n"+ShadeTextGradient.report;
+            final String record="4.31-TEST255\n"+ShadeTextGradient.report;
             android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
                 .setTitle("下拉面板診斷").setMessage(record)
                 .setNegativeButton("關閉",null).setPositiveButton("複製完整報告",null).create();
@@ -452,7 +452,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         LinearLayout liveParent=beginSettingsSection("快速面板・通知七彩主題（實驗）");
         addCheckBox(PanelLiveColors.ENABLE,"啟用文字與圖標自動辨識",false);
         addCheckBox(PanelLiveColors.PREFIX+"lock","鎖屏面板也啟用（僅已知系統控制項）",false);
-        note("優先使用原廠字元座標，已知系統文字可嘗試邊界備援。圖標目前只測試編輯、電源、設定。診斷保留較完整紀錄，不含通知內容。");
+        note("優先辨識三星原廠元件 ID，已知文字可嘗試邊界備援。編輯、電源、設定圖標以中心定位測試。診斷保留類型、座標與排除原因，不含通知內容。");
         LinearLayout liveTextParent=beginSettingsSection("快速設定功能文字");
         addLiveColors(PanelLiveColors.TEXT,"功能文字");root=liveTextParent;
         LinearLayout liveNoticeParent=beginSettingsSection("通知面板系統文字");
