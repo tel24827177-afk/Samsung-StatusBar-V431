@@ -22,6 +22,7 @@ final class WallpaperVideoRenderer implements AutoCloseable {
     private WallpaperClockLayer clockLayer;
     private long lastVideoFrame;
     void setLockClock(SharedPreferences p,BooleanSupplier visible,BooleanSupplier inner){clockPrefs=p;clockVisible=visible;clockInner=inner;}
+    void refreshClock(){if(clockLayer!=null)clockLayer.invalidate();redraw();}
     void clockPulse(){if(clockVisible!=null&&SystemClock.uptimeMillis()-lastVideoFrame>=95)redraw();}
     private EGLDisplay display=EGL14.EGL_NO_DISPLAY;
     private EGLContext context=EGL14.EGL_NO_CONTEXT;
