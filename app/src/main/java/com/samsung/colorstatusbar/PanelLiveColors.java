@@ -24,7 +24,8 @@ final class PanelLiveColors {
  private final KeyguardManager keyguard;
  private final Handler h=new Handler(Looper.getMainLooper());
  private final Runnable task=this::check;
- private boolean closed=false;
+ private boolean closed=false,scheduled=false;
+ private String geometry="";
  private Layer layer;
  private int emptyChecks=0;
  private static final Set<String> QUICK=new HashSet<>(Arrays.asList("qs_panel","quick_qs_panel","quick_settings_panel","qs_container","qs_container_impl","qs_header","quick_status_bar_header","sec_qs_panel","qs_paged_tile_layout","quick_settings_container","qs_tile_layout","sec_quick_qs_panel","qs_tile_page","qs_tile_view","sec_qs_tile_view","qs_tile"));
@@ -35,9 +36,11 @@ final class PanelLiveColors {
  private static final Set<String> LOCKED_LABELS=new HashSet<>(Arrays.asList("WiFi","Wi-Fi","WLAN","藍牙","Bluetooth","播放音樂","Play music","Smart View","螢幕鏡射","Screen mirroring","模式","Modes","附近裝置","Nearby devices","SmartThings","裝置操控","Device control","無通知","No notifications","通知設定","Notification settings","清除","Clear","Clear all","媒體輸出","Media output","手電筒","Flashlight","飛航模式","Airplane mode","NFC","省電模式","Power saving","行動數據","Mobile data","定位","Location","自動旋轉","Auto rotate","勿擾模式","Do not disturb"));
  private static final Set<String> PRIVATE_BRANCH=new HashSet<>(Arrays.asList("notification_row","expandable_notification_row","notification_content","notification_content_view","notification_main_column","notification_children_container","notification_template","notification_title","notification_text","message_text","media_metadata","media_metadata_container"));
  PanelLiveColors(AccessibilityService s,SharedPreferences p){service=s;prefs=p;wm=s.getSystemService(WindowManager.class);power=s.getSystemService(PowerManager.class);keyguard=s.getSystemService(KeyguardManager.class);}
- void refresh(){if(closed)return;if(!allowed()){hide();return;}emptyChecks=0;h.removeCallbacks(task);h.postDelayed(task,70);}
- void geometryChanged(){hide();refresh();}
- void hide(){h.removeCallbacks(task);if(layer!=null){layer.targets=Collections.emptyList();try{wm.removeViewImmediate(layer);}catch(RuntimeException ignored){}layer=null;}report="面板未顯示／尚未辨識";}
+ void refresh(){if(closed)return;if(!allowed()){hide();return;}emptyChecks=0;schedule(70);}
+ private void schedule(long delay){if(closed||scheduled)return;scheduled=true;h.postDelayed(task,delay);}
+ void geometryChanged(){String next=geometryKey();if(!next.equals(geometry)){geometry=next;hide();}refresh();}
+ private String geometryKey(){if(wm==null)return "";try{Rect r=Build.VERSION.SDK_INT>=30?wm.getCurrentWindowMetrics().getBounds():new Rect(0,0,service.getResources().getDisplayMetrics().widthPixels,service.getResources().getDisplayMetrics().heightPixels);return r.toShortString()+":"+service.getResources().getConfiguration().orientation;}catch(RuntimeException e){return "";}}
+ void hide(){h.removeCallbacks(task);scheduled=false;if(layer!=null){layer.targets=Collections.emptyList();try{wm.removeViewImmediate(layer);}catch(RuntimeException ignored){}layer=null;}}
  void close(){closed=true;hide();}
  private boolean allowed(){return !closed&&prefs.getBoolean(ENABLE,false)&&wm!=null&&power!=null&&power.isInteractive()&&keyguard!=null&&(!keyguard.isKeyguardLocked()||prefs.getBoolean(PREFIX+"lock",false));}
  private int dp(float v){return Math.round(v*service.getResources().getDisplayMetrics().density);}
@@ -64,9 +67,9 @@ final class PanelLiveColors {
   Rect r=new Rect();node.getBoundsInScreen(r);
   if(node.isVisibleToUser()&&panel.contains(r)&&screen.contains(r)&&r.width()>=dp(9)&&r.height()>=dp(9)&&s.targets.size()<48){
    boolean footer=FOOTER.contains(id);boolean label=cls.endsWith("TextView")||cls.endsWith("Button");
-   if(label&&(footer||(inQuick&&LABELS.contains(id)))&&r.height()<=dp(64)&&r.width()<=dp(320)){
+   if(label&&!id.equals("media_title")&&!id.equals("media_player_title")&&(footer||(inQuick&&LABELS.contains(id)))&&r.height()<=dp(64)&&r.width()<=dp(320)){
     CharSequence raw=node.getText();String value=raw==null?"":raw.toString().trim();
-    boolean privateValue=id.contains("media_title")||id.contains("media_player_title")||id.contains("secondary");
+    boolean privateValue=id.contains("secondary")||id.contains("media_output");
     // Dynamic quick-tile primary labels can change with user rearrangement.
     // Secondary labels and media may carry personal content, so only static captions.
     if(value.length()>0&&value.length()<=48&&!value.contains("\n")&&((!locked&&!footer&&!privateValue)||LOCKED_LABELS.contains(value))){
@@ -96,6 +99,7 @@ final class PanelLiveColors {
   }catch(RuntimeException e){return null;}
  }
  private void check(){
+  scheduled=false;geometry=geometryKey();
   if(!allowed()){hide();return;}
   boolean locked=keyguard.isKeyguardLocked();ArrayList<Target> targets=new ArrayList<>();LinkedHashSet<String> ids=new LinkedHashSet<>();boolean panelSeen=false;int skipped=0,visited=0;
   try{
@@ -113,14 +117,14 @@ final class PanelLiveColors {
     if(!s.quick&&!s.notice)continue;panelSeen=true;skipped+=s.skipped;visited+=s.visited;ids.addAll(s.ids);
     for(Target t:s.targets){if((t.notice&&!s.notice)||(!t.notice&&!s.quick))continue;String prefix=t.notice?NOTICE:t.icon>0?ICON:TEXT;if(prefs.getInt(prefix+"mode",0)==0)continue;boolean duplicate=false;for(Target old:targets)if(old.icon==t.icon&&old.text.equals(t.text)&&Rect.intersects(old.box,t.box)){duplicate=true;break;}if(!duplicate&&targets.size()<48)targets.add(t);}
    }
-   report="面板："+(panelSeen?"已辨識":"未辨識")+"｜"+(locked?"鎖屏":"解鎖")+"｜"+(Math.min(screen.width(),screen.height())>=dp(600)?"內螢幕":"外螢幕")+"\n有效文字："+targets.stream().filter(t->t.icon==0).count()+"｜有效圖標："+targets.stream().filter(t->t.icon>0).count()+"｜缺少精確字元座標："+skipped+"｜節點數："+visited+"\n元件 ID（不含文字內容）："+ids;
+   if(panelSeen)report="最近面板："+(panelSeen?"已辨識":"未辨識")+"｜"+(locked?"鎖屏":"解鎖")+"｜"+(Math.min(screen.width(),screen.height())>=dp(600)?"內螢幕":"外螢幕")+"\n有效文字："+targets.stream().filter(t->t.icon==0).count()+"｜有效圖標："+targets.stream().filter(t->t.icon>0).count()+"｜缺少精確字元座標："+skipped+"｜節點數："+visited+"\n元件 ID（不含文字內容）："+ids;
    if(targets.isEmpty()){if(layer!=null){try{wm.removeViewImmediate(layer);}catch(RuntimeException ignored){}layer=null;}}
    else{
     if(layer==null){Layer next=new Layer();WindowManager.LayoutParams lp=new WindowManager.LayoutParams(-1,-1,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE|WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN|WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,PixelFormat.TRANSLUCENT);lp.gravity=Gravity.TOP|Gravity.LEFT;if(Build.VERSION.SDK_INT>=30)lp.setFitInsetsTypes(0);lp.setTitle("Rainbow panel control colors");wm.addView(next,lp);layer=next;}
     layer.targets=targets;layer.invalidate();
    }
   }catch(RuntimeException e){hide();report="辨識中止：保留原廠顯示";return;}
-  if(panelSeen){emptyChecks=0;h.postDelayed(task,400);}else if(++emptyChecks<3)h.postDelayed(task,350);
+  if(panelSeen){emptyChecks=0;schedule(450);}else if(++emptyChecks<3)schedule(350);
  }
  static final class Style{
   final int mode,direction,opacity,fixed;final long period;final int[] colors;
