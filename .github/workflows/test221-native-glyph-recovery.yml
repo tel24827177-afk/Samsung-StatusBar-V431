@@ -61,7 +61,7 @@ jobs:
                           int strip=ClockGeometry.renderStrip(w,h,size);
                           int y=ClockGeometry.origin(h,ref,22);
                           int expanded=ClockGeometry.expandedOrigin(h,ref,y,strip);
-                          float effective=Math.min(ClockGeometry.requestedSize(w,size),strip*.60f);
+                          float effective=Math.min(ClockGeometry.requestedSize(ClockGeometry.sizingWidth(w,h),size),strip*.60f);
                           check(effective>last,"clock slider must increase");
                           last=effective;
                           float date=0;
