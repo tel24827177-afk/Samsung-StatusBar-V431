@@ -790,10 +790,10 @@ final class ShadeTextGradient {
   return "";
  }
  private void scan(AccessibilityNodeInfo n,Rect panel,Rect screen,Scan result,int depth){
-  if(n==null||!sys(n)||depth>22||result.visited++>=260)return;
+  if(n==null||!sys(n)||depth>22||result.visited++>=900)return;
   String id=id(n);
   // Skip notification row subtrees. Never call getText/contentDescription.
-  if(one(id,"expandable_notification_row","notification_row","notification_content","notification_template","notification_children_container","notification_main_column"))return;
+  if(one(id,"expandable_notification_row","notification_row","notification_content","notification_template","notification_children_container","notification_main_column","media_metadata","media_metadata_container","media_title","media_artist"))return;
   Rect r=new Rect();n.getBoundsInScreen(r);
   if(n.isVisibleToUser()&&Rect.intersects(r,panel)){
    String clsName=String.valueOf(n.getClassName()).toLowerCase(Locale.ROOT);
@@ -847,7 +847,7 @@ final class ShadeTextGradient {
     }
    }
   }
-  for(int i=0;i<n.getChildCount()&&result.visited<260;i++){
+  for(int i=0;i<n.getChildCount()&&result.visited<900;i++){
    AccessibilityNodeInfo child=n.getChild(i);
    if(child!=null)try{scan(child,panel,screen,result,depth+1);}finally{child.recycle();}
   }

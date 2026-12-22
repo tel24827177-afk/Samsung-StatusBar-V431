@@ -27,7 +27,9 @@ final class PanelLiveColors {
  private boolean closed=false,scheduled=false;
  private String geometry="";
  private Layer layer;
- private int emptyChecks=0;
+ private int emptyChecks=0, partialRejected=0, clippedRejected=0, movedRejected=0;
+ private long nextScanAt=0;
+ private boolean scrolling=false;
  static final String NATIVE=PREFIX+"native_ink";
  private final LinkedHashMap<String,Ink> masks=new LinkedHashMap<>();
  // Verified, non-content SystemUI tile silhouettes only. Never persist screenshots or labels.
@@ -46,7 +48,8 @@ final class PanelLiveColors {
  private static final Set<String> PRIVATE_BRANCH=new HashSet<>(Arrays.asList("notification_row","expandable_notification_row","notification_content","notification_content_view","notification_main_column","notification_children_container","notification_template","notification_title","notification_text","message_text","media_metadata","media_metadata_container"));
  PanelLiveColors(AccessibilityService s,SharedPreferences p){service=s;prefs=p;wm=s.getSystemService(WindowManager.class);power=s.getSystemService(PowerManager.class);keyguard=s.getSystemService(KeyguardManager.class);}
  void refresh(){if(closed)return;if(!allowed()){hide();return;}emptyChecks=0;schedule(70);}
- private void schedule(long delay){if(closed||scheduled)return;scheduled=true;h.postDelayed(task,delay);}
+ void onScroll(){if(closed||!allowed())return;scrolling=true;if(layer!=null){layer.targets=Collections.emptyList();layer.invalidate();}clearInk();schedule(32);}
+ private void schedule(long delay){if(closed)return;long at=SystemClock.uptimeMillis()+delay;if(scheduled&&nextScanAt<=at)return;if(scheduled)h.removeCallbacks(task);scheduled=true;nextScanAt=at;h.postDelayed(task,delay);}
  void geometryChanged(){String next=geometryKey();if(!next.equals(geometry)){geometry=next;hide();}refresh();}
  private String geometryKey(){if(wm==null)return "";try{Rect r=Build.VERSION.SDK_INT>=30?wm.getCurrentWindowMetrics().getBounds():new Rect(0,0,service.getResources().getDisplayMetrics().widthPixels,service.getResources().getDisplayMetrics().heightPixels);return r.toShortString()+":"+service.getResources().getConfiguration().orientation;}catch(RuntimeException e){return "";}}
  void hide(){clearInk();h.removeCallbacks(task);scheduled=false;if(layer!=null){layer.targets=Collections.emptyList();try{wm.removeViewImmediate(layer);}catch(RuntimeException ignored){}layer=null;}}
@@ -95,6 +98,7 @@ final class PanelLiveColors {
   final ArrayList<Slot> labelSlots=new ArrayList<>(),tileIcons=new ArrayList<>(),auxAnchors=new ArrayList<>(),gridLabels=new ArrayList<>();
   final ArrayList<Target> targets=new ArrayList<>();final LinkedHashSet<String> ids=new LinkedHashSet<>();
   final LinkedHashSet<String> decisions=new LinkedHashSet<>();
+  int headerBottom=0;
   boolean quick,notice,credential;int visited,skipped,candidates,iconCandidates,fallback,visible,filtered,virtualLabels;
  }
  private static String tileCaption(String id,boolean secondary){
@@ -326,6 +330,7 @@ final class PanelLiveColors {
   boolean knownControl=labelId||head||id.startsWith("TileIcon:")||id.equals("app_label");
   if(visible){
    s.visible++;
+    if((head||id.equals("header_clock")||id.equals("header_date"))&&r.top>=panel.top&&r.top<panel.top+dp(180)&&r.height()<=dp(80))s.headerBottom=Math.max(s.headerBottom,r.bottom);
    s.quick|=QUICK.contains(id)||id.equals("sec_qs_container")||id.equals("qs_frame")||tile||caption||head;
    s.notice|=NOTICE_MARKERS.contains(id)||inFooter;
    if(!id.isEmpty()&&s.ids.size()<100)s.ids.add(id);
@@ -400,13 +405,14 @@ final class PanelLiveColors {
     android.hardware.HardwareBuffer buffer=result.getHardwareBuffer();Bitmap hw=null,copy=null;
     try{
      if(pixelSerial!=serial||!pixelBusy||!nativeEnabled()||!g.equals(geometryKey()))return;
-     boolean valid=false;
+     boolean valid=false;HashSet<String> freshTargets=new HashSet<>();
      for(AccessibilityWindowInfo win:service.getWindows()){
       if(win.getId()!=window||!(win.isActive()||win.isFocused()))continue;
       Rect fresh=new Rect();win.getBoundsInScreen(fresh);if(!fresh.equals(bounds))continue;
       AccessibilityNodeInfo root=win.getRoot();if(root==null)continue;
       try{if(!sys(root))continue;Rect scr=wm.getCurrentWindowMetrics().getBounds();Scan scan=new Scan();scan(root,scr,fresh,scan,false,false,false,false,0);
        valid=scan.quick&&!scan.notice&&!scan.credential&&!scan.tileIcons.isEmpty();
+        if(valid){resolveCurrent(scan,scr,fresh,false);for(Target t:scan.targets)if(!outsideVisibleHeader(scan,t))freshTargets.add(identity(t));}
       }finally{root.recycle();}
      }
      if(!valid){pixelStatus="面板已變更／取消";return;}
@@ -415,11 +421,17 @@ final class PanelLiveColors {
      copy=hw.copy(Bitmap.Config.ARGB_8888,false);if(copy==null)return;int ok=0;
      for(Target t:wanted){
       if(!liveMaskKeys.contains(t.maskKey)||!nativeEnabled()||t.marquee)continue;
+       if(!freshTargets.contains(identity(t))){movedRejected++;continue;}
       Rect b=new Rect(t.box);b.offset(-bounds.left,-bounds.top);
       if(b.left<0||b.top<0||b.right>copy.getWidth()||b.bottom>copy.getHeight()||b.width()*b.height()>50000)continue;
       int[] px=new int[b.width()*b.height()];copy.getPixels(px,0,b.width(),b.left,b.top,b.width(),b.height());
-      Bitmap mask=t.icon>0?extractTileInk(px,b.width(),b.height()):extractInk(px,b.width(),b.height(),false);
-      if(mask!=null){Ink ink=new Ink(mask);masks.put(t.maskKey,ink);if(!t.tileKey.isEmpty())tileMasks.put(t.tileKey,ink);ok++;}
+      boolean round=t.maskId.contains("AllShareCast")||t.maskId.contains("LifestyleMode")||t.maskId.contains("Aux_NearbyDevices")||t.maskId.contains("Aux_DeviceControl");
+       Bitmap mask=t.icon>0?extractTileInk(px,b.width(),b.height(),round):extractInk(px,b.width(),b.height(),false);
+       if(mask!=null){
+        Ink prior=t.tileKey.isEmpty()?masks.get(t.maskKey):tileMasks.get(t.tileKey);
+        if(t.icon>0&&prior!=null&&!coverageCompatible(prior.bitmap,mask)){partialRejected++;mask.recycle();continue;}
+        Ink ink=new Ink(mask);masks.put(t.maskKey,ink);if(!t.tileKey.isEmpty())tileMasks.put(t.tileKey,ink);ok++;
+       }else if(t.icon>0)partialRejected++;
      }
      while(masks.size()>64)masks.remove(masks.keySet().iterator().next());
      while(tileMasks.size()>192)tileMasks.remove(tileMasks.keySet().iterator().next());
@@ -432,7 +444,7 @@ final class PanelLiveColors {
  }
  // Tile masks are sampled inside the existing button, not its circular background.
  // Both light-on-dark and dark-on-light glyphs use the same local contrast test.
- private static Bitmap extractTileInk(int[] px,int w,int h){
+ private static Bitmap extractTileInk(int[] px,int w,int h,boolean round){
   if(w<12||h<12)return null;
   int[] rs=new int[w*h],gs=new int[w*h],bs=new int[w*h];int n=0;
   for(int y=0;y<h;y++)for(int x=0;x<w;x++)if(x<3||x>=w-3||y<3||y>=h-3){
@@ -445,14 +457,33 @@ final class PanelLiveColors {
    int v=px[y*w+x];if(Color.alpha(v)<100)continue;
    int dr=Math.abs(Color.red(v)-br),dg=Math.abs(Color.green(v)-bg),db=Math.abs(Color.blue(v)-bb);
    int contrast=Math.max(dr,Math.max(dg,db));
-   if(contrast<30||dr+dg+db<57)continue;
+   if(contrast<(round?13:22)||dr+dg+db<(round?26:43))continue;
    count++;if(x<2||x>=w-2||y<2||y>=h-2)edge++;
    minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
-   out[y*w+x]=(Math.min(255,Math.max(0,(contrast-14)*8))<<24)|0xffffff;
+   out[y*w+x]=(Math.min(255,Math.max(0,(contrast-(round?5:10))*(round?22:16)))<<24)|0xffffff;
   }
   if(count<Math.max(10,w*h/65)||count>w*h*.65f||edge>Math.max(5,count/10)||maxX-minX<4||maxY-minY<4)return null;
   if(Math.abs((minX+maxX)*.5f-w*.5f)>w*.20f||Math.abs((minY+maxY)*.5f-h*.5f)>h*.20f)return null;
+   if(round&&(maxY-minY<h*.43f||maxX-minX<w*.43f||minY>=h*.43f||maxY<=h*.57f))return null;
   return Bitmap.createBitmap(out,w,h,Bitmap.Config.ARGB_8888);
+ }
+ private static int[] maskCoverage(Bitmap b){
+   int w=b.getWidth(),h=b.getHeight(),n=0,top=0,bottom=0,left=0,right=0;
+   int minX=w,minY=h,maxX=-1,maxY=-1;
+   int[] a=new int[w*h];b.getPixels(a,0,w,0,0,w,h);
+   for(int y=0;y<h;y++)for(int x=0;x<w;x++)if(Color.alpha(a[y*w+x])>=96){
+    n++;if(y<h/2)top++;else bottom++;if(x<w/2)left++;else right++;
+    minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);
+   }
+   return new int[]{n,top,bottom,left,right,minX,minY,maxX,maxY};
+ }
+ private static boolean coverageCompatible(Bitmap old,Bitmap candidate){
+   if(old.getWidth()!=candidate.getWidth()||old.getHeight()!=candidate.getHeight())return false;
+   int[] a=maskCoverage(old),b=maskCoverage(candidate);
+   if(a[0]<10||b[0]<a[0]*.78f)return false;
+   for(int i=1;i<=4;i++)if(a[i]>=12&&b[i]<a[i]*.60f)return false;
+   if(b[5]>a[5]+3||b[6]>a[6]+3||b[7]<a[7]-3||b[8]<a[8]-3)return false;
+   return true;
  }
  private Rect tileInkBounds(Slot slot){
   Rect b=new Rect(slot.bounds);
@@ -464,7 +495,7 @@ final class PanelLiveColors {
  private static int inkClass(int v,int bg,boolean icon){
   if(Color.alpha(v)<100)return 0;
   int r=Color.red(v),g=Color.green(v),b=Color.blue(v),lo=Math.min(r,Math.min(g,b)),hi=Math.max(r,Math.max(g,b));
-  if(lo>=135&&hi-lo<=48&&lo>=bg+28)return 1;
+  if(lo>=Math.max(100,bg+20)&&hi-lo<=48)return 1;
   if(!icon)return 0;
   if(g>=135&&g-r>=35&&g-b>=45)return 2;
   if(b>=145&&b-r>=35&&b-g>=28)return 3;
@@ -481,6 +512,26 @@ final class PanelLiveColors {
   for(int y=0;y<h;y++)for(int x=0;x<w;x++)if(inkClass(px[y*w+x],bg,icon)==k){out[y*w+x]=0xffffffff;minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);}
   if(maxX-minX<3||maxY-minY<3||icon&&(Math.abs((minX+maxX)*.5f-w*.5f)>w*.25f||Math.abs((minY+maxY)*.5f-h*.5f)>h*.25f))return null;
   return Bitmap.createBitmap(out,w,h,Bitmap.Config.ARGB_8888);
+ }
+ private void addNativeIcons(Scan s){
+   if(!nativeDisplayEnabled()||!s.quick||prefs.getInt(ICON+"mode",0)==0)return;
+   for(Slot slot:s.tileIcons){
+    if(s.targets.size()>=64)break;
+    Rect raw=slot.bounds;
+    if(raw.width()<raw.height()*.82f||raw.height()<raw.width()*.82f){clippedRejected++;continue;}
+    Rect inkBox=tileInkBounds(slot);
+    Target t=nativeTarget("tile:"+slot.id+":"+slot.state,inkBox,4,true);
+    t.tileKey=tileCacheKey(slot,inkBox);Ink cached=tileMasks.get(t.tileKey);if(cached!=null)t.mask=cached.bitmap;
+    s.targets.add(t);s.iconCandidates++;
+   }
+ }
+ private boolean outsideVisibleHeader(Scan s,Target t){
+   return s.headerBottom>0&&!t.notice&&t.icon!=1&&t.icon!=2&&t.icon!=3&&t.box.top<s.headerBottom-dp(2);
+ }
+ private String identity(Target t){return t.maskId+"|"+t.tileKey+"|"+t.box.toShortString();}
+ private void resolveCurrent(Scan s,Rect screen,Rect panel,boolean locked){
+   if(s.quick){resolveGridLabels(s);resolveVirtual(s,locked,Math.min(screen.width(),screen.height())>=dp(600));resolveAuxIcons(s,screen,panel);}
+   addNativeIcons(s);
  }
  private void check(){
   scheduled=false;String nextGeometry=geometryKey();if(!nextGeometry.equals(geometry)){clearInk();geometry=nextGeometry;}
@@ -500,11 +551,10 @@ final class PanelLiveColors {
     if(s.credential){hide();report="安全畫面：停止顯示";return;}
     if(!s.quick&&!s.notice)continue;
     boolean inner=Math.min(screen.width(),screen.height())>=dp(600);
-    if(s.quick){resolveGridLabels(s);resolveVirtual(s,locked,inner);resolveAuxIcons(s,screen,panel);}
+    resolveCurrent(s,screen,panel,locked);
     boolean sample=nativeEnabled()&&s.quick&&!s.notice&&!s.tileIcons.isEmpty()&&(w.isActive()||w.isFocused());
-    if(nativeDisplayEnabled()&&s.quick&&prefs.getInt(ICON+"mode",0)!=0){for(Slot slot:s.tileIcons){if(s.targets.size()>=64)break;Rect inkBox=tileInkBounds(slot);Target t=nativeTarget("tile:"+slot.id+":"+slot.state,inkBox,4,true);t.tileKey=tileCacheKey(slot,inkBox);Ink cached=tileMasks.get(t.tileKey);if(cached!=null)t.mask=cached.bitmap;s.targets.add(t);s.iconCandidates++;}}
     panelSeen=true;quickSeen|=s.quick;noticeSeen|=s.notice;skipped+=s.skipped;visited+=s.visited;candidates+=s.candidates;iconCandidates+=s.iconCandidates;fallback+=s.fallback;virtualLabels+=s.virtualLabels;visible+=s.visible;filtered+=s.filtered;ids.addAll(s.ids);decisions.addAll(s.decisions);
-    for(Target t:s.targets){if((t.notice&&!s.notice)||(!t.notice&&!s.quick))continue;String prefix=t.notice?NOTICE:t.icon>0?ICON:TEXT;if(prefs.getInt(prefix+"mode",0)==0)continue;if(nativeDisplayEnabled()&&!t.tileKey.isEmpty()){Ink cached=tileMasks.get(t.tileKey);if(cached!=null)t.mask=cached.bitmap;}if(sample&&!t.maskId.isEmpty()&&(sampleWindow<0||sampleWindow==w.getId())){sampleWindow=w.getId();sampleBounds=new Rect(panel);t.maskKey=sampleWindow+"|"+geometry+"|"+t.maskId+"|"+t.box.toShortString();liveMaskKeys.add(t.maskKey);Ink ink=masks.get(t.maskKey);if(!t.tileKey.isEmpty()){Ink cached=tileMasks.get(t.tileKey);if(cached!=null){t.mask=cached.bitmap;if(SystemClock.uptimeMillis()-cached.at>=30000)wanted.add(t);}else wanted.add(t);}else if(t.marquee){wanted.add(t);}else if(ink!=null&&SystemClock.uptimeMillis()-ink.at<8000)t.mask=ink.bitmap;else wanted.add(t);}
+    for(Target t:s.targets){if(outsideVisibleHeader(s,t)){clippedRejected++;continue;}if((t.notice&&!s.notice)||(!t.notice&&!s.quick))continue;String prefix=t.notice?NOTICE:t.icon>0?ICON:TEXT;if(prefs.getInt(prefix+"mode",0)==0)continue;if(nativeDisplayEnabled()&&!t.tileKey.isEmpty()){Ink cached=tileMasks.get(t.tileKey);if(cached!=null)t.mask=cached.bitmap;}if(sample&&!t.maskId.isEmpty()&&(sampleWindow<0||sampleWindow==w.getId())){sampleWindow=w.getId();sampleBounds=new Rect(panel);t.maskKey=sampleWindow+"|"+geometry+"|"+t.maskId+"|"+t.box.toShortString();liveMaskKeys.add(t.maskKey);Ink ink=masks.get(t.maskKey);if(!t.tileKey.isEmpty()){Ink cached=tileMasks.get(t.tileKey);if(cached!=null){t.mask=cached.bitmap;if(SystemClock.uptimeMillis()-cached.at>=30000)wanted.add(t);}else wanted.add(t);}else if(t.marquee){wanted.add(t);}else if(ink!=null&&SystemClock.uptimeMillis()-ink.at<8000)t.mask=ink.bitmap;else wanted.add(t);}
      if((t.maskOnly||nativeDisplayEnabled()&&t.icon>=1&&t.icon<=3)&&t.mask==null)continue;boolean duplicate=false;for(Target old:targets)if(old.icon==t.icon&&old.text.equals(t.text)&&Rect.intersects(old.box,t.box)){duplicate=true;break;}if(!duplicate&&targets.size()<48)targets.add(t);}
    }
    if(sampleWindow>=0&&sampleBounds!=null){masks.keySet().retainAll(liveMaskKeys);requestMasks(sampleWindow,sampleBounds,wanted);}else if(!liveMaskKeys.isEmpty()||!masks.isEmpty()||pixelBusy)clearInk();
@@ -516,7 +566,7 @@ final class PanelLiveColors {
      history.remove(profile);history.put(profile,record);historyScores.put(profile,score);
      while(history.size()>8){String first=history.keySet().iterator().next();history.remove(first);historyScores.remove(first);}
     }
-    StringBuilder combined=new StringBuilder("TEST261｜最近掃描（不含通知內容）\n").append(record);
+    StringBuilder combined=new StringBuilder("TEST262｜最近掃描（不含通知內容）\n半截輪廓拒絕：").append(partialRejected).append("｜滑動裁切：").append(clippedRejected).append("｜過期座標拒絕：").append(movedRejected).append('\n').append(record);
     for(Map.Entry<String,String> entry:history.entrySet())if(!entry.getKey().equals(profile)||!entry.getValue().equals(record))combined.append("\n\n保留較完整紀錄：\n").append(entry.getValue());
     report=combined.toString();
    }
@@ -526,7 +576,7 @@ final class PanelLiveColors {
     layer.targets=targets;layer.invalidate();
    }
   }catch(RuntimeException e){hide();report="辨識中止：保留原廠顯示";return;}
-  if(panelSeen){emptyChecks=0;schedule(450);}else if(++emptyChecks<3)schedule(350);
+  if(panelSeen){emptyChecks=0;schedule(scrolling?120:350);}else if(++emptyChecks<3)schedule(350);scrolling=false;
  }
  static final class Style{
   final int mode,direction,opacity,fixed;final long period;final int[] colors;

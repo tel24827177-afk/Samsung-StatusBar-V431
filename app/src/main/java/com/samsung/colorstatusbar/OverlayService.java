@@ -235,6 +235,7 @@ public class OverlayService extends AccessibilityService {
         int next = (show("navigation_native_probe", false) || show("navigation_inner_enabled", false) || show("navigation_outer_pixel_align",false) || show(ShadeTextGradient.ENABLE,false) || show(PanelLiveColors.ENABLE,false)) ? info.flags | flags : info.flags & ~flags;
         int events=info.eventTypes;
         int newEvents=(show(ShadeTextGradient.ENABLE,false)||show(PanelLiveColors.ENABLE,false))?events|AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED:events&~AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED;
+        if(show(PanelLiveColors.ENABLE,false)||show(ShadeTextGradient.ENABLE,false))newEvents|=AccessibilityEvent.TYPE_VIEW_SCROLLED;
         if (next != info.flags||newEvents!=events) { info.flags = next;info.eventTypes=newEvents; setServiceInfo(info); }
         nativeNavigationBucket = -2;
         if (!show("navigation_native_probe", false)) nativeNavigationReport = "原廠座標診斷未啟用";
@@ -526,6 +527,7 @@ public class OverlayService extends AccessibilityService {
         if(panelLive!=null&&event!=null&&show(PanelLiveColors.ENABLE,false)){
             int type=event.getEventType();
             if(type==AccessibilityEvent.TYPE_WINDOWS_CHANGED||type==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)panelLive.refresh();
+            else if(type==AccessibilityEvent.TYPE_VIEW_SCROLLED&&"com.android.systemui".contentEquals(event.getPackageName()==null?"":event.getPackageName()))panelLive.onScroll();
             else if(type==AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED&&"com.android.systemui".contentEquals(event.getPackageName()==null?"":event.getPackageName()))panelLive.refresh();
         }
         // TEST187: a LINE page transition is not a display rotation. Recheck
@@ -542,7 +544,7 @@ public class OverlayService extends AccessibilityService {
         if(shadeText!=null&&event!=null&&show(ShadeTextGradient.ENABLE,false)){
             int type=event.getEventType();
             if(type==AccessibilityEvent.TYPE_WINDOWS_CHANGED||type==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED){shadeText.refresh();}
-            else if(type==AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED){if("com.android.systemui".contentEquals(event.getPackageName()==null?"":event.getPackageName()))shadeText.refresh();return;}
+            else if(type==AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED||type==AccessibilityEvent.TYPE_VIEW_SCROLLED){if("com.android.systemui".contentEquals(event.getPackageName()==null?"":event.getPackageName()))shadeText.refresh();return;}
         }
         if (!stage2Enabled) { checkDisplayGeometry(); return; }
         // Coalesce noisy content-change events; real DisplayManager and
