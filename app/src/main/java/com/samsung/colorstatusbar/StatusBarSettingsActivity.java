@@ -431,7 +431,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         root=headerAlignParent;
         Button shadeDiag=new Button(this);shadeDiag.setText("查看／複製下拉面板診斷");root.addView(shadeDiag);
         shadeDiag.setOnClickListener(v->{
-            final String record="4.31-TEST252\n"+ShadeTextGradient.report;
+            final String record="4.31-TEST253\n"+ShadeTextGradient.report;
             android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
                 .setTitle("下拉面板診斷").setMessage(record)
                 .setNegativeButton("關閉",null).setPositiveButton("複製完整報告",null).create();
@@ -449,6 +449,20 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
             dialog.show();
         });
         root=shadeParent;
+        LinearLayout liveParent=beginSettingsSection("快速面板・通知七彩主題（實驗）");
+        addCheckBox(PanelLiveColors.ENABLE,"啟用文字與圖標自動辨識",false);
+        addCheckBox(PanelLiveColors.PREFIX+"lock","鎖屏面板也啟用（僅已知系統控制項）",false);
+        note("文字依原廠提供的字元範圍定位；缺少座標時保留原廠。圖標目前只測試編輯、電源、設定。通知訊息內容、背景與拉桿不在本次套用範圍。");
+        LinearLayout liveTextParent=beginSettingsSection("快速設定功能文字");
+        addLiveColors(PanelLiveColors.TEXT,"功能文字");root=liveTextParent;
+        LinearLayout liveNoticeParent=beginSettingsSection("通知面板系統文字");
+        addLiveColors(PanelLiveColors.NOTICE,"通知系統文字");root=liveNoticeParent;
+        LinearLayout liveIconParent=beginSettingsSection("快速設定圖標");
+        addLiveColors(PanelLiveColors.ICON,"圖標");root=liveIconParent;
+        Button liveDiag=new Button(this);liveDiag.setText("查看／複製七彩面板辨識診斷");root.addView(liveDiag);
+        liveDiag.setOnClickListener(v->{String report=PanelLiveColors.report;new android.app.AlertDialog.Builder(this).setTitle("七彩面板辨識診斷").setMessage(report).setPositiveButton("複製",(d,w)->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(android.content.ClipData.newPlainText("七彩面板診斷",report));}).setNegativeButton("關閉",null).show();});
+        root=liveParent;
+
         heading("底部七彩導覽列", 18);
         LinearLayout navGradientParent = beginSettingsSection("三鍵顯示與色彩");
         note("須開啟原本底部三鍵顯示總開關。此處僅改顏色，不會修改已校正的位置。");
@@ -614,6 +628,20 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addSlider(prefix+"top_edge_gap","上方間距（整排上下）",settings.getInt("top_edge_gap",4),0,16," dp");
         Button reset=new Button(this);reset.setText("恢復"+("inner".equals(profile)?"內":"外")+"螢幕預設邊距");root.addView(reset);
         reset.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("恢復此螢幕的預設邊距？").setMessage("左側 12 dp、右側 12 dp、上方 4 dp。另一螢幕設定不變。").setNegativeButton("取消",null).setPositiveButton("恢復",(d,w)->{settings.edit().putInt(prefix+"left",12).putInt(prefix+"right",12).putInt(prefix+"top_edge_gap",4).apply();recreate();}).show());
+    }
+    private void addLiveColors(String prefix,String title){
+        LinearLayout host=root;
+        Spinner mode=gradientChoice(prefix+"mode",title+"色彩模式",PanelLiveColors.MODES);
+        LinearLayout fixed=new LinearLayout(this);fixed.setOrientation(1);host.addView(fixed);root=fixed;
+        addGradientColor(prefix+"fixed",title+"固定單色",Color.WHITE);
+        LinearLayout custom=new LinearLayout(this);custom.setOrientation(1);host.addView(custom);root=custom;
+        for(int i=0;i<3;i++)addGradientColor(prefix+"custom"+(i+1),title+"自訂色 "+(i+1),RainbowGradient.CUSTOM_DEFAULTS[i]);
+        LinearLayout speed=new LinearLayout(this);speed.setOrientation(1);host.addView(speed);root=speed;addSlider(prefix+"speed","流動速度",4,1,10,"");
+        LinearLayout direction=new LinearLayout(this);direction.setOrientation(1);host.addView(direction);root=direction;gradientChoice(prefix+"direction","漸層方向",new String[]{"向右","向左","向下","向上"});
+        LinearLayout opacity=new LinearLayout(this);opacity.setOrientation(1);host.addView(opacity);root=opacity;addSlider(prefix+"opacity","覆蓋不透明度",100,0,100,"%");
+        root=host;
+        Runnable refresh=()->{int m=mode.getSelectedItemPosition();fixed.setVisibility(m==1?View.VISIBLE:View.GONE);custom.setVisibility(m==2||m==4?View.VISIBLE:View.GONE);speed.setVisibility(m>=3?View.VISIBLE:View.GONE);direction.setVisibility(m>=2?View.VISIBLE:View.GONE);opacity.setVisibility(m>0?View.VISIBLE:View.GONE);};
+        gradientListener(mode,prefix+"mode",refresh);refresh.run();
     }
     private void addGradientSettings(String prefix,String title){
         LinearLayout host=root;
