@@ -226,14 +226,15 @@ public class OverlayService extends AccessibilityService {
     static volatile String nativeNavigationReport = "原廠座標診斷未啟用";
     private int nativeNavigationBucket = -2;
     private ShadeTextGradient shadeText;
+    private PanelLiveColors panelLive;
     private void configureNativeNavigationProbe() {
         android.accessibilityservice.AccessibilityServiceInfo info = getServiceInfo();
         if (info == null) return;
         int flags = android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
             | android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
-        int next = (show("navigation_native_probe", false) || show("navigation_inner_enabled", false) || show("navigation_outer_pixel_align",false) || show(ShadeTextGradient.ENABLE,false)) ? info.flags | flags : info.flags & ~flags;
+        int next = (show("navigation_native_probe", false) || show("navigation_inner_enabled", false) || show("navigation_outer_pixel_align",false) || show(ShadeTextGradient.ENABLE,false) || show(PanelLiveColors.ENABLE,false)) ? info.flags | flags : info.flags & ~flags;
         int events=info.eventTypes;
-        int newEvents=show(ShadeTextGradient.ENABLE,false)?events|AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED:events&~AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED;
+        int newEvents=(show(ShadeTextGradient.ENABLE,false)||show(PanelLiveColors.ENABLE,false))?events|AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED:events&~AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED;
         if (next != info.flags||newEvents!=events) { info.flags = next;info.eventTypes=newEvents; setServiceInfo(info); }
         nativeNavigationBucket = -2;
         if (!show("navigation_native_probe", false)) nativeNavigationReport = "原廠座標診斷未啟用";
@@ -427,6 +428,7 @@ public class OverlayService extends AccessibilityService {
             if (!connected) return;
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
                 if(shadeText!=null)shadeText.hide();
+                if(panelLive!=null)panelLive.hide();
                 cancelWakeChecks();
                 if (show("navigation_color_enabled", false) && navigationOverlay != null && navigationOverlay.isLaidOut()) {
                     int[] beforeOff = new int[2];
@@ -445,6 +447,7 @@ public class OverlayService extends AccessibilityService {
                     Intent.ACTION_USER_PRESENT.equals(intent.getAction())) {
                 resumeAfterWake();
                 if(shadeText!=null)shadeText.refresh();
+                if(panelLive!=null)panelLive.refresh();
             }
         }
     };
@@ -459,7 +462,7 @@ public class OverlayService extends AccessibilityService {
     private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
         @Override public void onDisplayAdded(int displayId) { checkDisplayGeometry(); }
         @Override public void onDisplayRemoved(int displayId) { checkDisplayGeometry(); }
-        @Override public void onDisplayChanged(int displayId) { if(shadeText!=null&&displayId==android.view.Display.DEFAULT_DISPLAY)shadeText.displayChanged(); checkDisplayGeometry(); }
+        @Override public void onDisplayChanged(int displayId) { if(shadeText!=null&&displayId==android.view.Display.DEFAULT_DISPLAY)shadeText.displayChanged(); if(panelLive!=null&&displayId==android.view.Display.DEFAULT_DISPLAY)panelLive.geometryChanged(); checkDisplayGeometry(); }
     };
     private final Runnable rebuildTask = new Runnable() {
         @Override public void run() {
@@ -499,10 +502,12 @@ public class OverlayService extends AccessibilityService {
         super.onServiceConnected();
         connected = true;
         if(shadeText==null)shadeText=new ShadeTextGradient(this,prefs);
+        if(panelLive==null)panelLive=new PanelLiveColors(this,prefs);
         stage2Enabled = prefs.getBoolean("smart_power_stage2", true);
         colorsDirty = true;
         prefs.registerOnSharedPreferenceChangeListener(settingsListener);
         configureNativeNavigationProbe();
+        panelLive.refresh();
         if (!powerReceiverRegistered) {
             IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_ON);
             filter.addAction(Intent.ACTION_SCREEN_OFF);
@@ -518,6 +523,11 @@ public class OverlayService extends AccessibilityService {
 
     // This service does NOT inspect or collect text from other apps.
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
+        if(panelLive!=null&&event!=null&&show(PanelLiveColors.ENABLE,false)){
+            int type=event.getEventType();
+            if(type==AccessibilityEvent.TYPE_WINDOWS_CHANGED||type==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)panelLive.refresh();
+            else if(type==AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED&&"com.android.systemui".contentEquals(event.getPackageName()==null?"":event.getPackageName()))panelLive.refresh();
+        }
         // TEST187: a LINE page transition is not a display rotation. Recheck
         // the final layout after the transition, coalescing rapid events.
         // Only package and event type are used; no LINE text or content.
@@ -546,11 +556,12 @@ public class OverlayService extends AccessibilityService {
             windowTransition && show("navigation_inner_enabled",false) ? 32L : 200L);
     }
 
-    @Override public void onInterrupt() { if(shadeText!=null)shadeText.hide(); }
+    @Override public void onInterrupt() { if(shadeText!=null)shadeText.hide(); if(panelLive!=null)panelLive.hide(); }
 
     @Override public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
         if(shadeText!=null)shadeText.configurationChanged();
+        if(panelLive!=null)panelLive.geometryChanged();
         resetShadeNav();
         if (config.screenWidthDp >= 600) navigationSawWide = true;
         scheduleRebuild();
@@ -597,6 +608,7 @@ public class OverlayService extends AccessibilityService {
     private void onSettingsChanged(String key) {
         if (!connected || prefs == null) return;
         colorsDirty = true;
+        if(key!=null&&key.startsWith(PanelLiveColors.PREFIX)){if(PanelLiveColors.ENABLE.equals(key))configureNativeNavigationProbe();if(panelLive!=null)panelLive.refresh();return;}
         if(key!=null&&(key.startsWith("shade_text_")||key.startsWith(ShadeTextGradient.QUICK)||key.startsWith(ShadeTextGradient.NOTIFY))){
             if(ShadeTextGradient.ENABLE.equals(key))configureNativeNavigationProbe();
             if(shadeText!=null)shadeText.refresh();return;
@@ -2770,6 +2782,7 @@ public class OverlayService extends AccessibilityService {
     @Override public void onDestroy() { cleanup(); super.onDestroy(); }
     private void cleanup() {
         if(shadeText!=null){shadeText.close();shadeText=null;}
+        if(panelLive!=null){panelLive.close();panelLive=null;}
         if (powerReceiverRegistered) {
             try { unregisterReceiver(powerReceiver); } catch (IllegalArgumentException ignored) {}
             powerReceiverRegistered = false;
