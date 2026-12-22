@@ -89,7 +89,7 @@ public class LocalVideoWallpaperService extends WallpaperService {
         }
         @Override public void onSharedPreferenceChanged(SharedPreferences p,String key){
             if(destroyed)return;
-            if(p==clockPrefs){if("enabled".equals(key)){release(true);renderFallback=false;sync();}else if(renderer!=null)renderer.redraw();return;}
+            if(p==clockPrefs){if("enabled".equals(key)){release(true);renderFallback=false;sync();}else if(renderer!=null)renderer.refreshClock();return;}
             if(VideoWallpaperActivity.URI.equals(key)){selection="";cursor="";release(false);position=0;loaded="";renderFallback=false;paused=false;sync();}
             else if(WallpaperMedia.LIST.equals(key)){
                 WallpaperMedia.Item item=current();
