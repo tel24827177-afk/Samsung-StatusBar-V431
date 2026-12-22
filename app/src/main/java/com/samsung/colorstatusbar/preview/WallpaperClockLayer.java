@@ -38,7 +38,7 @@ final class WallpaperClockLayer {
   if(resized){if(bitmap!=null)bitmap.recycle();bitmap=Bitmap.createBitmap(bw,bh,Bitmap.Config.ARGB_8888);}
   long now=SystemClock.uptimeMillis();GLES20.glActiveTexture(GLES20.GL_TEXTURE0);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,tex);
   if(dirty||resized||!profile.equals(key)||oldW!=w||oldH!=h||last<0||now-last>=(LockClockArtwork.animated(prefs)?95:500)){
-   bitmap.eraseColor(0);art.draw(new Canvas(bitmap),bw,bh,prefs,key,Math.round((refY-y)*bh/(float)strip),Math.round(reference*bh/(float)strip));
+   bitmap.eraseColor(0);art.draw(new Canvas(bitmap),bw,bh,prefs,key,Math.round((refY-y)*bh/(float)strip),Math.round(reference*bh/(float)strip),Math.round(ClockGeometry.sizingWidth(w,h)*bw/(float)w));
    if(resized||last<0)GLUtils.texImage2D(GLES20.GL_TEXTURE_2D,0,bitmap,0);else GLUtils.texSubImage2D(GLES20.GL_TEXTURE_2D,0,0,0,bitmap);
    last=now;profile=key;oldW=w;oldH=h;dirty=false;
   }
