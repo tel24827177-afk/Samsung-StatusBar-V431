@@ -236,9 +236,10 @@ jobs:
           assert all(x in (base/"StatusSettingsPages.java").read_text(encoding="utf-8") for x in ['shade-panel-0','shade-panel-1','shade-panel-2','shade-panel-3'])
           live=(base/"PanelLiveColors.java").read_text(encoding="utf-8")
           assert all(x in live for x in ["TYPE_ACCESSIBILITY_OVERLAY","FLAG_NOT_TOUCHABLE","FLAG_NOT_FOCUSABLE","PRIVATE_BRANCH","EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY","LOCKED_LABELS","inTile","if(s.credential)"])
-          # Opt-in, unlocked, quick-panel-only window sampling; no display screenshot or input actions.
+          # Opt-in unlocked window sampling: verified quick-control regions only, including mixed panels; no private content or input actions.
           assert all(x not in live for x in ["takeScreenshot(","performAction(","dispatchGesture(","NotificationListenerService"])
-          assert all(x in live for x in ["nativeEnabled()","!keyguard.isKeyguardLocked()","s.quick&&!s.notice","!scan.notice&&!scan.credential","takeScreenshotOfWindow","buffer.close()","原廠像素","parentCaption","跑馬燈"])
+          guards=["nativeEnabled()","!keyguard.isKeyguardLocked()","return s.quick&&!s.credential&&!s.tileIcons.isEmpty();","if(!quickPanel273(s)||t.notice||t.marquee||t.maskId.isEmpty())return false;","for(Rect b:s.privateBounds)if(Rect.intersects(b,t.box))return false;","valid=footerSample?footerPanelSafe(scan):quickPanel273(scan);","footerSample?footerSafe(scan,t):quickTarget273(scan,t)","if(!freshTargets.contains(identity(t)))","takeScreenshotOfWindow","Bitmap.createBitmap(hw,b.left,b.top,b.width(),b.height())","buffer.close()","原廠像素","parentCaption","跑馬燈"]
+          assert all(x in live for x in guards), [x for x in guards if x not in live]
           assert all(x in live for x in ["footerText","privateBranch","historyScores","文字候選","邊界備援","FLAG_NOT_TOUCHABLE"])
           assert all(x in live for x in ["noti_setting","sec_play_last_song_text","sec_media_output_text","actualTile","headerIcon","expandablenotificationrow","候選判斷","圖標中心備援"])
           assert all(x in live for x in ["resolveVirtual","tileCaption","虛擬標籤","FLAG_NOT_TOUCHABLE","privateBranch"])
