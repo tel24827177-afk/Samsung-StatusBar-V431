@@ -29,7 +29,7 @@ public class SharedSettingsAppearance extends Activity {
         dark = appearance.getBoolean("dark", false);
         accent = appearance.getInt("accent", 0);
         rainbowFingerprint=RainbowUi.fingerprint(this);
-        setTheme((dark || RainbowUi.synced(this)) ? android.R.style.Theme_Material_NoActionBar
+        setTheme(RainbowUi.pageDark(this) ? android.R.style.Theme_Material_NoActionBar
                       : android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(state);
         RainbowUi.window(this);
