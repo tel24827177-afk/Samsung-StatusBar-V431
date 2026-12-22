@@ -43,7 +43,7 @@ final class PanelLiveColors {
  private final HashSet<String> liveMaskKeys=new HashSet<>();
   private final LinkedHashMap<String,Ink> sharedTileInk=new LinkedHashMap<>(64,.75f,true);
   private int sharedHits=0;
- private boolean pixelBusy=false;private long lastPixel=0,pixelMinute=-1;private int pixelRounds=0,pixelSerial=0;
+ private boolean pixelBusy=false;private long lastPixel=0,pixelMinute=-1;private int pixelRounds=0,pixelSerial=0;private long footerMinute=-1,footerLastPixel=0;private int footerRounds=0;
  private String pixelStatus="尚未取樣";
  private final LinkedHashMap<String,String> history=new LinkedHashMap<>();
  private final HashMap<String,Integer> historyScores=new HashMap<>();
@@ -86,6 +86,9 @@ final class PanelLiveColors {
  }
  private static boolean footerId(String id){return FOOTER.contains(id)||id.equals("noti_setting")||id.startsWith("noti_setting_")||id.contains("notification_settings")||id.contains("notification_setting")||id.contains("manage_notification")||id.contains("no_notification")||id.contains("empty_shade")||id.contains("clear_all")||id.contains("dismiss_all");}
  private static boolean movingTitle(String value){return value.equals("Smart View")||value.equals("SmartThings")||value.equals("七彩手電筒");}
+ private static boolean emptyNotice(String value){return Arrays.asList("無通知","没有通知","無任何通知","No notifications").contains(value);}
+ private static boolean footerRole(String role){return role.startsWith("footer269:")||role.startsWith("footer270-empty:");}
+ private static boolean torchStatus(String v){return Arrays.asList("已關閉","已開啟").contains(v);}
  private static boolean footerText(String value){return Arrays.asList("無通知","没有通知","無任何通知","No notifications","通知設定","通知設置","通知设置","Notification settings","清除","全部清除","Clear","Clear all").contains(value);}
  private static boolean known(String value){return LOCKED_LABELS.contains(value)||footerText(value)||movingTitle(value)||Arrays.asList("Wi-Fi","WiFi","螢幕投放","屏幕镜像","裝置控制","设备控制","蓝牙","播放音乐","附近设备","模式与日常程序","自動同步","掃描 QR 碼","掃描QR碼","螢幕錄影","螢幕截圖","安全資料夾","快速分享","Quick Share","Screen recorder","Screenshot","Auto sync","Secure Folder","Do not disturb","Extra dim","額外調暗","護眼模式","Eye comfort shield","深色模式","Dark mode","無線電力分享","Wireless power sharing").contains(value);}
  private static boolean quickId(String id,String cls){return QUICK.contains(id)||id.startsWith("qs_")||id.startsWith("sec_qs_")||id.startsWith("quick_qs_")||cls.contains("QSTileView")||cls.contains("SecQSTile");}
@@ -151,6 +154,22 @@ final class PanelLiveColors {
   if(Arrays.asList("附近裝置","附近設備","Nearby devices","Nearby Devices").contains(v))return "附近裝置";
   if(Arrays.asList("SmartThings","SmartThings 裝置操控","SmartThings，裝置操控","SmartThings, 裝置操控","SmartThings, Device control","裝置操控","Device control").contains(v))return "SmartThings";
   return "";
+ }
+ private String torchSubtitle(AccessibilityNodeInfo n,Rect label){
+  AccessibilityNodeInfo p=n.getParent();
+  for(int d=0;d<4&&p!=null;d++){
+   AccessibilityNodeInfo next=null;
+   try{if(!sys(p)||privateBranch(id(p),String.valueOf(p.getClassName())))return "";
+    Rect b=new Rect();p.getBoundsInScreen(b);if(!b.contains(label)||b.width()>dp(110)||b.height()>dp(150))return "";
+    if(cardChildHint(p,0).equals("七彩手電筒")){
+     CharSequence raw=n.getText(),desc=n.getContentDescription(),pd=p.getContentDescription();
+     for(CharSequence c:new CharSequence[]{raw,desc,pd})if(c!=null){String v=c.toString().trim();if(torchStatus(v))return v;
+      for(String state:Arrays.asList("已關閉","已開啟"))if(v.equals("七彩手電筒，"+state)||v.equals("七彩手電筒, "+state)||v.equals("七彩手電筒 "+state))return state;
+     }
+    }
+    next=p.getParent();
+   }finally{p.recycle();}p=next;
+  }if(p!=null)p.recycle();return "";
  }
  private String parentCaption(AccessibilityNodeInfo n,Rect label,boolean secondary){
   AccessibilityNodeInfo p=n.getParent();
@@ -253,15 +272,19 @@ final class PanelLiveColors {
  }
  private static final Set<String> FIXED_ICONS=new HashSet<>(Arrays.asList("Wifi","Bluetooth","ScreenCapture","ScreenRecorder","AirplaneMode","MobileData","Flashlight","QRScanner","Hotspot","BatteryMode","RotationLock","Location","Translator","SecureFolder","Nfc","ShareLive","MultiControl","UiModeNight","SoundMode","AllShareCast","LifestyleMode","Aux_Brightness","Aux_Volume","Aux_PlayMusicNote","Aux_MediaOutput","Aux_NearbyDevices","Aux_DeviceControl"));
  private static final Set<String> FIXED_GRID=new HashSet<>(Arrays.asList("ScreenCapture","ScreenRecorder","AirplaneMode","MobileData","Flashlight","QRScanner","Hotspot","BatteryMode","Location","Translator","SecureFolder","Nfc","MultiControl"));
+ private static final Set<String> STATIC_GRID_270=new HashSet<>(Arrays.asList("ScreenCapture","AirplaneMode","QRScanner","Location","Translator","SecureFolder","Nfc","MultiControl","WindowsLink","custom(com.openai.chatgpt/com.openai.feature.voice.impl.quicktile.QuickTileService)","custom(com.samsung.android.voc/.diagnosis.service.DiagnosticsTileService)"));
+ private static boolean staticGrid270(String id){return id.startsWith("grid:TileIcon: ")&&STATIC_GRID_270.contains(id.substring(15));}
+ private static boolean diskGrid270(String id){return staticGrid270(id)||id.equals("grid:TileIcon: DesktopMode")||id.equals("grid:TileIcon: RotationLock")||id.equals("grid:TileIcon: ShareLive")||id.equals("grid:TileIcon: Flashlight")||id.equals("grid:TileIcon: custom(tw.rainbow.crystaltorch/.RainbowTorchTileService)");}
  private static boolean fixedShape(String id){return Arrays.asList("TileIcon: BatteryMode","TileIcon: AllShareCast","TileIcon: LifestyleMode","TileIcon: Aux_NearbyDevices","TileIcon: Aux_DeviceControl").contains(id);}
  private static boolean fullCard(String id){return id.contains("AllShareCast")||id.contains("LifestyleMode")||id.contains("Aux_NearbyDevices")||id.contains("Aux_DeviceControl");}
  private boolean diskSafe(Target t){
   if(t.tileKey.isEmpty()||t.marquee)return false;
-   if(t.notice)return t.maskId.startsWith("footer269:")&&footerText(t.text);
+   if(t.notice)return footerRole(t.maskId)&&footerText(t.text);
   String id=t.maskId;
   if(id.startsWith("header:"))return headerIcon(id.substring(7));
   if(id.startsWith("tile:TileIcon: ")){String role=id.substring(15);int colon=role.indexOf(':');if(colon>=0)role=role.substring(0,colon);return FIXED_ICONS.contains(role);}
-  if(id.startsWith("grid:TileIcon: "))return FIXED_GRID.contains(id.substring(15));
+  if(id.startsWith("grid:TileIcon: "))return diskGrid270(id)||FIXED_GRID.contains(id.substring(15));
+  if(id.startsWith("torch-status270:"))return torchStatus(t.text);
   return Arrays.asList("label:WiFi","label:藍牙","label:Smart View","label:SmartThings","label:模式","label:附近裝置","label:裝置操控","label:螢幕鏡射","label:sec_play_last_song_text:播放音樂","label:sec_play_last_song_text:Play music").contains(id);
  }
  private File diskFolder(){return new File(service.getNoBackupFilesDir(),"panel-glyphs-263");}
@@ -319,13 +342,13 @@ final class PanelLiveColors {
   Ink ink=tileMasks.get(t.tileKey);
   if(ink!=null){if(t.icon==0||fullCardMask(t.maskId,ink.bitmap)){rememberShared(t,ink);return ink;}tileMasks.remove(t.tileKey);}
    Ink shared=compatibleShared(t);if(shared!=null){tileMasks.put(t.tileKey,shared);return shared;}
-  if(t.maskId.equals("grid:TileIcon: SecureFolder")&&t.icon==0){
+  if(staticGrid270(t.maskId)&&t.icon==0){
    String[] parts=t.tileKey.split("\\|");
-   if(parts.length>=4){
+   if(parts.length==4){
     String suffix=":"+parts[2].substring(parts[2].lastIndexOf(':')+1)+"|"+parts[3];
     Ink found=null;
     for(Map.Entry<String,Ink> e:tileMasks.entrySet()){
-     String k=e.getKey();if(k.startsWith(parts[0]+"|"+parts[1]+"|grid:TileIcon: SecureFolder:")&&k.endsWith(suffix)){found=e.getValue();break;}
+     String k=e.getKey();if(k.startsWith(parts[0]+"|"+parts[1]+"|"+t.maskId+":")&&k.endsWith(suffix)){found=e.getValue();break;}
     }
     if(found!=null){tileMasks.put(t.tileKey,found);sharedHits++;return found;}
    }
@@ -340,6 +363,20 @@ final class PanelLiveColors {
     }
     if(b!=null)b.recycle();f.delete();
    }catch(RuntimeException ignored){}
+  }
+  if(staticGrid270(t.maskId)&&t.icon==0){
+   String[] parts=t.tileKey.split("\\|");
+   if(parts.length==4){String tail=parts[2].substring(parts[2].lastIndexOf(':')+1);
+    for(int state=0;state<8;state++){
+     String flags=""+((state>>2)&1)+((state>>1)&1)+(state&1);
+     String old=parts[0]+"|"+parts[1]+"|"+t.maskId+":"+flags+":"+tail+"|"+parts[3];
+     if(old.equals(t.tileKey))continue;File prev=diskFile(old);
+     if(prev==null||!prev.isFile()||prev.length()>200000)continue;
+     try{Bitmap b=BitmapFactory.decodeFile(prev.getPath());if(b!=null&&b.getWidth()==t.box.width()&&b.getHeight()==t.box.height()){
+      ink=new Ink(b);tileMasks.put(t.tileKey,ink);rememberShared(t,ink);diskHits++;sharedHits++;return ink;
+     }if(b!=null)b.recycle();}catch(RuntimeException ignored){}
+    }
+   }
   }
   if(diskMisses.size()>512)diskMisses.clear();diskMisses.add(t.tileKey);return null;
  }
@@ -359,7 +396,7 @@ final class PanelLiveColors {
  private Target nativeTarget(String id,Rect r,int icon,boolean only){
   Target t=new Target("",r,null,icon,false);t.maskId=id;t.maskOnly=only;return t;
  }
- private String nativeKey(String role,Rect r){return (role.startsWith("header:")?"shared-header":role.startsWith("footer269:")?"shared-footer-269:"+service.getResources().getConfiguration().fontScale+":"+service.getResources().getConfiguration().getLocales().toLanguageTags():geometry)+"|"+service.getResources().getDisplayMetrics().densityDpi+"|"+role+"|"+r.width()+"x"+r.height();}
+ private String nativeKey(String role,Rect r){return (role.startsWith("header:")?"shared-header":footerRole(role)?"shared-footer-269:"+service.getResources().getConfiguration().fontScale+":"+service.getResources().getConfiguration().getLocales().toLanguageTags():geometry)+"|"+service.getResources().getDisplayMetrics().densityDpi+"|"+role+"|"+r.width()+"x"+r.height();}
  private void resolveGridLabels(Scan s){
   for(Slot label:s.gridLabels){
    Rect r=label.bounds;Slot best=null;int distance=Integer.MAX_VALUE;
@@ -388,6 +425,10 @@ final class PanelLiveColors {
   for(Slot label:s.labelSlots){
    if(s.targets.size()>=96)break;
    Rect r=label.bounds;boolean secondary=label.id.equals("app_label");String value=label.caption;
+   if(secondary&&torchStatus(value)){
+    boolean matchTorch=false;for(Slot icon:s.tileIcons)if(icon.id.contains("tw.rainbow.crystaltorch")&&Math.abs(icon.bounds.centerX()-r.centerX())<=dp(12)&&r.top>=icon.bounds.bottom-dp(2)&&r.top<=icon.bounds.bottom+dp(40))matchTorch=true;
+    if(matchTorch){Target status=new Target(value,r,null,0,false);status.maskId="torch-status270:"+value;status.tileKey=nativeKey(status.maskId,r);status.maskOnly=true;s.targets.add(status);s.candidates++;decision(s,label.id,"View",r,"手電筒獨立狀態輪廓");continue;}
+   }
    Slot match=null;float best=Float.MAX_VALUE;boolean ambiguous=false;
    // Match live bounds, never a fixed screen position or tile index.
    for(Slot icon:s.tileIcons){
@@ -536,12 +577,16 @@ final class PanelLiveColors {
     CharSequence raw=node.getText();String value=raw==null?"":raw.toString().trim();
     if(value.isEmpty()&&(id.equals("tile_label")||id.equals("qs_tile_label")||id.equals("tile_text")||id.equals("app_label"))&&r.height()>=dp(10)&&r.height()<=dp(42)){
      String hint=knownCaption(node.getContentDescription());if(hint.isEmpty())hint=parentCaption(node,r,id.equals("app_label"));
+     if(id.equals("app_label")){String state=torchSubtitle(node,r);if(!state.isEmpty())hint=state;}
      s.labelSlots.add(new Slot(id,hint,r,compactCardPart(node,r,true)?"card":""));
      if(!id.equals("app_label")&&movingTitle(hint)&&Math.min(screen.width(),screen.height())>=dp(600)){
       RectF[] live=characters(node,hint,r,true);
-      if(live!=null){Target t=new Target(hint,r,live,0,false);t.marquee=true;s.targets.add(t);s.candidates++;decision(s,id,cls,r,"內屏英文現場字元定位");}
-      else decision(s,id,cls,r,"內屏英文缺少可驗證的即時字元座標");
+      if(live!=null){Target t=new Target(hint,r,live,0,false);t.marquee=true;s.targets.add(t);s.candidates++;decision(s,id,cls,r,"內屏跑馬燈現場字元定位");}
+      else decision(s,id,cls,r,"內屏跑馬燈缺少可驗證的即時字元座標");
      }
+    }
+    if(id.equals("app_label")&&torchStatus(value)&&value.equals(torchSubtitle(node,r))){
+     Target status=new Target(value,r,null,0,false);status.maskId="torch-status270:"+value;status.tileKey=nativeKey(status.maskId,r);status.maskOnly=true;s.targets.add(status);s.candidates++;
     }
     boolean isKnown=known(value),footer=footerText(value)&&footerNode&&labelClass;
     boolean privateValue=id.contains("secondary")||id.equals("app_label")||id.contains("media")||id.contains("wifi")||id.contains("bluetooth");
@@ -595,7 +640,9 @@ final class PanelLiveColors {
     boolean partialMarquee=knownVirtual&&movingTitle(value);
     for(int i=0;i<value.length();i++){if(Character.isWhitespace(value.charAt(i)))continue;
      if(!(raw[i] instanceof RectF)){if(partialMarquee)continue;return null;}
-     RectF r=new RectF((RectF)raw[i]);if(r.width()<=0||r.height()<=0||!allowed.contains(r)){if(partialMarquee)continue;return null;}
+     RectF r=new RectF((RectF)raw[i]);
+     boolean clippedLive=partialMarquee&&r.width()>0&&r.height()>0&&r.width()<=dp(48)&&r.height()<=dp(48)&&r.top>=allowed.top&&r.bottom<=allowed.bottom&&RectF.intersects(r,new RectF(box));
+     if(r.width()<=0||r.height()<=0||!allowed.contains(r)&&!clippedLive){if(partialMarquee)continue;return null;}
      out[i]=r;validChars++;
     }
     if(partialMarquee&&validChars<2)return null;
@@ -609,16 +656,22 @@ final class PanelLiveColors {
    // Keep the crop inside the flat middle of the pill, never the rounded ends.
    // Use the same center-relative crop with or without accessibility character data.
    Paint measure=new Paint(Paint.ANTI_ALIAS_FLAG);measure.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));measure.setTextSize(dp(16));
-   boolean empty=value.equals("無通知")||value.equals("没有通知")||value.equals("無任何通知")||value.equals("No notifications");
-   int maxW=Math.round(measure.measureText(value))+dp(10);
-   int w=Math.min(bounds.width(),maxW),h=Math.min(bounds.height(),dp(empty?24:21));
-   Rect crop=new Rect(bounds.centerX()-w/2,bounds.centerY()-h/2,bounds.centerX()+(w+1)/2,bounds.centerY()+(h+1)/2);
+   boolean empty=emptyNotice(value);
+   // Empty-state text is larger than the bottom buttons. Allow generous background margins
+   // and use the current character center when the measured line is tightly bounded.
+   int maxW=empty?Math.max(dp(84),Math.round(measure.measureText(value))+dp(28)):Math.round(measure.measureText(value))+dp(10);
+   int w=Math.min(bounds.width(),maxW),h=Math.min(bounds.height(),dp(empty?28:21));
+   int cx=bounds.centerX(),cy=bounds.centerY();
+   if(empty&&chars!=null){RectF line=new RectF();for(RectF c:chars)if(c!=null)line.union(c);
+    if(!line.isEmpty()&&line.width()<=w-dp(6)&&line.height()<=h&&Math.abs(line.centerX()-cx)<dp(12)&&Math.abs(line.centerY()-cy)<dp(5))cx=Math.round(line.centerX());
+   }
+   Rect crop=new Rect(cx-w/2,cy-h/2,cx+(w+1)/2,cy+(h+1)/2);
    Target t=new Target(value,crop,chars,0,true);
-   t.maskId="footer269:"+value;t.tileKey=nativeKey(t.maskId,crop);t.maskOnly=true;
+   t.maskId=(empty?"footer270-empty:":"footer269:")+value;t.tileKey=nativeKey(t.maskId,crop);t.maskOnly=true;
    return t;
   }
   private boolean footerSafe(Scan s,Target t){
-   if(!s.notice||s.credential||!s.tileIcons.isEmpty()||!t.notice||!t.maskId.startsWith("footer269:")||!footerText(t.text)||t.box.width()*t.box.height()>50000)return false;
+   if(!s.notice||s.credential||!s.tileIcons.isEmpty()||!t.notice||!footerRole(t.maskId)||!footerText(t.text)||t.box.width()*t.box.height()>50000)return false;
    for(Rect r:s.privateBounds)if(Rect.intersects(r,t.box))return false;
    return true;
   }
@@ -630,8 +683,12 @@ final class PanelLiveColors {
   if(!nativeEnabled()||pixelBusy||wanted.isEmpty())return;
   long now=SystemClock.uptimeMillis(),minute=now/60000L;
   if(minute!=pixelMinute){pixelMinute=minute;pixelRounds=0;}
-  if(now-lastPixel<(now<fastUntil?550:1000)||pixelRounds>=12)return;
-  final int serial=++pixelSerial;final String g=geometry;pixelBusy=true;lastPixel=now;pixelRounds++;
+  boolean footerRequest=wanted.stream().allMatch(t->t.notice);
+  if(footerMinute!=minute){footerMinute=minute;footerRounds=0;}
+  if(now-lastPixel<(now<fastUntil?550:1000))return;
+  if(footerRequest){if(footerRounds>=3||now-footerLastPixel<1200)return;footerRounds++;footerLastPixel=now;}
+  else{if(pixelRounds>=12)return;pixelRounds++;}
+  final int serial=++pixelSerial;final String g=geometry;pixelBusy=true;lastPixel=now;
   h.postDelayed(()->{if(pixelSerial==serial&&pixelBusy){pixelBusy=false;pixelSerial++;pixelStatus="像素取樣逾時";}},1800);
   try{service.takeScreenshotOfWindow(window,service.getMainExecutor(),new AccessibilityService.TakeScreenshotCallback(){
    @Override public void onFailure(int code){if(pixelSerial==serial){pixelBusy=false;pixelStatus="視窗像素不可用 "+code;}}
@@ -853,17 +910,20 @@ final class PanelLiveColors {
     if(panel.top>screen.top+dp(96)||panel.width()<screen.width()*.30f||panel.height()<dp(160)||!screen.contains(panel))continue;
     AccessibilityNodeInfo root=w.getRoot();if(root==null)continue;Scan s=new Scan();
     try{if(!sys(root))continue;scan(root,screen,panel,s,false,false,false,locked,0);}finally{root.recycle();}
-    if(s.credential){hide();report="TEST269｜安全畫面：停止顯示\n本機輪廓還原："+diskHits+"｜本機輪廓保存："+diskWrites+(history.isEmpty()?"":"\n\n保留較完整紀錄：\n"+String.join("\n\n",history.values()));return;}
+    if(s.credential){hide();report="TEST270｜安全畫面：停止顯示\n本機輪廓還原："+diskHits+"｜本機輪廓保存："+diskWrites+(history.isEmpty()?"":"\n\n保留較完整紀錄：\n"+String.join("\n\n",history.values()));return;}
     if(!s.quick&&!s.notice)continue;
     boolean inner=Math.min(screen.width(),screen.height())>=dp(600);
     resolveCurrent(s,screen,panel,locked);customLabels+=s.customLabels;customIcons+=s.customIcons;
      boolean sampleNotice=nativeEnabled()&&footerPanelSafe(s)&&(w.isActive()||w.isFocused());
      boolean sample=nativeEnabled()&&s.quick&&!s.notice&&!s.tileIcons.isEmpty()&&(w.isActive()||w.isFocused());
     panelSeen=true;quickSeen|=s.quick;noticeSeen|=s.notice;skipped+=s.skipped;visited+=s.visited;candidates+=s.candidates;iconCandidates+=s.iconCandidates;fallback+=s.fallback;virtualLabels+=s.virtualLabels;visible+=s.visible;filtered+=s.filtered;ids.addAll(s.ids);decisions.addAll(s.decisions);
-    for(Target t:s.targets){if(outsideVisibleHeader(s,t)){clippedRejected++;continue;}if((t.notice&&!s.notice)||(!t.notice&&!s.quick))continue;String prefix=t.notice?NOTICE:t.icon>0?ICON:TEXT;if(prefs.getInt(prefix+"mode",0)==0)continue;if(nativeDisplayEnabled()&&!t.bundled&&!t.tileKey.isEmpty()){Ink cached=cachedInk(t);if(cached!=null){t.mask=cached.bitmap;if(t.notice)footerHits++;}}if((sample&&!t.notice||sampleNotice&&footerSafe(s,t))&&t.clipTop==Integer.MIN_VALUE&&(!t.bundled||preferNativeCard(t.maskId))&&!t.maskId.isEmpty()&&(sampleWindow<0||sampleWindow==w.getId())){sampleWindow=w.getId();sampleBounds=new Rect(panel);t.maskKey=sampleWindow+"|"+geometry+"|"+t.maskId+"|"+t.box.toShortString();liveMaskKeys.add(t.maskKey);Ink ink=masks.get(t.maskKey);if(!t.tileKey.isEmpty()){Ink cached=cachedInk(t);if(cached!=null&&!t.bundled){t.mask=cached.bitmap;if(!t.notice&&SystemClock.uptimeMillis()-cached.at>=60000)wanted.add(t);}else if(cached==null||!t.notice&&SystemClock.uptimeMillis()-cached.at>=60000)wanted.add(t);}else if(t.marquee){wanted.add(t);}else if(ink!=null&&SystemClock.uptimeMillis()-ink.at<8000)t.mask=ink.bitmap;else wanted.add(t);}
+    for(Target t:s.targets){if(outsideVisibleHeader(s,t)){clippedRejected++;continue;}if((t.notice&&!s.notice)||(!t.notice&&!s.quick))continue;String prefix=t.notice?NOTICE:t.icon>0?ICON:TEXT;if(prefs.getInt(prefix+"mode",0)==0)continue;if(nativeDisplayEnabled()&&!t.bundled&&!t.tileKey.isEmpty()){Ink cached=cachedInk(t);if(cached!=null){t.mask=cached.bitmap;if(t.notice)footerHits++;}}if((sample&&!t.notice||sampleNotice&&footerSafe(s,t))&&t.clipTop==Integer.MIN_VALUE&&(!t.bundled||preferNativeCard(t.maskId))&&!t.maskId.isEmpty()&&(sampleWindow<0||sampleWindow==w.getId())){sampleWindow=w.getId();sampleBounds=new Rect(panel);t.maskKey=sampleWindow+"|"+geometry+"|"+t.maskId+"|"+t.box.toShortString();liveMaskKeys.add(t.maskKey);Ink ink=masks.get(t.maskKey);if(!t.tileKey.isEmpty()){Ink cached=cachedInk(t);if(cached!=null&&!t.bundled){t.mask=cached.bitmap;if(!t.notice&&t.icon>0&&SystemClock.uptimeMillis()-cached.at>=60000)wanted.add(t);}else if(cached==null||!t.notice&&t.icon>0&&SystemClock.uptimeMillis()-cached.at>=60000)wanted.add(t);}else if(t.marquee){wanted.add(t);}else if(ink!=null&&SystemClock.uptimeMillis()-ink.at<8000)t.mask=ink.bitmap;else wanted.add(t);}
      if((t.maskOnly||nativeDisplayEnabled()&&t.icon>=1&&t.icon<=3)&&t.mask==null)continue;boolean duplicate=false;for(Target old:targets)if(old.icon==t.icon&&old.text.equals(t.text)&&Rect.intersects(old.box,t.box)){duplicate=true;break;}if(!duplicate&&targets.size()<96)targets.add(t);}
    }
-   if(sampleWindow>=0&&sampleBounds!=null){masks.keySet().retainAll(liveMaskKeys);requestMasks(sampleWindow,sampleBounds,wanted);}else if(!liveMaskKeys.isEmpty()||!masks.isEmpty()||pixelBusy)clearInk();
+   if(sampleWindow>=0&&sampleBounds!=null){
+    if(wanted.stream().anyMatch(t->t.notice)){wanted.removeIf(t->!t.notice);wanted.sort((a,b)->Boolean.compare(!emptyNotice(a.text),!emptyNotice(b.text)));}
+    masks.keySet().retainAll(liveMaskKeys);requestMasks(sampleWindow,sampleBounds,wanted);
+   }else if(!liveMaskKeys.isEmpty()||!masks.isEmpty()||pixelBusy)clearInk();
    if(panelSeen){
     String profile=(Math.min(screen.width(),screen.height())>=dp(600)?"內螢幕":"外螢幕")+"｜"+(locked?"鎖屏":"解鎖")+"｜"+(quickSeen&&noticeSeen?"混合面板":quickSeen?"快速設定":"通知面板");
     String record=profile+"\n有效文字："+targets.stream().filter(t->t.icon==0).count()+"｜有效圖標："+targets.stream().filter(t->t.icon>0).count()+"\n文字候選："+candidates+"｜圖標候選："+iconCandidates+"｜缺少精確座標："+skipped+"｜邊界備援："+fallback+"｜虛擬標籤："+virtualLabels+"｜原廠像素："+targets.stream().filter(t->t.mask!=null).count()+"｜原廠圖標輪廓："+targets.stream().filter(t->t.icon==4&&t.mask!=null).count()+"\n已驗證圖標快取："+tileMasks.size()+"｜鎖屏只使用快取："+locked+"\n原廠取樣開關："+prefs.getBoolean(NATIVE,false)+"｜像素診斷："+pixelStatus+"\n節點："+visited+"｜可見："+visible+"｜隱私區略過："+filtered+"\n元件 ID："+ids+"\n候選判斷（無文字內容）：\n"+String.join("\n",decisions);
@@ -872,7 +932,7 @@ final class PanelLiveColors {
      history.remove(profile);history.put(profile,record);historyScores.put(profile,score);
      while(history.size()>8){String first=history.keySet().iterator().next();history.remove(first);historyScores.remove(first);}
     }
-    long bundledNow=targets.stream().filter(t->t.bundled).count();bundledDraws+=bundledNow;StringBuilder combined=new StringBuilder("TEST269｜最近掃描（不含通知內容）\n第三方圖標候選：").append(customIcons).append("｜第三方文字候選：").append(customLabels).append("\n內建完整圖標：").append(bundledNow).append("｜累計繪製：").append(bundledDraws).append("\n本機輪廓還原：").append(diskHits).append("｜本機輪廓保存：").append(diskWrites).append("｜跨屏相容輪廓：").append(sharedHits).append("\n通知輪廓命中：").append(footerHits).append("｜通知局部取樣：").append(footerSaved).append("｜手電筒跑馬燈保守退回：").append(marqueeDeferred).append("｜裁切輪廓復用：").append(recoveredClips).append("\n半截輪廓拒絕：").append(partialRejected).append("｜滑動裁切：").append(clippedRejected).append("｜過期座標拒絕：").append(movedRejected).append('\n').append(record);
+    long bundledNow=targets.stream().filter(t->t.bundled).count();bundledDraws+=bundledNow;StringBuilder combined=new StringBuilder("TEST270｜最近掃描（不含通知內容）\n第三方圖標候選：").append(customIcons).append("｜第三方文字候選：").append(customLabels).append("\n內建完整圖標：").append(bundledNow).append("｜累計繪製：").append(bundledDraws).append("\n本機輪廓還原：").append(diskHits).append("｜本機輪廓保存：").append(diskWrites).append("｜跨屏相容輪廓：").append(sharedHits).append("\n通知輪廓命中：").append(footerHits).append("｜通知局部取樣：").append(footerSaved).append("｜手電筒跑馬燈保守退回：").append(marqueeDeferred).append("｜裁切輪廓復用：").append(recoveredClips).append("\n半截輪廓拒絕：").append(partialRejected).append("｜滑動裁切：").append(clippedRejected).append("｜過期座標拒絕：").append(movedRejected).append('\n').append(record);
     for(Map.Entry<String,String> entry:history.entrySet())if(!entry.getKey().equals(profile)||!entry.getValue().equals(record))combined.append("\n\n保留較完整紀錄：\n").append(entry.getValue());
     report=combined.toString();
    }
