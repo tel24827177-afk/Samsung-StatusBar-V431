@@ -32,7 +32,7 @@ public final class RainbowDashboard {
   title.addView(text("三星 Fold8 Ultra",columns==4?21:15,true));
   TextView rainbow=text("七彩高級設定",columns==4?34:25,true);if(!tw.rainbow.zhuyin.RainbowUi.classic(a)){rainbow.setLayerType(View.LAYER_TYPE_SOFTWARE,null);rainbow.setShadowLayer(dp(6),0,0,0xffa044ff);}else rainbow.setTextColor(tw.rainbow.zhuyin.RainbowUi.readableAccent(a));title.addView(rainbow);
   if(!tw.rainbow.zhuyin.RainbowUi.classic(a))rainbow.post(()->{rainbow.getPaint().setShader(new LinearGradient(0,0,Math.max(1,rainbow.getWidth()),0,RAINBOW,null,Shader.TileMode.CLAMP));rainbow.invalidate();});
-  title.addView(text("V4.31-251",15,true));TextView mode=text(tw.rainbow.zhuyin.RainbowUi.simple(a)?"簡易模式・點擊切換":"完整模式・點擊切換",12,false);title.addView(mode);mode.setOnClickListener(v->tw.rainbow.zhuyin.RainbowUi.picker(a,theme));
+  title.addView(text("V4.31-252",15,true));TextView mode=text(tw.rainbow.zhuyin.RainbowUi.simple(a)?"簡易模式・點擊切換":"完整模式・點擊切換",12,false);title.addView(mode);mode.setOnClickListener(v->tw.rainbow.zhuyin.RainbowUi.picker(a,theme));
   TextView menu=text("☰",25,true),settings=text("⚙",25,true);FrameLayout.LayoutParams left=new FrameLayout.LayoutParams(dp(40),dp(45),Gravity.TOP|Gravity.LEFT),right=new FrameLayout.LayoutParams(dp(40),dp(45),Gravity.TOP|Gravity.RIGHT);
   header.addView(menu,left);header.addView(settings,right);menu.setOnClickListener(v->new AlertDialog.Builder(a).setTitle("快速選單").setItems(new String[]{"七彩備份與還原中心","原有邊框設定","版本資訊"},(d,i)->{if(i==0)backup(0);else if(i==1)edge(0);else version();}).show());settings.setOnClickListener(v->tw.rainbow.zhuyin.RainbowUi.picker(a,theme));
   String[] names={"共用介面設定","七彩注音鍵盤","七彩玻璃煙火","七彩鎖屏時鐘","影片動態桌布","多平台素材下載","彩色狀態列","七彩邊框設定"};
@@ -51,7 +51,7 @@ public final class RainbowDashboard {
   Runnable[] ba={()->open(GlassThemeActivity.class),()->new AlertDialog.Builder(a).setTitle("匯入主題素材").setItems(new String[]{"七彩注音主題／相簿背景","玻璃煙火桌布與圖示","從備份檔還原七彩設定"},(d,i)->{if(i==0)open(tw.rainbow.zhuyin.SettingsActivity.class);else if(i==1)open(GlassThemeActivity.class);else backup(2);}).show(),()->backup(1),()->backup(2),()->new AlertDialog.Builder(a).setTitle("恢復三星原廠主題").setMessage("Galaxy Themes → 我的項目 → 主題 → 預設 → 套用。這不會清除七彩設定。").setPositiveButton("開啟主題", (d,i)->{try{Intent t=a.getPackageManager().getLaunchIntentForPackage("com.samsung.android.themestore");if(t!=null)a.startActivity(t);else open(GlassThemeActivity.class);}catch(Exception e){open(GlassThemeActivity.class);}}).setNegativeButton("取消",null).show(),this::version};
   grid(bottom,null,bi,ba,columns==4?6:3,76,25);
  }
- private void version(){new AlertDialog.Builder(a).setTitle("版本資訊").setMessage("Fold8 Ultr七彩高級設定\nV4.31-TEST251\n七彩注音 TEST47 整合\n原有功能保留；本機備份不會上傳。").setPositiveButton("確認",null).show();}
+ private void version(){new AlertDialog.Builder(a).setTitle("版本資訊").setMessage("Fold8 Ultr七彩高級設定\nV4.31-TEST252\n七彩注音 TEST47 整合\n原有功能保留；本機備份不會上傳。").setPositiveButton("確認",null).show();}
  private void grid(String[] names,String[] subs,String[] icons,Runnable[] actions,int cols,int height,int iconSize){
   for(int start=0;start<names.length;start+=cols){LinearLayout row=new LinearLayout(a);row.setOrientation(0);root.addView(row,new LinearLayout.LayoutParams(-1,dp(height)));
    for(int c=0;c<cols;c++){int i=start+c;LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);lp.setMargins(dp(3),dp(4),dp(3),dp(4));
