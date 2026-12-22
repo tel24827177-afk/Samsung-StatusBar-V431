@@ -18,21 +18,21 @@ public final class RainbowDashboard {
  static void show(MainActivity a,Runnable theme){new RainbowDashboard(a).build(theme);}
  private int dp(float v){return Math.round(v*a.getResources().getDisplayMetrics().density);}
  private LinearLayout vertical(){LinearLayout l=new LinearLayout(a);l.setOrientation(1);return l;}
- private TextView text(CharSequence s,int size,boolean bold){TextView t=new TextView(a);t.setText(s);t.setTextSize(size);t.setTextColor(Color.WHITE);t.setGravity(Gravity.CENTER);if(bold)t.setTypeface(android.graphics.Typeface.DEFAULT,1);return t;}
+ private TextView text(CharSequence s,int size,boolean bold){TextView t=new TextView(a);t.setText(s);t.setTextSize(size);t.setTextColor(tw.rainbow.zhuyin.RainbowUi.foreground(a));t.setGravity(Gravity.CENTER);if(bold)t.setTypeface(android.graphics.Typeface.DEFAULT,1);return t;}
  private void open(Class<?> cls){a.startActivity(new Intent(a,cls));}
  private void edge(int section){a.startActivity(new Intent(a,MainActivity.class).putExtra("edge_section",section));}
  private void backup(int mode){a.startActivity(new Intent(a,RainbowBackupActivity.class).putExtra("mode",mode));}
  private void build(Runnable theme){
   ScrollView scroll=new ScrollView(a);scroll.setFillViewport(true);scroll.setBackground(tw.rainbow.zhuyin.RainbowUi.pageBackground(a));
   root.setPadding(dp(8),dp(6),dp(8),dp(18));scroll.addView(root);a.setContentView(scroll);
-  android.view.Window w=a.getWindow();w.setStatusBarColor(tw.rainbow.zhuyin.RainbowUi.background(a));w.setNavigationBarColor(tw.rainbow.zhuyin.RainbowUi.background(a));w.getDecorView().setSystemUiVisibility(0);
-  FrameLayout header=new FrameLayout(a);header.setBackground(new Glass(0,0xff11183e));root.addView(header,new LinearLayout.LayoutParams(-1,dp(columns==4?138:125)));
-  header.addView(new Aurora(a),new FrameLayout.LayoutParams(-1,-1));
+  android.view.Window w=a.getWindow();w.setStatusBarColor(tw.rainbow.zhuyin.RainbowUi.background(a));w.setNavigationBarColor(tw.rainbow.zhuyin.RainbowUi.background(a));tw.rainbow.zhuyin.RainbowUi.bars(a,tw.rainbow.zhuyin.RainbowUi.contrast(tw.rainbow.zhuyin.RainbowUi.background(a))==Color.BLACK);
+  FrameLayout header=new FrameLayout(a);header.setBackground(tw.rainbow.zhuyin.RainbowUi.classic(a)?tw.rainbow.zhuyin.RainbowUi.glass(a,0):new Glass(0,0xff11183e));root.addView(header,new LinearLayout.LayoutParams(-1,dp(columns==4?138:125)));
+  if(!tw.rainbow.zhuyin.RainbowUi.classic(a))header.addView(new Aurora(a),new FrameLayout.LayoutParams(-1,-1));
   LinearLayout title=vertical();title.setGravity(Gravity.CENTER);title.setPadding(dp(42),dp(4),dp(42),dp(4));header.addView(title,new FrameLayout.LayoutParams(-1,-1));
   title.addView(text("三星 Fold8 Ultra",columns==4?21:15,true));
-  TextView rainbow=text("七彩高級設定",columns==4?34:25,true);rainbow.setLayerType(View.LAYER_TYPE_SOFTWARE,null);rainbow.setShadowLayer(dp(6),0,0,0xffa044ff);title.addView(rainbow);
-  rainbow.post(()->{rainbow.getPaint().setShader(new LinearGradient(0,0,Math.max(1,rainbow.getWidth()),0,RAINBOW,null,Shader.TileMode.CLAMP));rainbow.invalidate();});
-  title.addView(text("V4.31-248",15,true));TextView mode=text(tw.rainbow.zhuyin.RainbowUi.simple(a)?"簡易模式・點擊切換":"完整模式・點擊切換",12,false);title.addView(mode);mode.setOnClickListener(v->tw.rainbow.zhuyin.RainbowUi.picker(a,theme));
+  TextView rainbow=text("七彩高級設定",columns==4?34:25,true);if(!tw.rainbow.zhuyin.RainbowUi.classic(a)){rainbow.setLayerType(View.LAYER_TYPE_SOFTWARE,null);rainbow.setShadowLayer(dp(6),0,0,0xffa044ff);}else rainbow.setTextColor(tw.rainbow.zhuyin.RainbowUi.readableAccent(a));title.addView(rainbow);
+  if(!tw.rainbow.zhuyin.RainbowUi.classic(a))rainbow.post(()->{rainbow.getPaint().setShader(new LinearGradient(0,0,Math.max(1,rainbow.getWidth()),0,RAINBOW,null,Shader.TileMode.CLAMP));rainbow.invalidate();});
+  title.addView(text("V4.31-249",15,true));TextView mode=text(tw.rainbow.zhuyin.RainbowUi.simple(a)?"簡易模式・點擊切換":"完整模式・點擊切換",12,false);title.addView(mode);mode.setOnClickListener(v->tw.rainbow.zhuyin.RainbowUi.picker(a,theme));
   TextView menu=text("☰",25,true),settings=text("⚙",25,true);FrameLayout.LayoutParams left=new FrameLayout.LayoutParams(dp(40),dp(45),Gravity.TOP|Gravity.LEFT),right=new FrameLayout.LayoutParams(dp(40),dp(45),Gravity.TOP|Gravity.RIGHT);
   header.addView(menu,left);header.addView(settings,right);menu.setOnClickListener(v->new AlertDialog.Builder(a).setTitle("快速選單").setItems(new String[]{"七彩備份與還原中心","原有邊框設定","版本資訊"},(d,i)->{if(i==0)backup(0);else if(i==1)edge(0);else version();}).show());settings.setOnClickListener(v->tw.rainbow.zhuyin.RainbowUi.picker(a,theme));
   String[] names={"共用介面設定","七彩注音鍵盤","七彩玻璃煙火","七彩鎖屏時鐘","影片動態桌布","多平台素材下載","彩色狀態列","七彩邊框設定"};
@@ -51,15 +51,15 @@ public final class RainbowDashboard {
   Runnable[] ba={()->open(GlassThemeActivity.class),()->new AlertDialog.Builder(a).setTitle("匯入主題素材").setItems(new String[]{"七彩注音主題／相簿背景","玻璃煙火桌布與圖示","從備份檔還原七彩設定"},(d,i)->{if(i==0)open(tw.rainbow.zhuyin.SettingsActivity.class);else if(i==1)open(GlassThemeActivity.class);else backup(2);}).show(),()->backup(1),()->backup(2),()->new AlertDialog.Builder(a).setTitle("恢復三星原廠主題").setMessage("Galaxy Themes → 我的項目 → 主題 → 預設 → 套用。這不會清除七彩設定。").setPositiveButton("開啟主題", (d,i)->{try{Intent t=a.getPackageManager().getLaunchIntentForPackage("com.samsung.android.themestore");if(t!=null)a.startActivity(t);else open(GlassThemeActivity.class);}catch(Exception e){open(GlassThemeActivity.class);}}).setNegativeButton("取消",null).show(),this::version};
   grid(bottom,null,bi,ba,columns==4?6:3,76,25);
  }
- private void version(){new AlertDialog.Builder(a).setTitle("版本資訊").setMessage("Fold8 Ultr七彩高級設定\nV4.31-TEST248\n七彩注音 TEST47 整合\n原有功能保留；本機備份不會上傳。").setPositiveButton("確認",null).show();}
+ private void version(){new AlertDialog.Builder(a).setTitle("版本資訊").setMessage("Fold8 Ultr七彩高級設定\nV4.31-TEST249\n七彩注音 TEST47 整合\n原有功能保留；本機備份不會上傳。").setPositiveButton("確認",null).show();}
  private void grid(String[] names,String[] subs,String[] icons,Runnable[] actions,int cols,int height,int iconSize){
   for(int start=0;start<names.length;start+=cols){LinearLayout row=new LinearLayout(a);row.setOrientation(0);root.addView(row,new LinearLayout.LayoutParams(-1,dp(height)));
    for(int c=0;c<cols;c++){int i=start+c;LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);lp.setMargins(dp(3),dp(4),dp(3),dp(4));
     if(i>=names.length){row.addView(new View(a),lp);continue;}
-    LinearLayout tile=vertical();tile.setGravity(Gravity.CENTER);tile.setPadding(dp(4),dp(4),dp(4),dp(4));tile.setBackground(new Glass(i,0xff171e49));row.addView(tile,lp);
-    TextView icon=text(icons[i],iconSize,true);icon.setTextColor(RAINBOW[i%6]);icon.setLayerType(View.LAYER_TYPE_SOFTWARE,null);icon.setShadowLayer(dp(5),0,0,RAINBOW[i%6]);tile.addView(icon,new LinearLayout.LayoutParams(-1,0,1));
+    LinearLayout tile=vertical();tile.setGravity(Gravity.CENTER);tile.setPadding(dp(4),dp(4),dp(4),dp(4));tile.setBackground(tw.rainbow.zhuyin.RainbowUi.classic(a)?tw.rainbow.zhuyin.RainbowUi.glass(a,i):new Glass(i,0xff171e49));row.addView(tile,lp);
+    TextView icon=text(icons[i],iconSize,true);icon.setTextColor(tw.rainbow.zhuyin.RainbowUi.classic(a)?tw.rainbow.zhuyin.RainbowUi.readableAccent(a):RAINBOW[i%6]);if(!tw.rainbow.zhuyin.RainbowUi.classic(a)){icon.setLayerType(View.LAYER_TYPE_SOFTWARE,null);icon.setShadowLayer(dp(5),0,0,RAINBOW[i%6]);}tile.addView(icon,new LinearLayout.LayoutParams(-1,0,1));
     TextView name=text(names[i],cols==6?12:15,true);name.setMaxLines(2);tile.addView(name,new LinearLayout.LayoutParams(-1,-2));
-    if(subs!=null){TextView sub=text(subs[i],cols==4?11:11,false);sub.setTextColor(0xffd2defc);sub.setMaxLines(2);tile.addView(sub,new LinearLayout.LayoutParams(-1,-2));}
+    if(subs!=null){TextView sub=text(subs[i],cols==4?11:11,false);sub.setTextColor(tw.rainbow.zhuyin.RainbowUi.foreground(a));sub.setMaxLines(2);tile.addView(sub,new LinearLayout.LayoutParams(-1,-2));}
     tile.setContentDescription(names[i]+(subs==null?"":"，"+subs[i]));tile.setFocusable(true);tile.setClickable(true);tile.setOnClickListener(v->actions[i].run());
    }
   }
