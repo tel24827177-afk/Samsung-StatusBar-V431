@@ -637,18 +637,18 @@ final class ShadeTextGradient {
  private void rebindLocked(){
   if(!allowed()||!locked())return;
   lockedRebuilds++;lastLockedGeometry=displayGeometry;
-  lockedRebindUntil=SystemClock.uptimeMillis()+14000L;rotationQuietUntil=SystemClock.uptimeMillis()+450L;stableHeaderKey="";stableHeaderAt=0;int token=++lockRebindGeneration;
+  lockedRebindUntil=SystemClock.uptimeMillis()+14000L;rotationQuietUntil=SystemClock.uptimeMillis()+200L;stableHeaderKey="";stableHeaderAt=0;int token=++lockRebindGeneration;
   glyphCache.clear();resetVisit();clear();handler.removeCallbacks(checkTask);scheduled=false;
-  schedule(180);
-  for(long delay:new long[]{450,900,1600,2800,4200,6200,8200,10500,13200})handler.postDelayed(()->{if(token==lockRebindGeneration&&allowed()&&locked())schedule(0);},delay);
+  schedule(65);
+  for(long delay:new long[]{200,350,600,1000,1600,2800,4200,6200,8200,10500,13200})handler.postDelayed(()->{if(token==lockRebindGeneration&&allowed()&&locked())schedule(0);},delay);
  }
  void displayChanged(){
   if(closed||!prefs.getBoolean(ENABLE,false))return;
   String next=currentGeometry();if(next.isEmpty()||next.equals(displayGeometry))return;
-  driftEnd("顯示幾何變更");displayGeometry=next;rotationQuietUntil=SystemClock.uptimeMillis()+450L;stableHeaderKey="";stableHeaderAt=0;int generation=++displayGeneration;
+  driftEnd("顯示幾何變更");displayGeometry=next;rotationQuietUntil=SystemClock.uptimeMillis()+200L;stableHeaderKey="";stableHeaderAt=0;int generation=++displayGeneration;
   handler.removeCallbacks(checkTask);scheduled=false;resetVisit();clear();glyphCache.clear();emptyPanelChecks=0;
   recoverUntil=SystemClock.uptimeMillis()+8000L;
-  if(allowed()){if(locked())rebindLocked();else schedule(120);}
+  if(allowed()){if(locked())rebindLocked();else schedule(65);}
   for(long delay:new long[]{400L,900L,1800L,3200L,5200L,7400L})handler.postDelayed(()->{if(generation==displayGeneration&&allowed())schedule(0);},delay);
  }
  private long lastPixelRequest;
@@ -747,7 +747,7 @@ final class ShadeTextGradient {
   this.service=service;this.prefs=prefs;wm=service.getSystemService(WindowManager.class);
   keyguard=service.getSystemService(KeyguardManager.class);power=service.getSystemService(PowerManager.class);lastReset=prefs.getInt("shade_text_pixel_reset",0);loadNativeDigits();loadCoverGlyphs();loadDateMasks();
  }
- void refresh(){if(closed)return;if(!prefs.getBoolean(ENABLE,false)){hide();return;}schedule(80);}
+ void refresh(){if(closed)return;if(!prefs.getBoolean(ENABLE,false)){hide();return;}schedule(25);}
   private boolean sameLiveHeader(Label l,Target t){return l.kind==t.kind&&l.quick==t.quick&&l.inner==t.inner&&l.windowId==t.windowId&&l.createdLocked==locked()&&l.geometryAtCreation.equals(displayGeometry);}
   private boolean trackable(Collection<Target> targets){
    if(targets.size()!=views.size()||targets.isEmpty())return false;
@@ -1013,7 +1013,7 @@ final class ShadeTextGradient {
     }
     if(!next.equals(stableHeaderKey)){
      stableHeaderKey=next;stableHeaderAt=now;
-      if(!trackable(unique.values())){clear();schedule(150);return;}
+      if(!trackable(unique.values())){clear();schedule(75);return;}
       lastLiveMove=now;
     }
     if(lockedNow&&now-stableHeaderAt<700L){
@@ -1021,7 +1021,7 @@ final class ShadeTextGradient {
       for(Target t:unique.values())if(compressedHeader(t)){clipped=true;break;}
       if(clipped){compressedRejects++;clear();schedule(150);return;}
      }
-     if(now-stableHeaderAt<150L&&!trackable(unique.values())){schedule(150);return;}
+     if(now-stableHeaderAt<75L&&!trackable(unique.values())){schedule(75);return;}
     render.clear();render.addAll(unique.values());q=0;n=0;
     for(Target t:render){if(t.quick)q++;else n++;}
    }
@@ -1148,10 +1148,10 @@ final class ShadeTextGradient {
    if(!lockedNow)requestPixel(render);
    if(headerCount>0||!render.isEmpty()){
     emptyPanelChecks=0;
-    if(partialInner&&partialHeaderChecks++<12)schedule(150);
-    else{if(!partialInner)partialHeaderChecks=0;long now=SystemClock.uptimeMillis();schedule(now<recoverUntil||now<lockedRebindUntil||now-lastLiveMove<1800L?150:lockedNow?250:500);}
+    if(partialInner&&partialHeaderChecks++<12)schedule(100);
+    else{if(!partialInner)partialHeaderChecks=0;long now=SystemClock.uptimeMillis();schedule(now<recoverUntil||now<lockedRebindUntil||now-lastLiveMove<1800L?100:lockedNow?250:300);}
    }
-   else if(SystemClock.uptimeMillis()<recoverUntil||(lockedNow&&SystemClock.uptimeMillis()<lockedRebindUntil)||!panelVisit.isEmpty()||(activePanel&&(lockedNow||emptyPanelChecks++<6)))schedule(lockedNow?500:350);
+   else if(SystemClock.uptimeMillis()<recoverUntil||(lockedNow&&SystemClock.uptimeMillis()<lockedRebindUntil)||!panelVisit.isEmpty()||(activePanel&&(lockedNow||emptyPanelChecks++<6)))schedule(lockedNow?180:150);
    else if(!activePanel)emptyPanelChecks=0;
   }catch(RuntimeException ex){clear();pixelStatus("面板辨識失敗："+ex.getClass().getSimpleName());if(SystemClock.uptimeMillis()<recoverUntil)schedule(350);}
  }
@@ -1205,8 +1205,8 @@ final class ShadeTextGradient {
    if(compressedHeader(t)){
     compressedRejects++;rejectIndependent(t,"縮小過渡");schedule(150);continue;
    }
-   if(age<150L&&!individuallyTrackable(t)){
-    rejectIndependent(t,"等待個別座標穩定");schedule(150);continue;
+   if(age<75L&&!individuallyTrackable(t)){
+    rejectIndependent(t,"等待個別座標穩定");schedule(75);continue;
    }
    ready.add(t);
   }
@@ -1829,7 +1829,7 @@ final class ShadeTextGradient {
        }
       }
       pixelStatus(panelName(wanted.get(0).inner,wanted.get(0).quick,false)+" "+count+"/"+wanted.size()+" 個像素輪廓成功。"+details.toString());
-      schedule(350);
+      schedule(25);
       for(Label v:views)v.invalidate();
      }catch(RuntimeException|OutOfMemoryError e){pixelStatus("像素辨識未完成，沿用字元定位");}
      finally{if(copy!=null)copy.recycle();if(hw!=null)hw.recycle();buffer.close();if(serial==pixelSerial)pixelBusy=false;}
