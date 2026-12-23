@@ -37,9 +37,32 @@ final class PanelLiveColors {
  private final int[] movingSeen274=new int[3],movingLive274=new int[3];
  private int marqueePixels275=0,marqueeReject275=0,mediaPixel275=0,secureLine275=0,bottomClip275=0;
  private long movingMinute275=-1,movingLast275=0;private int movingRounds275=0;
- private static final long MARQUEE_TTL275=1400, MOVING_TTL280=180, MOVING_SAMPLE_GAP280=400;
+ private static final long MARQUEE_TTL275=2200, MOVING_TTL280=420, MOVING_SAMPLE_GAP280=350;
  private int movingAccepted280=0, movingUnverified280=0, lockedNoCoordinates280=0;
  private final HashMap<String,Float> marqueeVelocity280=new HashMap<>();
+ // TEST281: per-role stable learning, separate from transient live masks.
+ private final LinkedHashMap<String,Ink> settled281=new LinkedHashMap<>();
+ private final HashMap<String,Long> stableSince281=new HashMap<>(), lockSince281=new HashMap<>();
+ private final HashSet<String> lockSeen281=new HashSet<>();
+ private final int[] learned281=new int[3], lockRestored281=new int[3], liveDraw281=new int[3];
+ private static final long SETTLE281=2500, LOCK_SETTLE281=22000, LOCK_CACHE_AGE281=1800000;
+ private static boolean lockReady281(long now,long first,long learned){return now>=first&&now-first>=LOCK_SETTLE281&&now>=learned&&now-learned<=LOCK_CACHE_AGE281;}
+ private static float predicted281(float velocity,long age){return velocity*Math.max(0,Math.min(MOVING_TTL280,age));}
+ private String settledKey281(String role,Rect r){return directionKey273()+"|"+service.getResources().getDisplayMetrics().densityDpi+"|"+service.getResources().getConfiguration().fontScale+"|"+service.getResources().getConfiguration().getLocales().toLanguageTags()+"|"+role+"|"+r.width()+"x"+r.height();}
+ private void clearLock281(){lockSince281.clear();lockSeen281.clear();}
+ private void learnSettled281(Target t,Ink ink){
+  int i=movingIndex274(t.maskId.substring("marquee275:".length()));if(i<0)return;
+  String key=settledKey281(t.maskId,t.box);settled281.put(key,ink);learned281[i]++;
+  while(settled281.size()>36)settled281.remove(settled281.keySet().iterator().next());
+ }
+ private void lockedMarquee281(Scan s,String role,Rect r){
+  if(!nativeDisplayEnabled()||!keyguard.isKeyguardLocked()||!movingTitle(role)||r.width()<dp(20)||r.width()>dp(150)||r.height()<dp(12)||r.height()>dp(35))return;
+  for(Target t:s.targets)if(t.marquee&&Rect.intersects(t.box,r))return;
+  // Never capture the lockscreen. Only a previously verified same-layout stationary mask.
+  // The stop time is estimated; if the label moves/rebuilds, restart the wait.
+  Target t=nativeTarget("marquee275:"+role,r,0,true);t.marquee=true;t.lockCandidate281=true;s.targets.add(t);
+ }
+
  private static final long PANEL_SCAN_GAP276=240, LIVE_SAMPLE_GAP276=1000;
  private long lastPanelCheck276=0;
  private int stableMarquee276=0,movingDeferred276=0;
@@ -74,7 +97,7 @@ final class PanelLiveColors {
  private static final Set<String> PRIVATE_BRANCH=new HashSet<>(Arrays.asList("notification_row","expandable_notification_row","notification_content","notification_content_view","notification_main_column","notification_children_container","notification_template","notification_title","notification_text","message_text","media_metadata","media_metadata_container"));
  PanelLiveColors(AccessibilityService s,SharedPreferences p){service=s;prefs=p;wm=s.getSystemService(WindowManager.class);power=s.getSystemService(PowerManager.class);keyguard=s.getSystemService(KeyguardManager.class);}
  void refresh(){if(closed)return;if(!allowed()){hide();return;}emptyChecks=0;schedule(35);}
- void onScroll(){if(closed||!allowed())return;scrolling=true;if(layer!=null){layer.targets=Collections.emptyList();layer.invalidate();}clearInk();schedule(16);}
+ void onScroll(){if(closed||!allowed())return;scrolling=true;clearLock281();if(layer!=null){layer.targets=Collections.emptyList();layer.invalidate();}clearInk();schedule(16);}
  private void schedule(long delay){if(closed)return;long now=SystemClock.uptimeMillis();long at=Math.max(now+delay,lastPanelCheck276+PANEL_SCAN_GAP276);delay=Math.max(0,at-now);if(scheduled&&nextScanAt<=at)return;if(scheduled)h.removeCallbacks(task);scheduled=true;nextScanAt=at;h.postDelayed(task,delay);}
  void geometryChanged(){String next=geometryKey();int turn=rotation273();if(!next.equals(geometry)||turn!=rotation273){geometry=next;rotation273=turn;rebuilt273++;hide();pixelRounds=0;lastPixel=0;}refresh();}
  private int rotation273(){try{return wm.getDefaultDisplay().getRotation();}catch(RuntimeException e){return -1;}}
@@ -83,8 +106,8 @@ final class PanelLiveColors {
  private static boolean wideCover273(Rect screen){return screen.width()>screen.height()*1.6f;}
  private static boolean movingLayout273(Rect screen){return screen.width()>screen.height()||Math.min(screen.width(),screen.height())/(float)Math.max(screen.width(),screen.height())>=.70f;}
  private String geometryKey(){if(wm==null)return "";try{Rect r=Build.VERSION.SDK_INT>=30?wm.getCurrentWindowMetrics().getBounds():new Rect(0,0,service.getResources().getDisplayMetrics().widthPixels,service.getResources().getDisplayMetrics().heightPixels);return r.toShortString()+":"+service.getResources().getConfiguration().orientation;}catch(RuntimeException e){return "";}}
- void hide(){panelWasVisible=false;fastUntil=0;clearInk();h.removeCallbacks(task);scheduled=false;if(layer!=null){layer.targets=Collections.emptyList();try{wm.removeViewImmediate(layer);}catch(RuntimeException ignored){}layer=null;}}
- void close(){closed=true;hide();tileMasks.clear();sharedTileInk.clear();}
+ void hide(){clearLock281();panelWasVisible=false;fastUntil=0;clearInk();h.removeCallbacks(task);scheduled=false;if(layer!=null){layer.targets=Collections.emptyList();try{wm.removeViewImmediate(layer);}catch(RuntimeException ignored){}layer=null;}}
+ void close(){closed=true;hide();tileMasks.clear();sharedTileInk.clear();settled281.clear();}
  private boolean allowed(){return !closed&&prefs.getBoolean(ENABLE,false)&&wm!=null&&power!=null&&power.isInteractive()&&keyguard!=null&&(!keyguard.isKeyguardLocked()||prefs.getBoolean(PREFIX+"lock",false));}
  private int dp(float v){return Math.round(v*service.getResources().getDisplayMetrics().density);}
  private static boolean sys(AccessibilityNodeInfo n){return n!=null&&"com.android.systemui".contentEquals(n.getPackageName()==null?"":n.getPackageName());}
@@ -139,7 +162,7 @@ final class PanelLiveColors {
  }
  private static final class Target{
   final String text;final Rect box;final RectF[] chars;final int icon;final boolean notice;
-  String maskId="",maskKey="",tileKey="";final long observedAt=SystemClock.uptimeMillis();boolean maskOnly=false,virtual=false,marquee=false,bundled=false;int clipTop=Integer.MIN_VALUE,clipBottom=Integer.MAX_VALUE;boolean livePixels275=false;long maskAt275=0;long ttl280=MARQUEE_TTL275;float velocity280=0;Bitmap mask;
+  String maskId="",maskKey="",tileKey="";final long observedAt=SystemClock.uptimeMillis();boolean maskOnly=false,virtual=false,marquee=false,bundled=false;int clipTop=Integer.MIN_VALUE,clipBottom=Integer.MAX_VALUE;boolean livePixels275=false,lockCandidate281=false;long maskAt275=0;long ttl280=MARQUEE_TTL275;float velocity280=0;Bitmap mask;
   Target(String t,Rect b,RectF[] c,int i,boolean n){text=t;box=new Rect(b);chars=c;icon=i;notice=n;}
  }
  private static final class Slot{
@@ -492,7 +515,7 @@ final class PanelLiveColors {
   }catch(IOException|RuntimeException ignored){}finally{tmp.delete();}
  }
  private void clearDiskInk(){File[] entries=diskFolder().listFiles();if(entries!=null)for(File f:entries)f.delete();diskMisses.clear();}
- private void clearInk(){pixelSerial++;pixelBusy=false;masks.clear();marqueeProbe276.clear();marqueeStable277.clear();marqueeVelocity280.clear();liveMaskKeys.clear();}
+ private void clearInk(){pixelSerial++;pixelBusy=false;masks.clear();marqueeProbe276.clear();marqueeStable277.clear();marqueeVelocity280.clear();stableSince281.clear();liveMaskKeys.clear();}
  private Target nativeTarget(String id,Rect r,int icon,boolean only){
   Target t=new Target("",r,null,icon,false);t.maskId=id;t.maskOnly=only;return t;
  }
@@ -666,6 +689,12 @@ final class PanelLiveColors {
     if(score+dp(3)<best){best=score;match=icon;ambiguous=false;}else if(Math.abs(score-best)<=dp(3))ambiguous=true;
    }
    if(value.isEmpty()&&match!=null&&!ambiguous)value=tileCaption(match.id,secondary);
+   if(value.isEmpty()&&!secondary&&label.state.equals("card")){
+    String found="";for(Slot sub:s.labelSlots){Rect b=sub.bounds;if(!sub.id.equals("app_label")||Math.abs(b.left-r.left)>dp(6)||b.top<r.bottom-dp(3)||b.top>r.bottom+dp(10))continue;
+     String role=Arrays.asList("裝置操控","裝置控制","Device control").contains(sub.caption)?"SmartThings":Arrays.asList("螢幕鏡射","Screen mirroring").contains(sub.caption)?"Smart View":"";
+     if(!role.isEmpty()){if(!found.isEmpty()&&!found.equals(role)){found="";break;}found=role;}}
+    value=found;
+   }
    if(secondary&&fixedSubtitle278(value)&&(label.state.equals("card")||match!=null&&!ambiguous)){addSubtitle278(s,value,r);continue;}
    if(!secondary&&value.equals("模式")&&match!=null&&!ambiguous&&match.id.equals("TileIcon: LifestyleMode")){
     addMode271(s,r);continue;
@@ -679,7 +708,7 @@ final class PanelLiveColors {
    boolean marquee=movingLayout273(wm.getCurrentWindowMetrics().getBounds())&&!secondary&&movingTitle(value);
    if(marquee){
     // An unobservable moving label must never use a static overlay on the lockscreen.
-    if(!locked&&nativeEnabled())addMovingPixels275(s,value,r);
+    if(!locked&&nativeEnabled())addMovingPixels275(s,value,r);else if(locked)lockedMarquee281(s,value,r);
     decision(s,label.id,"View",r,"跑馬燈／即時像素備援，無有效畫面時保留原廠");continue;
    }
    boolean sample=!locked&&nativeEnabled()&&!s.notice&&(!secondary||!value.isEmpty()||label.state.equals("card"));
@@ -916,14 +945,14 @@ final class PanelLiveColors {
     if(wideEmpty274&&emptyNotice(value))wideFooter274++;
     boolean partialMoving272=false;
     if(!inFooter&&!id.equals("app_label")&&movingLayout273(screen)&&!value.isEmpty()&&!movingTitle(value)&&
-      (id.equals("tile_label")||id.equals("qs_tile_label")||id.equals("tile_text")||id.equals("smart_view_text")||id.equals("smart_view_label")||id.equals("smartthings_text")||id.equals("smartthings_label"))){
+      (id.equals("tile_label")||id.equals("qs_tile_label")||id.equals("tile_text")||id.equals("smart_view_text")||id.equals("smart_view_label")||id.equals("smartthings_text")||id.equals("smartthings_label")||id.equals("device_control_text")||id.equals("device_control_label"))){
      String role=marqueeRole272(node,r);
      if(validMarqueePart272(role,value)){
       partialMoving272=true;
       if(addMarquee274(s,node,role,r))decision(s,id,cls,r,"跑馬燈實際可見片段／即時字元");
      }
     }
-    if(value.isEmpty()&&(id.equals("tile_label")||id.equals("qs_tile_label")||id.equals("tile_text")||id.equals("app_label")||id.equals("smart_view_text")||id.equals("smart_view_label")||id.equals("smartthings_text")||id.equals("smartthings_label"))&&r.height()>=dp(10)&&r.height()<=dp(42)){
+    if(value.isEmpty()&&(id.equals("tile_label")||id.equals("qs_tile_label")||id.equals("tile_text")||id.equals("app_label")||id.equals("smart_view_text")||id.equals("smart_view_label")||id.equals("smartthings_text")||id.equals("smartthings_label")||id.equals("device_control_text")||id.equals("device_control_label"))&&r.height()>=dp(10)&&r.height()<=dp(42)){
      String hint=knownCaption(node.getContentDescription());if(hint.isEmpty())hint=parentCaption(node,r,id.equals("app_label"));
      if(hint.isEmpty()&&!id.equals("app_label")){hint=cardHint(node.getContentDescription());if(hint.isEmpty())hint=marqueeRole272(node,r);}
      if(id.equals("app_label")){String state=torchSubtitle(node,r);if(!state.isEmpty())hint=state;}
@@ -984,7 +1013,7 @@ final class PanelLiveColors {
  }
  private String marqueeRole272(AccessibilityNodeInfo n,Rect box){
   String key=id(n);if(key.equals("smart_view_text")||key.equals("smart_view_label"))return "Smart View";
-  if(key.equals("smartthings_text")||key.equals("smartthings_label"))return "SmartThings";
+  if(key.equals("smartthings_text")||key.equals("smartthings_label")||key.equals("device_control_text")||key.equals("device_control_label"))return "SmartThings";
   String role=cardHint(n.getContentDescription());if(role.isEmpty())role=parentCaption(n,box,false);return movingTitle(role)?role:"";
  }
  static boolean validMarqueePart272(String role,String part){
@@ -999,7 +1028,7 @@ final class PanelLiveColors {
   s.movingPending274=true;
   // Real moving pixels, never a frozen copy of the whole caption. Unlocked only.
   if(nativeEnabled())addMovingPixels275(s,role,box);
-  else if(keyguard.isKeyguardLocked())lockedNoCoordinates280++;
+  else if(keyguard.isKeyguardLocked()){lockedNoCoordinates280++;lockedMarquee281(s,role,box);}
   return false;
  }
  private void addMovingPixels275(Scan s,String role,Rect r){
@@ -1015,6 +1044,7 @@ final class PanelLiveColors {
   if(value.equals(role)||validMarqueePart272(role,value)){
    RectF[] chars=characters(node,value,box,true);
    if(chars!=null){
+    s.targets.removeIf(old->old.lockCandidate281&&Rect.intersects(old.box,box));
     for(Target old:s.targets)if(old.marquee&&Rect.intersects(old.box,box))return true;
     Target t=new Target(value,box,chars,0,false);t.marquee=true;s.targets.add(t);s.candidates++;marqueeLive271++;if(!value.equals(role))marqueePartial272++;return true;
    }
@@ -1151,7 +1181,7 @@ final class PanelLiveColors {
   if(footerMinute!=minute){footerMinute=minute;footerRounds=0;}
   boolean liveRequest=wanted.stream().anyMatch(t->t.livePixels275);
   if(movingMinute275!=minute){movingMinute275=minute;movingRounds275=0;}
-  if(liveRequest&&movingRounds275>=60){wanted.removeIf(t->t.livePixels275);liveRequest=false;if(wanted.isEmpty())return;}
+  if(liveRequest&&movingRounds275>=100){wanted.removeIf(t->t.livePixels275);liveRequest=false;if(wanted.isEmpty())return;}
   // During opening/rotation, let the existing clock/date engine settle before live capture.
   if(liveRequest&&now<fastUntil){wanted.removeIf(t->t.livePixels275);liveRequest=false;if(wanted.isEmpty())return;}
   // Faster only for unresolved allowlisted marquee labels; stationary text/media retain existing cadence.
@@ -1161,9 +1191,9 @@ final class PanelLiveColors {
   if(footerRequest){if(footerRounds>=3||now-footerLastPixel<1200)return;footerRounds++;footerLastPixel=now;}
   else if(!liveRequest){if(pixelRounds>=12)return;pixelRounds++;}
   final int serial=++pixelSerial;final String g=geometry;final int turn=rotation273();pixelBusy=true;lastPixel=now;
-  h.postDelayed(()->{if(pixelSerial==serial&&pixelBusy){pixelBusy=false;pixelSerial++;for(Target t:wanted)if(t.marquee)dropMarquee280(t.maskKey);pixelStatus="像素取樣逾時";}},1800);
+  h.postDelayed(()->{if(pixelSerial==serial&&pixelBusy){pixelBusy=false;pixelSerial++;pixelStatus="像素取樣逾時";}},1800);
   try{service.takeScreenshotOfWindow(window,service.getMainExecutor(),new AccessibilityService.TakeScreenshotCallback(){
-   @Override public void onFailure(int code){if(pixelSerial==serial){pixelBusy=false;for(Target t:wanted)if(t.marquee)dropMarquee280(t.maskKey);pixelStatus="視窗像素不可用 "+code;}}
+   @Override public void onFailure(int code){if(pixelSerial==serial){pixelBusy=false;pixelStatus="視窗像素不可用 "+code;}}
    @Override public void onSuccess(AccessibilityService.ScreenshotResult result){
     android.hardware.HardwareBuffer buffer=result.getHardwareBuffer();Bitmap hw=null;
     try{
@@ -1197,20 +1227,22 @@ final class PanelLiveColors {
          if(t.marquee){
           marqueePixels275++;
           long stamp=result.getTimestamp(),age=SystemClock.uptimeMillis()-stamp;
-          if(age<0||age>150){mask.recycle();dropMarquee280(t.maskKey);movingUnverified280++;continue;}
+          if(age<0||age>250){mask.recycle();movingUnverified280++;continue;}
           Ink current=new Ink(mask,stamp),probe=marqueeProbe276.put(t.maskKey,current);
           long elapsed=probe==null?0:stamp-probe.at;
-          if(probe==null||elapsed<=0||elapsed>2200){marqueeStable277.put(t.maskKey,0);marqueeVelocity280.remove(t.maskKey);masks.remove(t.maskKey);publishMarquee280(t.maskKey,null);movingDeferred276++;continue;}
+          if(probe==null||elapsed<=0||elapsed>2200){marqueeStable277.put(t.maskKey,0);stableSince281.remove(t.maskKey);marqueeVelocity280.remove(t.maskKey);masks.remove(t.maskKey);publishMarquee280(t.maskKey,null);movingDeferred276++;continue;}
           if(sameGlyph276(probe.bitmap,mask)){
            int streak=marqueeStable277.getOrDefault(t.maskKey,0)+1;marqueeStable277.put(t.maskKey,Math.min(3,streak));
            marqueeVelocity280.put(t.maskKey,0f);stableMarquee276++;
+           long since=stableSince281.computeIfAbsent(t.maskKey,k->probe.at);
+           if(streak>=3&&stamp-since>=SETTLE281)learnSettled281(t,current);
           }else{
-           marqueeStable277.put(t.maskKey,0);
+           marqueeStable277.put(t.maskKey,0);stableSince281.remove(t.maskKey);
            int shift=horizontalShift280(probe.bitmap,mask);
            if(shift==0){marqueeVelocity280.remove(t.maskKey);masks.remove(t.maskKey);publishMarquee280(t.maskKey,null);movingDeferred276++;movingUnverified280++;continue;}
            marqueeVelocity280.put(t.maskKey,shift/(float)elapsed);movingAccepted280++;
           }
-          masks.put(t.maskKey,current);publishMarquee280(t.maskKey,current);ok++;continue;
+          masks.put(t.maskKey,current);publishMarquee280(t.maskKey,current);int index=movingIndex274(t.maskId.substring("marquee275:".length()));if(index>=0)liveDraw281[index]++;ok++;continue;
          }else mediaPixel275++;
          masks.put(t.maskKey,new Ink(mask));ok++;continue;
         }
@@ -1218,7 +1250,7 @@ final class PanelLiveColors {
         Ink prior=t.tileKey.isEmpty()?masks.get(t.maskKey):cachedInk(t);
         if(t.icon>0&&(!fullCardMask(t.maskId,mask)||t.bundled&&!compatibleWithBundled(t,mask)||!t.bundled&&prior!=null&&!coverageCompatible(prior.bitmap,mask))){partialRejected++;mask.recycle();continue;}
         Ink ink=new Ink(mask);masks.put(t.maskKey,ink);if(!t.tileKey.isEmpty()){tileMasks.put(t.tileKey,ink);rememberShared(t,ink);saveInk(t,mask);}if(t.notice)footerSaved++;ok++;
-       }else if(t.livePixels275){masks.remove(t.maskKey);if(t.marquee){dropMarquee280(t.maskKey);marqueeReject275++;}}else if(t.icon>0)partialRejected++;
+       }else if(t.livePixels275){if(t.marquee){marqueeReject275++;stableSince281.remove(t.maskKey);marqueeStable277.remove(t.maskKey);marqueeProbe276.remove(t.maskKey);/* old mask expires naturally */}else masks.remove(t.maskKey);}else if(t.icon>0)partialRejected++;
      }
      while(masks.size()>96)masks.remove(masks.keySet().iterator().next());
      while(marqueeProbe276.size()>12)marqueeProbe276.remove(marqueeProbe276.keySet().iterator().next());
@@ -1241,7 +1273,7 @@ final class PanelLiveColors {
   for(Target t:layer.targets)if(t.marquee&&t.livePixels275&&key.equals(t.maskKey))attachMarquee280(t,ink);
   layer.invalidate();
  }
- private void dropMarquee280(String key){masks.remove(key);marqueeProbe276.remove(key);marqueeStable277.remove(key);marqueeVelocity280.remove(key);publishMarquee280(key,null);}
+ private void dropMarquee280(String key){masks.remove(key);marqueeProbe276.remove(key);marqueeStable277.remove(key);marqueeVelocity280.remove(key);stableSince281.remove(key);publishMarquee280(key,null);}
  // Compare only the extracted foreground alpha. Allow horizontal translation and clipping;
  // reject a weak or ambiguous match rather than painting a guessed moving string.
  private static int horizontalShift280(Bitmap a,Bitmap b){
@@ -1273,13 +1305,13 @@ final class PanelLiveColors {
  }
  // Fresh alpha only, never persisted. Moving captions may legitimately touch horizontal edges.
  private Bitmap liveMask275(Target t,int[] px,int w,int h){
-  int[] out=liveAlpha275(px,w,h,t.marquee);if(out==null)return null;
+  int[] out=liveAlpha275(px,w,h,t.marquee);if(out==null&&t.marquee){int[] alternate=fixedCaptionAlpha271(px,w,h,false);if(fixedCaptionComplete279(alternate,w,h))out=alternate;}if(out==null)return null;
   if(t.icon>0&&!mediaShape275(out,w,h,t.maskId.substring(t.maskId.lastIndexOf(':')+1)))return null;
   return Bitmap.createBitmap(out,w,h,Bitmap.Config.ARGB_8888);
  }
  static int[] liveAlpha275(int[] px,int w,int h,boolean moving){
   if(w<12||h<12||px.length!=w*h||w*h>50000)return null;
-  int pad=Math.max(2,h/10),count=0,minY=h,maxY=-1,minX=w,maxX=-1;int[] out=new int[px.length];
+  int pad=Math.max(2,moving?h/16:h/10),count=0,minY=h,maxY=-1,minX=w,maxX=-1;int[] out=new int[px.length];
   for(int x=0;x<w;x++){
    int top=0,bottom=0;for(int y=0;y<pad;y++){top+=minRgb(px[y*w+x]);bottom+=minRgb(px[(h-1-y)*w+x]);}top/=pad;bottom/=pad;
    if(Math.abs(top-bottom)>65)return null;
@@ -1533,10 +1565,10 @@ final class PanelLiveColors {
   lastPanelCheck276=SystemClock.uptimeMillis();scheduled=false;String nextGeometry=geometryKey();int turn=rotation273();boolean lockNow=keyguard!=null&&keyguard.isKeyguardLocked();
   if(!nextGeometry.equals(geometry)||turn!=rotation273||lockNow!=locked273){
    if(layer!=null){layer.targets=Collections.emptyList();layer.invalidate();}
-   clearInk();geometry=nextGeometry;rotation273=turn;locked273=lockNow;rebuilt273++;pixelRounds=0;lastPixel=0;fastUntil=SystemClock.uptimeMillis()+1800;
+   clearInk();clearLock281();geometry=nextGeometry;rotation273=turn;locked273=lockNow;rebuilt273++;pixelRounds=0;lastPixel=0;fastUntil=SystemClock.uptimeMillis()+1800;
   }
   if(!allowed()){hide();return;}
-  boolean locked=keyguard.isKeyguardLocked();if(!prefs.getBoolean(NATIVE,false)){tileMasks.clear();sharedTileInk.clear();clearDiskInk();}if(locked||!nativeEnabled())clearInk();ArrayList<Target> targets=new ArrayList<>(),wanted=new ArrayList<>();int sampleWindow=-1;Rect sampleBounds=null;liveMaskKeys.clear();LinkedHashSet<String> ids=new LinkedHashSet<>(),decisions=new LinkedHashSet<>();boolean panelSeen=false,quickSeen=false,noticeSeen=false,movingPending274=false;int skipped=0,visited=0,candidates=0,iconCandidates=0,fallback=0,visible=0,filtered=0,virtualLabels=0,customLabels=0,customIcons=0;
+  boolean locked=keyguard.isKeyguardLocked();lockSeen281.clear();if(!prefs.getBoolean(NATIVE,false)){tileMasks.clear();sharedTileInk.clear();settled281.clear();clearLock281();clearDiskInk();}if(locked||!nativeEnabled())clearInk();ArrayList<Target> targets=new ArrayList<>(),wanted=new ArrayList<>();int sampleWindow=-1;Rect sampleBounds=null;liveMaskKeys.clear();LinkedHashSet<String> ids=new LinkedHashSet<>(),decisions=new LinkedHashSet<>();boolean panelSeen=false,quickSeen=false,noticeSeen=false,movingPending274=false;int skipped=0,visited=0,candidates=0,iconCandidates=0,fallback=0,visible=0,filtered=0,virtualLabels=0,customLabels=0,customIcons=0;
   try{
    Rect screen=Build.VERSION.SDK_INT>=30?new Rect(wm.getCurrentWindowMetrics().getBounds()):new Rect(0,0,service.getResources().getDisplayMetrics().widthPixels,service.getResources().getDisplayMetrics().heightPixels);
    List<AccessibilityWindowInfo> windows=service.getWindows();int activeOther=Integer.MIN_VALUE;
@@ -1548,22 +1580,30 @@ final class PanelLiveColors {
     if(panel.top>screen.top+dp(96)||panel.width()<screen.width()*.30f||panel.height()<dp(160)||!screen.contains(panel))continue;
     AccessibilityNodeInfo root=w.getRoot();if(root==null)continue;Scan s=new Scan();
     try{if(!sys(root))continue;scan(root,screen,panel,s,false,false,false,locked,0);}finally{root.recycle();}
-    if(s.credential){hide();report="TEST280｜安全畫面：停止顯示\n本機輪廓還原："+diskHits+"｜本機輪廓保存："+diskWrites+(history.isEmpty()?"":"\n\n保留較完整紀錄：\n"+String.join("\n\n",history.values()));return;}
+    if(s.credential){hide();report="TEST281｜安全畫面：停止顯示\n本機輪廓還原："+diskHits+"｜本機輪廓保存："+diskWrites+(history.isEmpty()?"":"\n\n保留較完整紀錄：\n"+String.join("\n\n",history.values()));return;}
     if(!s.quick&&!s.notice)continue;
     boolean inner=Math.min(screen.width(),screen.height())>=dp(600);
     resolveCurrent(s,screen,panel,locked);movingPending274|=s.movingPending274;customLabels+=s.customLabels;customIcons+=s.customIcons;
      boolean sampleNotice=nativeEnabled()&&footerPanelSafe(s)&&(w.isActive()||w.isFocused());
      boolean sample=nativeEnabled()&&quickPanel273(s)&&(w.isActive()||w.isFocused());if(sample&&s.notice)mixedSamples273++;
     panelSeen=true;quickSeen|=s.quick;noticeSeen|=s.notice;skipped+=s.skipped;visited+=s.visited;candidates+=s.candidates;iconCandidates+=s.iconCandidates;fallback+=s.fallback;virtualLabels+=s.virtualLabels;visible+=s.visible;filtered+=s.filtered;ids.addAll(s.ids);decisions.addAll(s.decisions);
-    for(Target t:s.targets){if(outsideVisibleHeader(s,t)){clippedRejected++;continue;}if((t.notice&&!s.notice)||(!t.notice&&!s.quick&&!mediaSafe277(s,t)))continue;String prefix=t.notice?NOTICE:t.icon>0?ICON:TEXT;if(prefs.getInt(prefix+"mode",0)==0)continue;if(nativeDisplayEnabled()&&!t.bundled&&!t.tileKey.isEmpty()){Ink cached=cachedInk(t);if(cached!=null){t.mask=cached.bitmap;if(t.notice)footerHits++;}}if((sample&&quickTarget273(s,t)||sampleNotice&&footerSafe(s,t)||mediaSafe277(s,t)&&(w.isActive()||w.isFocused()))&&t.clipTop==Integer.MIN_VALUE&&t.clipBottom==Integer.MAX_VALUE&&(!t.bundled||preferNativeCard(t.maskId))&&!t.maskId.isEmpty()&&(sampleWindow<0||sampleWindow==w.getId())){sampleWindow=w.getId();sampleBounds=new Rect(panel);t.maskKey=sampleWindow+"|"+geometry+"|"+t.maskId+"|"+t.box.toShortString();liveMaskKeys.add(t.maskKey);Ink ink=masks.get(t.maskKey);if(t.livePixels275){if(t.marquee){if(ink!=null&&SystemClock.uptimeMillis()-ink.at<marqueeTtl280(t.maskKey))attachMarquee280(t,ink);}else if(ink!=null&&SystemClock.uptimeMillis()-ink.at<1500){t.mask=ink.bitmap;t.maskAt275=ink.at;}wanted.add(t);}else if(!t.tileKey.isEmpty()){Ink cached=cachedInk(t);if(cached!=null&&!t.bundled){t.mask=cached.bitmap;if(!t.notice&&t.icon>0&&SystemClock.uptimeMillis()-cached.at>=60000)wanted.add(t);}else if(cached==null||!t.notice&&t.icon>0&&SystemClock.uptimeMillis()-cached.at>=60000)wanted.add(t);}else if(t.marquee){wanted.add(t);}else if(ink!=null&&SystemClock.uptimeMillis()-ink.at<8000)t.mask=ink.bitmap;else wanted.add(t);}
+    for(Target t:s.targets){if(outsideVisibleHeader(s,t)){clippedRejected++;continue;}
+     if(t.lockCandidate281){
+      if(!locked||!s.quick||s.credential||!panel.contains(t.box)||t.clipTop!=Integer.MIN_VALUE||t.clipBottom!=Integer.MAX_VALUE||s.privateBounds.stream().anyMatch(b->Rect.intersects(b,t.box)))continue;
+      String key=settledKey281(t.maskId,t.box),anchor=w.getId()+"|"+key+"|"+t.box.toShortString();lockSeen281.add(anchor);
+      long now=SystemClock.uptimeMillis(),first=lockSince281.computeIfAbsent(anchor,k->now);Ink learned=settled281.get(key);
+      if(learned==null||!lockReady281(now,first,learned.at))continue;
+      t.mask=learned.bitmap;int index=movingIndex274(t.maskId.substring("marquee275:".length()));if(index>=0)lockRestored281[index]++;
+     }if((t.notice&&!s.notice)||(!t.notice&&!s.quick&&!mediaSafe277(s,t)))continue;String prefix=t.notice?NOTICE:t.icon>0?ICON:TEXT;if(prefs.getInt(prefix+"mode",0)==0)continue;if(nativeDisplayEnabled()&&!t.bundled&&!t.tileKey.isEmpty()){Ink cached=cachedInk(t);if(cached!=null){t.mask=cached.bitmap;if(t.notice)footerHits++;}}if((sample&&quickTarget273(s,t)||sampleNotice&&footerSafe(s,t)||mediaSafe277(s,t)&&(w.isActive()||w.isFocused()))&&t.clipTop==Integer.MIN_VALUE&&t.clipBottom==Integer.MAX_VALUE&&(!t.bundled||preferNativeCard(t.maskId))&&!t.maskId.isEmpty()&&(sampleWindow<0||sampleWindow==w.getId())){sampleWindow=w.getId();sampleBounds=new Rect(panel);t.maskKey=sampleWindow+"|"+geometry+"|"+t.maskId+"|"+t.box.toShortString();liveMaskKeys.add(t.maskKey);Ink ink=masks.get(t.maskKey);if(t.livePixels275){if(t.marquee){if(ink!=null&&SystemClock.uptimeMillis()-ink.at<marqueeTtl280(t.maskKey))attachMarquee280(t,ink);}else if(ink!=null&&SystemClock.uptimeMillis()-ink.at<1500){t.mask=ink.bitmap;t.maskAt275=ink.at;}wanted.add(t);}else if(!t.tileKey.isEmpty()){Ink cached=cachedInk(t);if(cached!=null&&!t.bundled){t.mask=cached.bitmap;if(!t.notice&&t.icon>0&&SystemClock.uptimeMillis()-cached.at>=60000)wanted.add(t);}else if(cached==null||!t.notice&&t.icon>0&&SystemClock.uptimeMillis()-cached.at>=60000)wanted.add(t);}else if(t.marquee){wanted.add(t);}else if(ink!=null&&SystemClock.uptimeMillis()-ink.at<8000)t.mask=ink.bitmap;else wanted.add(t);}
      if((t.maskOnly||nativeDisplayEnabled()&&t.icon>=1&&t.icon<=3)&&t.mask==null&&!(t.marquee&&t.livePixels275&&!t.maskKey.isEmpty()))continue;boolean duplicate=false;for(Target old:targets)if(old.icon==t.icon&&old.text.equals(t.text)&&Rect.intersects(old.box,t.box)){duplicate=true;break;}if(!duplicate&&targets.size()<96){
       if(t.mask!=null&&(t.maskId.startsWith("card-sub279:")||t.maskId.startsWith("idle-caption279:")))targets.removeIf(old->old.icon==0&&!old.notice&&!old.marquee&&Rect.intersects(old.box,t.box)&&old.maskId.startsWith("label:")&&old.text.equals(t.maskId.substring(t.maskId.indexOf(':')+1)));
       targets.add(t);if(!s.quick&&mediaSafe277(s,t))mediaNotice277++;
      }}
    }
+   lockSince281.keySet().retainAll(lockSeen281);
    if(sampleWindow>=0&&sampleBounds!=null){
-    if(wanted.stream().anyMatch(t->t.notice)&&(wanted.stream().allMatch(t->t.notice)||SystemClock.uptimeMillis()/1000%3==0)){wanted.removeIf(t->!t.notice);wanted.sort((a,b)->Boolean.compare(!emptyNotice(a.text),!emptyNotice(b.text)));}else{wanted.removeIf(t->t.notice);wanted.sort(Comparator.comparingInt(t->modeRole271(t.maskId)?0:t.maskId.startsWith("card-sub279:")||t.maskId.startsWith("idle-caption279:")?1:t.maskId.startsWith("media")?2:t.marquee?4:3));}
-    masks.keySet().retainAll(liveMaskKeys);marqueeProbe276.keySet().retainAll(liveMaskKeys);marqueeStable277.keySet().retainAll(liveMaskKeys);marqueeVelocity280.keySet().retainAll(liveMaskKeys);requestMasks(sampleWindow,sampleBounds,wanted);
+    if(wanted.stream().anyMatch(t->t.notice)&&(wanted.stream().allMatch(t->t.notice)||SystemClock.uptimeMillis()/1000%3==0)){wanted.removeIf(t->!t.notice);wanted.sort((a,b)->Boolean.compare(!emptyNotice(a.text),!emptyNotice(b.text)));}else{wanted.removeIf(t->t.notice);wanted.sort(Comparator.comparingInt(t->modeRole271(t.maskId)?0:t.maskId.startsWith("card-sub279:")||t.maskId.startsWith("idle-caption279:")?1:t.marquee?-1:t.maskId.startsWith("media")?2:3));}
+    masks.keySet().retainAll(liveMaskKeys);marqueeProbe276.keySet().retainAll(liveMaskKeys);marqueeStable277.keySet().retainAll(liveMaskKeys);marqueeVelocity280.keySet().retainAll(liveMaskKeys);stableSince281.keySet().retainAll(liveMaskKeys);requestMasks(sampleWindow,sampleBounds,wanted);
    }else if(!liveMaskKeys.isEmpty()||!masks.isEmpty()||pixelBusy)clearInk();
    if(panelSeen){
     String profile=(Math.min(screen.width(),screen.height())>=dp(600)?"內螢幕":"外螢幕")+"｜"+(locked?"鎖屏":"解鎖")+"｜"+direction273()+"｜"+(quickSeen&&noticeSeen?"混合面板":quickSeen?"快速設定":"通知面板");
@@ -1573,7 +1613,7 @@ final class PanelLiveColors {
      history.remove(profile);history.put(profile,record);historyScores.put(profile,score);
      while(history.size()>24){String first=history.keySet().iterator().next();history.remove(first);historyScores.remove(first);}
     }
-    mediaDrawn274+=(int)targets.stream().filter(t->(t.maskId.startsWith("media274:")||t.maskId.startsWith("media275:"))&&t.mask!=null).count();modeDrawn272+=(int)targets.stream().filter(t->modeRole271(t.maskId)&&t.mask!=null).count();long bundledNow=targets.stream().filter(t->t.bundled).count();bundledDraws+=bundledNow;StringBuilder combined=new StringBuilder("TEST280｜最近掃描（不含通知內容）\n第三方圖標候選：").append(customIcons).append("｜第三方文字候選：").append(customLabels).append("\n內建完整圖標：").append(bundledNow).append("｜累計繪製：").append(bundledDraws).append("\n本機輪廓還原：").append(diskHits).append("｜本機輪廓保存：").append(diskWrites).append("｜跨屏相容輪廓：").append(sharedHits).append("\n通知輪廓命中：").append(footerHits).append("｜通知局部取樣：").append(footerSaved).append("｜手電筒跑馬燈保守退回：").append(marqueeDeferred).append("｜跑馬燈現場字元：").append(marqueeLive271).append("｜安全資料夾輪廓命中：").append(secureRecovered271).append("｜模式獨立輪廓候選：").append(modeNative271).append("｜模式舊輪廓還原：").append(modeRestored272).append("｜模式新取樣：").append(modeSampled272).append("｜模式有效繪製：").append(modeDrawn272).append("｜跑馬燈可見片段：").append(marqueePartial272).append("\n方向／鎖屏重建：").append(rebuilt273).append("｜方向相容輪廓：").append(directionHits273).append("｜混合面板安全候選掃描：").append(mixedSamples273).append("｜裁切輪廓復用：").append(recoveredClips).append("\n半截輪廓拒絕：").append(partialRejected).append("｜滑動裁切：").append(clippedRejected).append("｜過期座標拒絕：").append(movedRejected).append("\nTEST280 橫向無通知候選：").append(wideFooter274).append("｜安全資料夾裁切復用候選：").append(secureClip274).append("｜媒體按鍵候選：").append(mediaCandidates274).append("｜媒體有效繪製：").append(mediaDrawn274).append("｜跑馬燈補查：").append(movingRetry274).append("\n跑馬燈即時定位（手電筒／Smart View／SmartThings）：").append(Arrays.toString(movingLive274)).append("／候選：").append(Arrays.toString(movingSeen274)).append("\nTEST280 即時跑馬像素：").append(marqueePixels275).append("｜拒絕：").append(marqueeReject275).append("｜穩定雙幀：").append(stableMarquee276).append("｜移動保留原廠：").append(movingDeferred276).append("｜移動追蹤命中：").append(movingAccepted280).append("｜移動輪廓未確認：").append(movingUnverified280).append("｜鎖屏無字元座標：").append(lockedNoCoordinates280).append("｜通知媒體繪製：").append(mediaNotice277).append("｜固定副標籤候選：").append(cardCaption278).append("｜媒體卡片候選：").append(cardMedia278).append("｜通知無媒體節點：").append(noticeWithoutMedia278).append("｜翻譯標籤語意還原：").append(translatorRecovered277).append("｜媒體現場輪廓：").append(mediaPixel275).append("｜安全資料夾行備援：").append(secureLine275).append("｜底部裁切候選：").append(bottomClip275).append('\n').append(record);
+    mediaDrawn274+=(int)targets.stream().filter(t->(t.maskId.startsWith("media274:")||t.maskId.startsWith("media275:"))&&t.mask!=null).count();modeDrawn272+=(int)targets.stream().filter(t->modeRole271(t.maskId)&&t.mask!=null).count();long bundledNow=targets.stream().filter(t->t.bundled).count();bundledDraws+=bundledNow;StringBuilder combined=new StringBuilder("TEST281｜最近掃描（不含通知內容）\n第三方圖標候選：").append(customIcons).append("｜第三方文字候選：").append(customLabels).append("\n內建完整圖標：").append(bundledNow).append("｜累計繪製：").append(bundledDraws).append("\n本機輪廓還原：").append(diskHits).append("｜本機輪廓保存：").append(diskWrites).append("｜跨屏相容輪廓：").append(sharedHits).append("\n通知輪廓命中：").append(footerHits).append("｜通知局部取樣：").append(footerSaved).append("｜手電筒跑馬燈保守退回：").append(marqueeDeferred).append("｜跑馬燈現場字元：").append(marqueeLive271).append("｜安全資料夾輪廓命中：").append(secureRecovered271).append("｜模式獨立輪廓候選：").append(modeNative271).append("｜模式舊輪廓還原：").append(modeRestored272).append("｜模式新取樣：").append(modeSampled272).append("｜模式有效繪製：").append(modeDrawn272).append("｜跑馬燈可見片段：").append(marqueePartial272).append("\n方向／鎖屏重建：").append(rebuilt273).append("｜方向相容輪廓：").append(directionHits273).append("｜混合面板安全候選掃描：").append(mixedSamples273).append("｜裁切輪廓復用：").append(recoveredClips).append("\n半截輪廓拒絕：").append(partialRejected).append("｜滑動裁切：").append(clippedRejected).append("｜過期座標拒絕：").append(movedRejected).append("\nTEST281 橫向無通知候選：").append(wideFooter274).append("｜安全資料夾裁切復用候選：").append(secureClip274).append("｜媒體按鍵候選：").append(mediaCandidates274).append("｜媒體有效繪製：").append(mediaDrawn274).append("｜跑馬燈補查：").append(movingRetry274).append("\n跑馬燈即時定位（手電筒／Smart View／SmartThings）：").append(Arrays.toString(movingLive274)).append("／候選：").append(Arrays.toString(movingSeen274)).append("\nTEST281 即時跑馬像素：").append(marqueePixels275).append("｜拒絕：").append(marqueeReject275).append("｜穩定雙幀：").append(stableMarquee276).append("｜移動保留原廠：").append(movingDeferred276).append("｜移動追蹤命中：").append(movingAccepted280).append("｜移動輪廓未確認：").append(movingUnverified280).append("｜鎖屏無字元座標：").append(lockedNoCoordinates280).append("｜分項即時繪製：").append(Arrays.toString(liveDraw281)).append("｜分項定格學習：").append(Arrays.toString(learned281)).append("｜分項鎖屏定格估計：").append(Arrays.toString(lockRestored281)).append("｜定格快取：").append(settled281.size()).append("｜通知媒體繪製：").append(mediaNotice277).append("｜固定副標籤候選：").append(cardCaption278).append("｜媒體卡片候選：").append(cardMedia278).append("｜通知無媒體節點：").append(noticeWithoutMedia278).append("｜翻譯標籤語意還原：").append(translatorRecovered277).append("｜媒體現場輪廓：").append(mediaPixel275).append("｜安全資料夾行備援：").append(secureLine275).append("｜底部裁切候選：").append(bottomClip275).append('\n').append(record);
     for(Map.Entry<String,String> entry:history.entrySet())if(!entry.getKey().equals(profile)||!entry.getValue().equals(record))combined.append("\n\n保留較完整紀錄：\n").append(entry.getValue());
     report=combined.toString();
    }
@@ -1583,7 +1623,8 @@ final class PanelLiveColors {
     layer.targets=targets;layer.invalidate();
    }
   }catch(RuntimeException e){hide();report="辨識中止：保留原廠顯示";return;}
-  if(panelSeen){if(!panelWasVisible)fastUntil=SystemClock.uptimeMillis()+1200;panelWasVisible=true;emptyChecks=0;if(movingPending274)movingRetry274++;schedule(scrolling||targets.stream().anyMatch(t->t.marquee)?100:SystemClock.uptimeMillis()<fastUntil?80:movingPending274&&movingRounds275<60?300:450);}else{panelWasVisible=false;if(++emptyChecks<3)schedule(350);}scrolling=false;
+  if(!panelSeen)clearLock281();
+  if(panelSeen){if(!panelWasVisible)fastUntil=SystemClock.uptimeMillis()+1200;panelWasVisible=true;emptyChecks=0;if(movingPending274)movingRetry274++;schedule(scrolling||targets.stream().anyMatch(t->t.marquee)?100:SystemClock.uptimeMillis()<fastUntil?80:movingPending274&&movingRounds275<100?300:450);}else{panelWasVisible=false;if(++emptyChecks<3)schedule(350);}scrolling=false;
  }
  static final class Style{
   final int mode,direction,opacity,fixed;final long period;final int[] colors;
@@ -1604,8 +1645,8 @@ final class PanelLiveColors {
   @Override protected void onDraw(Canvas c){
    super.onDraw(c);if(!allowed()||rotation273()!=rotation273||keyguard.isKeyguardLocked()!=locked273)return;getLocationOnScreen(loc);c.save();c.translate(-loc[0],-loc[1]);boolean animated=false;long now=SystemClock.uptimeMillis();
    Style text=new Style(prefs,TEXT),icons=new Style(prefs,ICON),notice=new Style(prefs,NOTICE);
-   for(Target t:targets){if(t.livePixels275&&(t.mask==null||now-t.maskAt275>(t.marquee?t.ttl280:1500)))continue;if(t.marquee&&!t.livePixels275&&now-t.observedAt>180)continue;if(t.marquee||t.livePixels275)animated=true;Style style=t.notice?notice:t.icon>0?icons:text;if(style.mode==0)continue;animated|=style.animated();RectF box=new RectF(t.box);c.save();c.clipRect(box);if(t.clipTop!=Integer.MIN_VALUE||t.clipBottom!=Integer.MAX_VALUE)c.clipRect(box.left,Math.max(box.top,t.clipTop),box.right,Math.min(box.bottom,t.clipBottom));
-    if(t.mask!=null){int save=c.saveLayer(box,null);p.setShader(null);p.setColor(Color.WHITE);p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setFilterBitmap(t.bundled);RectF inkBox=new RectF(box);if(t.marquee&&t.livePixels275&&t.ttl280==MOVING_TTL280){float dx=t.velocity280*Math.max(0,now-t.maskAt275);if(Math.abs(dx)>5){c.restoreToCount(save);c.restore();continue;}inkBox.offset(dx,0);}c.drawBitmap(t.mask,null,inkBox,p);style.paint(p,box,now);p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));c.drawRect(box,p);p.setXfermode(null);c.restoreToCount(save);c.restore();continue;}
+   for(Target t:targets){if(t.livePixels275&&(t.mask==null||now-t.maskAt275>(t.marquee?t.ttl280:1500)))continue;if(t.marquee&&!t.livePixels275&&now-t.observedAt>500)continue;if(t.marquee||t.livePixels275)animated=true;Style style=t.notice?notice:t.icon>0?icons:text;if(style.mode==0)continue;animated|=style.animated();RectF box=new RectF(t.box);c.save();c.clipRect(box);if(t.clipTop!=Integer.MIN_VALUE||t.clipBottom!=Integer.MAX_VALUE)c.clipRect(box.left,Math.max(box.top,t.clipTop),box.right,Math.min(box.bottom,t.clipBottom));
+    if(t.mask!=null){int save=c.saveLayer(box,null);p.setShader(null);p.setColor(Color.WHITE);p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setFilterBitmap(t.bundled);RectF inkBox=new RectF(box);if(t.marquee&&t.livePixels275&&t.ttl280==MOVING_TTL280){float dx=predicted281(t.velocity280,now-t.maskAt275);if(Math.abs(dx)>Math.min(24,box.width()*.15f)){c.restoreToCount(save);c.restore();continue;}inkBox.offset(dx,0);}c.drawBitmap(t.mask,null,inkBox,p);style.paint(p,box,now);p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));c.drawRect(box,p);p.setXfermode(null);c.restoreToCount(save);c.restore();continue;}
     if(t.icon>0){drawIcon(c,t,style,now);c.restore();continue;}
     if(t.notice&&t.chars!=null){drawFooter(c,t,style,now,box);c.restore();continue;}
     p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextAlign(Paint.Align.LEFT);p.setStyle(Paint.Style.FILL);
@@ -1616,7 +1657,7 @@ final class PanelLiveColors {
     for(int i=0;i<t.text.length();i++){RectF r=t.chars[i];if(r==null)continue;String glyph=t.text.substring(i,i+1);p.setShader(null);p.setTextSize(r.height()*.83f);Rect ink=new Rect();p.getTextBounds(glyph,0,glyph.length(),ink);if(ink.width()<=0||ink.height()<=0)continue;float sx=Math.min(1.25f,r.width()/ink.width());float x=r.centerX()-ink.exactCenterX()*sx,y=r.centerY()-ink.exactCenterY();style.paint(p,box,now);p.setTextScaleX(sx);p.setStyle(t.marquee?Paint.Style.FILL:Paint.Style.FILL_AND_STROKE);p.setStrokeWidth(t.marquee?0:dp(.45f));c.drawText(glyph,x,y,p);p.setTextScaleX(1);p.setStyle(Paint.Style.FILL);}
     c.restore();
    }
-   c.restore();p.setShader(null);if(animated&&!targets.isEmpty())postInvalidateDelayed(80);
+   c.restore();p.setShader(null);if(animated&&!targets.isEmpty())postInvalidateDelayed(targets.stream().anyMatch(t->t.marquee&&t.livePixels275&&t.velocity280!=0)?40:80);
   }
   // Footer uses a single text run, anchored to the current character advance bounds.
   private void drawFooter(Canvas c,Target t,Style style,long now,RectF box){
