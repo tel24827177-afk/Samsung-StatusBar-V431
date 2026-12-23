@@ -453,6 +453,7 @@ public class OverlayService extends AccessibilityService {
         }
     };
     private DisplayManager displayManager;
+    private String navigationConfig291="";
     private int lastDisplayWidth = -1;
     private int lastDisplayHeight = -1;
     private LinearLayout dateAndTime;
@@ -562,6 +563,7 @@ public class OverlayService extends AccessibilityService {
 
     @Override public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
+        refreshNavigationConfig291();
         if(shadeText!=null)shadeText.configurationChanged();
         if(panelLive!=null)panelLive.geometryChanged();
         resetShadeNav();
@@ -595,8 +597,19 @@ public class OverlayService extends AccessibilityService {
             getResources().getDisplayMetrics().heightPixels};
     }
 
+    private void refreshNavigationConfig291(){
+        Configuration c=getResources().getConfiguration();
+        String stamp=getResources().getDisplayMetrics().densityDpi+":"+c.fontScale+":"+(Build.VERSION.SDK_INT>=31?c.fontWeightAdjustment:0);
+        if(stamp.equals(navigationConfig291))return;
+        boolean changed=!navigationConfig291.isEmpty(); navigationConfig291=stamp;
+        if(!changed)return;
+        pixelCorrectionCache.clear();outerVerifiedWake.clear();outerVisibleAttemptWake.clear();pixelAttemptKey=null;pixelAttemptView=null;pixelAttemptCount=0;pixelRetryNeeded=false;pixelVisitGeneration++;
+        removeNavigationOverlay();
+    }
+
     private void checkDisplayGeometry() {
         if (!connected || overlay == null || !canRender()) return;
+        refreshNavigationConfig291();
         int[] dims = getScreenSize();
         if (dims[0] >= dp(600)) navigationSawWide = true;
         // Samsung's display-change callbacks can fire without the physical size
