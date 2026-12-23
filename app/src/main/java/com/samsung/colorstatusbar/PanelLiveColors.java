@@ -37,7 +37,12 @@ final class PanelLiveColors {
  private final int[] movingSeen274=new int[3],movingLive274=new int[3];
  private int marqueePixels275=0,marqueeReject275=0,mediaPixel275=0,secureLine275=0,bottomClip275=0;
  private long movingMinute275=-1,movingLast275=0;private int movingRounds275=0;
- private static final long MARQUEE_TTL275=180;
+ private static final long MARQUEE_TTL275=1400;
+ private static final long PANEL_SCAN_GAP276=240, LIVE_SAMPLE_GAP276=1000;
+ private long lastPanelCheck276=0;
+ private int stableMarquee276=0,movingDeferred276=0;
+ // Ephemeral probes only. A moving glyph must agree with the previous sample before drawing.
+ private final LinkedHashMap<String,Ink> marqueeProbe276=new LinkedHashMap<>();
  private int emptyChecks=0, partialRejected=0, clippedRejected=0, movedRejected=0, diskHits=0, diskWrites=0;private long bundledDraws=0;
  private final HashSet<String> diskMisses=new HashSet<>();
  private final HashMap<String,Bitmap> bundledGlyphs=new HashMap<>();
@@ -65,7 +70,7 @@ final class PanelLiveColors {
  PanelLiveColors(AccessibilityService s,SharedPreferences p){service=s;prefs=p;wm=s.getSystemService(WindowManager.class);power=s.getSystemService(PowerManager.class);keyguard=s.getSystemService(KeyguardManager.class);}
  void refresh(){if(closed)return;if(!allowed()){hide();return;}emptyChecks=0;schedule(35);}
  void onScroll(){if(closed||!allowed())return;scrolling=true;if(layer!=null){layer.targets=Collections.emptyList();layer.invalidate();}clearInk();schedule(16);}
- private void schedule(long delay){if(closed)return;long at=SystemClock.uptimeMillis()+delay;if(scheduled&&nextScanAt<=at)return;if(scheduled)h.removeCallbacks(task);scheduled=true;nextScanAt=at;h.postDelayed(task,delay);}
+ private void schedule(long delay){if(closed)return;long now=SystemClock.uptimeMillis();long at=Math.max(now+delay,lastPanelCheck276+PANEL_SCAN_GAP276);delay=Math.max(0,at-now);if(scheduled&&nextScanAt<=at)return;if(scheduled)h.removeCallbacks(task);scheduled=true;nextScanAt=at;h.postDelayed(task,delay);}
  void geometryChanged(){String next=geometryKey();int turn=rotation273();if(!next.equals(geometry)||turn!=rotation273){geometry=next;rotation273=turn;rebuilt273++;hide();pixelRounds=0;lastPixel=0;}refresh();}
  private int rotation273(){try{return wm.getDefaultDisplay().getRotation();}catch(RuntimeException e){return -1;}}
  private String direction273(){switch(rotation273()){case 1:return "橫向90°";case 3:return "橫向270°";case 2:return "倒直向";default:return "直向";}}
@@ -455,7 +460,7 @@ final class PanelLiveColors {
   }catch(IOException|RuntimeException ignored){}finally{tmp.delete();}
  }
  private void clearDiskInk(){File[] entries=diskFolder().listFiles();if(entries!=null)for(File f:entries)f.delete();diskMisses.clear();}
- private void clearInk(){pixelSerial++;pixelBusy=false;masks.clear();liveMaskKeys.clear();}
+ private void clearInk(){pixelSerial++;pixelBusy=false;masks.clear();marqueeProbe276.clear();liveMaskKeys.clear();}
  private Target nativeTarget(String id,Rect r,int icon,boolean only){
   Target t=new Target("",r,null,icon,false);t.maskId=id;t.maskOnly=only;return t;
  }
@@ -673,7 +678,7 @@ final class PanelLiveColors {
      for(int i=0;i<3;i++)mediaCrop275(s,panel,r,roles[i],r.left+Math.round(r.width()*xs[i]),cy,30);
     }else if(!idle&&r.width()>=dp(160)&&r.height()>=dp(110)){
      // Active portrait card: candidate only; no overlay without verified play/pause shape.
-     if(!wideCover273(screen))mediaCrop275(s,panel,r,"ActiveToggle",r.centerX(),r.top+Math.round(r.height()*.78f),30);
+     mediaCrop275(s,panel,r,"ActiveToggle",r.centerX(),r.top+Math.round(r.height()*.78f),30);
     }
     for(Slot a:s.auxAnchors)if(a.id.equals("media-output275")&&r.contains(a.bounds))mediaCrop275(s,panel,r,"Output",a.bounds.centerX(),a.bounds.centerY(),30);
    }
@@ -1028,8 +1033,10 @@ final class PanelLiveColors {
   if(footerMinute!=minute){footerMinute=minute;footerRounds=0;}
   boolean liveRequest=wanted.stream().anyMatch(t->t.livePixels275);
   if(movingMinute275!=minute){movingMinute275=minute;movingRounds275=0;}
-  if(liveRequest&&movingRounds275>=36){wanted.removeIf(t->t.livePixels275);liveRequest=false;if(wanted.isEmpty())return;}
-  if(now-lastPixel<(liveRequest?450:now<fastUntil?550:1000))return;
+  if(liveRequest&&movingRounds275>=60){wanted.removeIf(t->t.livePixels275);liveRequest=false;if(wanted.isEmpty())return;}
+  // During opening/rotation, let the existing clock/date engine settle before live capture.
+  if(liveRequest&&now<fastUntil){wanted.removeIf(t->t.livePixels275);liveRequest=false;if(wanted.isEmpty())return;}
+  if(now-lastPixel<(liveRequest?LIVE_SAMPLE_GAP276:now<fastUntil?550:1000))return;
   if(liveRequest)movingRounds275++;
   if(footerRequest){if(footerRounds>=3||now-footerLastPixel<1200)return;footerRounds++;footerLastPixel=now;}
   else if(!liveRequest){if(pixelRounds>=12)return;pixelRounds++;}
@@ -1065,14 +1072,22 @@ final class PanelLiveColors {
       boolean round=t.maskId.contains("AllShareCast")||t.maskId.contains("LifestyleMode")||t.maskId.contains("Aux_NearbyDevices")||t.maskId.contains("Aux_DeviceControl");
        Bitmap mask=(t.livePixels275||t.maskId.startsWith("media275:"))?liveMask275(t,px,b.width(),b.height()):t.icon>0?extractTileInk(px,b.width(),b.height(),round):t.notice?extractFooterInk(px,b.width(),b.height()):modeRole271(t.maskId)?extractMode271(px,b.width(),b.height()):extractInk(px,b.width(),b.height(),false);
        if(mask!=null){
-        if(t.livePixels275){masks.put(t.maskKey,new Ink(mask));if(t.marquee)marqueePixels275++;else mediaPixel275++;ok++;continue;}
+        if(t.livePixels275){
+         if(t.marquee){
+          marqueePixels275++;Ink probe=marqueeProbe276.put(t.maskKey,new Ink(mask));
+          if(probe==null||SystemClock.uptimeMillis()-probe.at>2200||!sameGlyph276(probe.bitmap,mask)){masks.remove(t.maskKey);movingDeferred276++;continue;}
+          stableMarquee276++;
+         }else mediaPixel275++;
+         masks.put(t.maskKey,new Ink(mask));ok++;continue;
+        }
         if(t.maskId.startsWith("media275:"))mediaPixel275++;if(modeRole271(t.maskId))modeSampled272++;
         Ink prior=t.tileKey.isEmpty()?masks.get(t.maskKey):cachedInk(t);
         if(t.icon>0&&(!fullCardMask(t.maskId,mask)||t.bundled&&!compatibleWithBundled(t,mask)||!t.bundled&&prior!=null&&!coverageCompatible(prior.bitmap,mask))){partialRejected++;mask.recycle();continue;}
         Ink ink=new Ink(mask);masks.put(t.maskKey,ink);if(!t.tileKey.isEmpty()){tileMasks.put(t.tileKey,ink);rememberShared(t,ink);saveInk(t,mask);}if(t.notice)footerSaved++;ok++;
-       }else if(t.livePixels275){masks.remove(t.maskKey);if(t.marquee)marqueeReject275++;}else if(t.icon>0)partialRejected++;
+       }else if(t.livePixels275){masks.remove(t.maskKey);if(t.marquee){marqueeProbe276.remove(t.maskKey);marqueeReject275++;}}else if(t.icon>0)partialRejected++;
      }
      while(masks.size()>96)masks.remove(masks.keySet().iterator().next());
+     while(marqueeProbe276.size()>12)marqueeProbe276.remove(marqueeProbe276.keySet().iterator().next());
      while(tileMasks.size()>320)tileMasks.remove(tileMasks.keySet().iterator().next());
      pixelStatus="原廠輪廓 "+ok+"/"+wanted.size()+"（解鎖快速設定／本機暫存）";
      schedule(30);
@@ -1080,6 +1095,13 @@ final class PanelLiveColors {
     finally{if(hw!=null)hw.recycle();buffer.close();if(pixelSerial==serial)pixelBusy=false;}
    }
   });}catch(RuntimeException e){pixelBusy=false;pixelStatus="像素取樣未支援";}
+ }
+ // Compare only verified glyph alpha, never store or compare underlying screen pixels.
+ private static boolean sameGlyph276(Bitmap a,Bitmap b){
+  int w=a.getWidth(),h=a.getHeight();if(w!=b.getWidth()||h!=b.getHeight()||w*h>50000)return false;
+  int[] x=new int[w*h],y=new int[w*h];a.getPixels(x,0,w,0,0,w,h);b.getPixels(y,0,w,0,0,w,h);
+  int union=0,different=0;for(int i=0;i<x.length;i++){boolean u=(x[i]>>>24)>=120,v=(y[i]>>>24)>=120;if(u||v)union++;if(u!=v)different++;}
+  return union>=10&&different*100<=union*5;
  }
  // Fresh alpha only, never persisted. Moving captions may legitimately touch horizontal edges.
  private Bitmap liveMask275(Target t,int[] px,int w,int h){
@@ -1318,7 +1340,7 @@ final class PanelLiveColors {
    addNativeIcons(s);
  }
  private void check(){
-  scheduled=false;String nextGeometry=geometryKey();int turn=rotation273();boolean lockNow=keyguard!=null&&keyguard.isKeyguardLocked();
+  lastPanelCheck276=SystemClock.uptimeMillis();scheduled=false;String nextGeometry=geometryKey();int turn=rotation273();boolean lockNow=keyguard!=null&&keyguard.isKeyguardLocked();
   if(!nextGeometry.equals(geometry)||turn!=rotation273||lockNow!=locked273){
    if(layer!=null){layer.targets=Collections.emptyList();layer.invalidate();}
    clearInk();geometry=nextGeometry;rotation273=turn;locked273=lockNow;rebuilt273++;pixelRounds=0;lastPixel=0;fastUntil=SystemClock.uptimeMillis()+1800;
@@ -1336,7 +1358,7 @@ final class PanelLiveColors {
     if(panel.top>screen.top+dp(96)||panel.width()<screen.width()*.30f||panel.height()<dp(160)||!screen.contains(panel))continue;
     AccessibilityNodeInfo root=w.getRoot();if(root==null)continue;Scan s=new Scan();
     try{if(!sys(root))continue;scan(root,screen,panel,s,false,false,false,locked,0);}finally{root.recycle();}
-    if(s.credential){hide();report="TEST275｜安全畫面：停止顯示\n本機輪廓還原："+diskHits+"｜本機輪廓保存："+diskWrites+(history.isEmpty()?"":"\n\n保留較完整紀錄：\n"+String.join("\n\n",history.values()));return;}
+    if(s.credential){hide();report="TEST276｜安全畫面：停止顯示\n本機輪廓還原："+diskHits+"｜本機輪廓保存："+diskWrites+(history.isEmpty()?"":"\n\n保留較完整紀錄：\n"+String.join("\n\n",history.values()));return;}
     if(!s.quick&&!s.notice)continue;
     boolean inner=Math.min(screen.width(),screen.height())>=dp(600);
     resolveCurrent(s,screen,panel,locked);movingPending274|=s.movingPending274;customLabels+=s.customLabels;customIcons+=s.customIcons;
@@ -1348,7 +1370,7 @@ final class PanelLiveColors {
    }
    if(sampleWindow>=0&&sampleBounds!=null){
     if(wanted.stream().anyMatch(t->t.notice)){wanted.removeIf(t->!t.notice);wanted.sort((a,b)->Boolean.compare(!emptyNotice(a.text),!emptyNotice(b.text)));}else wanted.sort((a,b)->Boolean.compare(!modeRole271(a.maskId),!modeRole271(b.maskId)));
-    masks.keySet().retainAll(liveMaskKeys);requestMasks(sampleWindow,sampleBounds,wanted);
+    masks.keySet().retainAll(liveMaskKeys);marqueeProbe276.keySet().retainAll(liveMaskKeys);requestMasks(sampleWindow,sampleBounds,wanted);
    }else if(!liveMaskKeys.isEmpty()||!masks.isEmpty()||pixelBusy)clearInk();
    if(panelSeen){
     String profile=(Math.min(screen.width(),screen.height())>=dp(600)?"內螢幕":"外螢幕")+"｜"+(locked?"鎖屏":"解鎖")+"｜"+direction273()+"｜"+(quickSeen&&noticeSeen?"混合面板":quickSeen?"快速設定":"通知面板");
@@ -1358,7 +1380,7 @@ final class PanelLiveColors {
      history.remove(profile);history.put(profile,record);historyScores.put(profile,score);
      while(history.size()>24){String first=history.keySet().iterator().next();history.remove(first);historyScores.remove(first);}
     }
-    mediaDrawn274+=(int)targets.stream().filter(t->(t.maskId.startsWith("media274:")||t.maskId.startsWith("media275:"))&&t.mask!=null).count();modeDrawn272+=(int)targets.stream().filter(t->modeRole271(t.maskId)&&t.mask!=null).count();long bundledNow=targets.stream().filter(t->t.bundled).count();bundledDraws+=bundledNow;StringBuilder combined=new StringBuilder("TEST275｜最近掃描（不含通知內容）\n第三方圖標候選：").append(customIcons).append("｜第三方文字候選：").append(customLabels).append("\n內建完整圖標：").append(bundledNow).append("｜累計繪製：").append(bundledDraws).append("\n本機輪廓還原：").append(diskHits).append("｜本機輪廓保存：").append(diskWrites).append("｜跨屏相容輪廓：").append(sharedHits).append("\n通知輪廓命中：").append(footerHits).append("｜通知局部取樣：").append(footerSaved).append("｜手電筒跑馬燈保守退回：").append(marqueeDeferred).append("｜跑馬燈現場字元：").append(marqueeLive271).append("｜安全資料夾輪廓命中：").append(secureRecovered271).append("｜模式獨立輪廓候選：").append(modeNative271).append("｜模式舊輪廓還原：").append(modeRestored272).append("｜模式新取樣：").append(modeSampled272).append("｜模式有效繪製：").append(modeDrawn272).append("｜跑馬燈可見片段：").append(marqueePartial272).append("\n方向／鎖屏重建：").append(rebuilt273).append("｜方向相容輪廓：").append(directionHits273).append("｜混合面板安全候選掃描：").append(mixedSamples273).append("｜裁切輪廓復用：").append(recoveredClips).append("\n半截輪廓拒絕：").append(partialRejected).append("｜滑動裁切：").append(clippedRejected).append("｜過期座標拒絕：").append(movedRejected).append("\nTEST275 橫向無通知候選：").append(wideFooter274).append("｜安全資料夾裁切復用候選：").append(secureClip274).append("｜媒體按鍵候選：").append(mediaCandidates274).append("｜媒體有效繪製：").append(mediaDrawn274).append("｜跑馬燈補查：").append(movingRetry274).append("\n跑馬燈即時定位（手電筒／Smart View／SmartThings）：").append(Arrays.toString(movingLive274)).append("／候選：").append(Arrays.toString(movingSeen274)).append("\nTEST275 即時跑馬像素：").append(marqueePixels275).append("｜拒絕：").append(marqueeReject275).append("｜媒體現場輪廓：").append(mediaPixel275).append("｜安全資料夾行備援：").append(secureLine275).append("｜底部裁切候選：").append(bottomClip275).append('\n').append(record);
+    mediaDrawn274+=(int)targets.stream().filter(t->(t.maskId.startsWith("media274:")||t.maskId.startsWith("media275:"))&&t.mask!=null).count();modeDrawn272+=(int)targets.stream().filter(t->modeRole271(t.maskId)&&t.mask!=null).count();long bundledNow=targets.stream().filter(t->t.bundled).count();bundledDraws+=bundledNow;StringBuilder combined=new StringBuilder("TEST276｜最近掃描（不含通知內容）\n第三方圖標候選：").append(customIcons).append("｜第三方文字候選：").append(customLabels).append("\n內建完整圖標：").append(bundledNow).append("｜累計繪製：").append(bundledDraws).append("\n本機輪廓還原：").append(diskHits).append("｜本機輪廓保存：").append(diskWrites).append("｜跨屏相容輪廓：").append(sharedHits).append("\n通知輪廓命中：").append(footerHits).append("｜通知局部取樣：").append(footerSaved).append("｜手電筒跑馬燈保守退回：").append(marqueeDeferred).append("｜跑馬燈現場字元：").append(marqueeLive271).append("｜安全資料夾輪廓命中：").append(secureRecovered271).append("｜模式獨立輪廓候選：").append(modeNative271).append("｜模式舊輪廓還原：").append(modeRestored272).append("｜模式新取樣：").append(modeSampled272).append("｜模式有效繪製：").append(modeDrawn272).append("｜跑馬燈可見片段：").append(marqueePartial272).append("\n方向／鎖屏重建：").append(rebuilt273).append("｜方向相容輪廓：").append(directionHits273).append("｜混合面板安全候選掃描：").append(mixedSamples273).append("｜裁切輪廓復用：").append(recoveredClips).append("\n半截輪廓拒絕：").append(partialRejected).append("｜滑動裁切：").append(clippedRejected).append("｜過期座標拒絕：").append(movedRejected).append("\nTEST276 橫向無通知候選：").append(wideFooter274).append("｜安全資料夾裁切復用候選：").append(secureClip274).append("｜媒體按鍵候選：").append(mediaCandidates274).append("｜媒體有效繪製：").append(mediaDrawn274).append("｜跑馬燈補查：").append(movingRetry274).append("\n跑馬燈即時定位（手電筒／Smart View／SmartThings）：").append(Arrays.toString(movingLive274)).append("／候選：").append(Arrays.toString(movingSeen274)).append("\nTEST276 即時跑馬像素：").append(marqueePixels275).append("｜拒絕：").append(marqueeReject275).append("｜穩定雙幀：").append(stableMarquee276).append("｜移動保留原廠：").append(movingDeferred276).append("｜媒體現場輪廓：").append(mediaPixel275).append("｜安全資料夾行備援：").append(secureLine275).append("｜底部裁切候選：").append(bottomClip275).append('\n').append(record);
     for(Map.Entry<String,String> entry:history.entrySet())if(!entry.getKey().equals(profile)||!entry.getValue().equals(record))combined.append("\n\n保留較完整紀錄：\n").append(entry.getValue());
     report=combined.toString();
    }
@@ -1368,7 +1390,7 @@ final class PanelLiveColors {
     layer.targets=targets;layer.invalidate();
    }
   }catch(RuntimeException e){hide();report="辨識中止：保留原廠顯示";return;}
-  if(panelSeen){if(!panelWasVisible)fastUntil=SystemClock.uptimeMillis()+1200;panelWasVisible=true;emptyChecks=0;if(movingPending274)movingRetry274++;schedule(scrolling||targets.stream().anyMatch(t->t.marquee)?100:SystemClock.uptimeMillis()<fastUntil?80:movingPending274&&movingRounds275<36?110:450);}else{panelWasVisible=false;if(++emptyChecks<3)schedule(350);}scrolling=false;
+  if(panelSeen){if(!panelWasVisible)fastUntil=SystemClock.uptimeMillis()+1200;panelWasVisible=true;emptyChecks=0;if(movingPending274)movingRetry274++;schedule(scrolling||targets.stream().anyMatch(t->t.marquee)?100:SystemClock.uptimeMillis()<fastUntil?80:movingPending274&&movingRounds275<60?300:450);}else{panelWasVisible=false;if(++emptyChecks<3)schedule(350);}scrolling=false;
  }
  static final class Style{
   final int mode,direction,opacity,fixed;final long period;final int[] colors;

@@ -1,7 +1,7 @@
-name: V4.31 TEST275 七彩高級設定＋七彩注音 TEST47 整合
+name: V4.31 TEST276 七彩高級設定＋七彩注音 TEST47 整合
 on:
   push:
-    branches: [test275-live-marquee-media]
+    branches: [test276-stable-panel-media]
     paths: ['.github/workflows/test221-native-glyph-recovery.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**', 'keyboard/**', 'settings.gradle', 'build.gradle', 'gradle.properties']
   workflow_dispatch:
 jobs:
@@ -122,7 +122,7 @@ jobs:
           python3 keyboard-source/tools/build_zhuyin.py "$RUNNER_TEMP/mcbopomofo" keyboard-source/app/src/main/assets
       - name: Verify TEST262 scope against TEST261
         run: git diff --exit-code 0365849164434dc6363742c3ab5f5963205e28fc HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
-      - name: Verify TEST275 against TEST268
+      - name: Verify TEST276 against TEST268
         run: git diff --exit-code 5f0b88422b3a8f675b33e6080e7fdfb4fa3bf458 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
       - name: Verify panel glyph scope against earlier baseline
         run: git diff --exit-code 8a216a5c31164f222bfe85ea646b09ac7c3f17f7 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
@@ -240,6 +240,7 @@ jobs:
           assert all(x not in live for x in ["takeScreenshot(","performAction(","dispatchGesture(","NotificationListenerService"])
           guards=["nativeEnabled()","!keyguard.isKeyguardLocked()","return s.quick&&!s.credential&&!s.tileIcons.isEmpty();","if(!quickPanel273(s)||t.notice||t.maskId.isEmpty())return false;","if(t.livePixels275){if(!nativeEnabled()||t.box.width()*t.box.height()>50000)return false;","if(t.marquee)return false;","if(t.maskId.startsWith(\"media-fixed275:\"))return fixedMediaCaption275(t.maskId.substring(\"media-fixed275:\".length()));","for(Rect b:s.privateBounds)if(Rect.intersects(b,t.box))return false;return true;","t.marquee=true;t.livePixels275=true;","for(Rect b:s.privateBounds)if(Rect.intersects(b,t.box))return false;","valid=footerSample?footerPanelSafe(scan):quickPanel273(scan);","footerSample?footerSafe(scan,t):quickTarget273(scan,t)","if(!freshTargets.contains(identity(t)))","takeScreenshotOfWindow","Bitmap.createBitmap(hw,b.left,b.top,b.width(),b.height())","buffer.close()","原廠像素","parentCaption","跑馬燈","if(!s.tileIcons.isEmpty())return false;"]
           assert all(x in live for x in guards), [x for x in guards if x not in live]
+          assert all(x in live for x in ["PANEL_SCAN_GAP276=240","LIVE_SAMPLE_GAP276=1000","MARQUEE_TTL275=1400","sameGlyph276(probe.bitmap,mask)","marqueeProbe276.clear()","movingRounds275>=60","if(liveRequest&&now<fastUntil)","mediaCrop275(s,panel,r,\"ActiveToggle\""])
           assert "if(!nativeEnabled()||pixelBusy||wanted.isEmpty())return;" in live
           assert "if(!freshTargets.contains(identity(t)))" in live
           assert "if(!s.tileIcons.isEmpty())return false;" in live
@@ -354,11 +355,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-275.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-275.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='678' versionName='4.31-TEST275'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-276.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-276.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='679' versionName='4.31-TEST276'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-275.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-276.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -373,7 +374,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-275.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-276.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -405,6 +406,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-275
-          path: release/Fold8 Ultr七彩高級設定V431-275.apk
+          name: Fold8 Ultr七彩高級設定V431-276
+          path: release/Fold8 Ultr七彩高級設定V431-276.apk
           if-no-files-found: error
