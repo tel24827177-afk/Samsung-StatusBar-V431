@@ -45,6 +45,7 @@ final class PanelLiveColors {
  private final LinkedHashMap<String,Ink> marqueeProbe276=new LinkedHashMap<>();
  private final HashMap<String,Integer> marqueeStable277=new HashMap<>();
  private int mediaNotice277=0, translatorRecovered277=0;
+ private int cardCaption278=0, cardMedia278=0, noticeWithoutMedia278=0;
  private int emptyChecks=0, partialRejected=0, clippedRejected=0, movedRejected=0, diskHits=0, diskWrites=0;private long bundledDraws=0;
  private final HashSet<String> diskMisses=new HashSet<>();
  private final HashMap<String,Bitmap> bundledGlyphs=new HashMap<>();
@@ -313,6 +314,7 @@ final class PanelLiveColors {
   if(id.startsWith("tile:TileIcon: ")){String role=id.substring(15);int colon=role.indexOf(':');if(colon>=0)role=role.substring(0,colon);return FIXED_ICONS.contains(role);}
   if(id.startsWith("grid:TileIcon: "))return diskGrid270(id)||FIXED_GRID.contains(id.substring(15));
   if(id.startsWith("torch-status270:"))return torchStatus(t.text);
+  if(id.startsWith("card-sub278:"))return fixedSubtitle278(id.substring("card-sub278:".length()));
   if(modeRole271(id)||id.equals("mode272:模式"))return t.text.equals("模式");
   return Arrays.asList("label:WiFi","label:藍牙","label:Smart View","label:SmartThings","label:模式","label:附近裝置","label:裝置操控","label:螢幕鏡射","label:sec_play_last_song_text:播放音樂","label:sec_play_last_song_text:Play music").contains(id);
  }
@@ -597,7 +599,18 @@ final class PanelLiveColors {
   Target t=new Target("模式",r,null,0,false);t.maskId="mode272:模式";t.tileKey=nativeKey(t.maskId,r);t.maskOnly=true;
   s.targets.add(t);s.candidates++;modeNative271++;decision(s,"mode_text","View",r,"模式單一原廠輪廓／禁止重複文字");
  }
- private void resolveVirtual(Scan s,boolean locked,boolean inner){
+ private static boolean fixedSubtitle278(String value){
+   return Arrays.asList("螢幕鏡射","裝置操控","Screen mirroring","Device control").contains(value);
+  }
+  private void addSubtitle278(Scan s,String value,Rect r){
+   if(!fixedSubtitle278(value)||r.width()<dp(12)||r.width()>dp(150)||r.height()<dp(10)||r.height()>dp(42))return;
+   for(Target old:s.targets)if(old.maskId.startsWith("card-sub278:")&&Rect.intersects(old.box,r))return;
+   s.targets.removeIf(old->old.icon==0&&!old.notice&&!old.marquee&&old.text.equals(value)&&Rect.intersects(old.box,r));
+   Target t=nativeTarget("card-sub278:"+value,r,0,true);t.tileKey=nativeKey(t.maskId,r);
+   s.targets.add(t);s.candidates++;cardCaption278++;
+   decision(s,"app_label","View",r,"獨立完整副標籤／本方向原廠輪廓");
+  }
+  private void resolveVirtual(Scan s,boolean locked,boolean inner){
   for(Slot label:s.labelSlots){
    if(s.targets.size()>=96)break;
    Rect r=label.bounds;boolean secondary=label.id.equals("app_label");String value=label.caption;
@@ -614,6 +627,7 @@ final class PanelLiveColors {
     if(score+dp(3)<best){best=score;match=icon;ambiguous=false;}else if(Math.abs(score-best)<=dp(3))ambiguous=true;
    }
    if(value.isEmpty()&&match!=null&&!ambiguous)value=tileCaption(match.id,secondary);
+   if(secondary&&fixedSubtitle278(value)&&(label.state.equals("card")||match!=null&&!ambiguous)){addSubtitle278(s,value,r);continue;}
    if(!secondary&&value.equals("模式")&&match!=null&&!ambiguous&&match.id.equals("TileIcon: LifestyleMode")){
     addMode271(s,r);continue;
    }
@@ -715,6 +729,7 @@ final class PanelLiveColors {
      mediaCrop275(s,panel,r,"ActiveToggle",r.centerX(),r.top+Math.round(r.height()*.78f),30);
     }
     for(Slot a:s.auxAnchors)if(a.id.equals("media-output275")&&r.contains(a.bounds))mediaCrop275(s,panel,r,"Output",a.bounds.centerX(),a.bounds.centerY(),30);
+    cardMedia278++;
    }
   }
   private void mediaCrop275(Scan s,Rect panel,Rect card,String role,int x,int y,int size){
@@ -831,7 +846,7 @@ final class PanelLiveColors {
      if(Arrays.asList("media_device_name","media_output_device_name","device_name","media_title","media_player_title","title","media_app_name","app_name").contains(id)&&!mediaAncestor274(node,r).isEmpty()&&!locked){
       CharSequence raw275=node.getText();String v275=raw275==null?"":raw275.toString().trim();
       if(fixedMediaCaption275(v275)&&tightText(v275,r,true)){
-       Target t=nativeTarget("media-caption275:"+v275,r,0,true);t.livePixels275=true;s.targets.add(t);s.candidates++;
+       Target t=nativeTarget("media-fixed275:"+v275,r,0,true);t.livePixels275=true;s.targets.add(t);s.candidates++;
       }
      }
     }
@@ -882,6 +897,8 @@ final class PanelLiveColors {
     boolean accept=(!wideEmpty274||emptyNotice(value))&&!partialMoving272&&(footer||!footerText(value)&&((labelId||inTile||inQuick)&&isKnown||dynamic));
     if(accept&&!footer&&movingLayout273(screen)&&movingTitle(value)){
      if(!addMarquee274(s,node,value,r))decision(s,id,cls,r,"跑馬燈等待原廠即時字元");
+    }else if(accept&&id.equals("app_label")&&fixedSubtitle278(value)&&value.equals(parentCaption(node,r,true))){
+     addSubtitle278(s,value,r);
     }else if(accept&&value.equals("模式")&&!inFooter&&(id.equals("mode_text")||id.equals("modes_text")||labelId)&&tightText(value,r,true)){
      addMode271(s,r);
     }else if(accept&&value.length()>0&&value.length()<=48&&!value.contains("\n")&&!value.contains("\r")){
@@ -1041,7 +1058,7 @@ final class PanelLiveColors {
    if(!s.notice||s.credential||!nativeEnabled()||t.box.width()*t.box.height()>50000)return false;
    String role=t.maskId;
    boolean fixed=role.startsWith("media-fixed275:")&&fixedMediaCaption275(role.substring("media-fixed275:".length()));
-   boolean action=role.equals("media275:ActiveToggle")||role.equals("media275:Output")||role.startsWith("media274:");
+   boolean action=role.equals("media275:ActiveToggle")||role.equals("media275:Output")||role.equals("media275:AppIcon")||role.startsWith("media274:");
    if(!fixed&&!action)return false;
    boolean inside=false;for(Slot card:s.auxAnchors)if(card.id.equals("media-card275")&&card.bounds.contains(t.box)){inside=true;break;}
    if(!inside)return false;
@@ -1117,14 +1134,14 @@ final class PanelLiveColors {
       if(b.left<0||b.top<0||b.right>hw.getWidth()||b.bottom>hw.getHeight()||b.width()*b.height()>50000)continue;
       int[] px=new int[b.width()*b.height()];{Bitmap region=null,local=null;try{region=Bitmap.createBitmap(hw,b.left,b.top,b.width(),b.height());local=region.copy(Bitmap.Config.ARGB_8888,false);if(local==null)continue;local.getPixels(px,0,b.width(),0,0,b.width(),b.height());}finally{if(local!=null&&local!=region)local.recycle();if(region!=null&&region!=hw)region.recycle();}}
       boolean round=t.maskId.contains("AllShareCast")||t.maskId.contains("LifestyleMode")||t.maskId.contains("Aux_NearbyDevices")||t.maskId.contains("Aux_DeviceControl");
-       Bitmap mask=(t.livePixels275||t.maskId.startsWith("media275:"))?liveMask275(t,px,b.width(),b.height()):t.icon>0?extractTileInk(px,b.width(),b.height(),round):t.notice?extractFooterInk(px,b.width(),b.height()):modeRole271(t.maskId)?extractMode271(px,b.width(),b.height()):extractInk(px,b.width(),b.height(),false);
+       Bitmap mask=(t.livePixels275||t.maskId.startsWith("media275:"))?liveMask275(t,px,b.width(),b.height()):t.icon>0?extractTileInk(px,b.width(),b.height(),round):t.notice?extractFooterInk(px,b.width(),b.height()):modeRole271(t.maskId)?extractMode271(px,b.width(),b.height()):t.maskId.startsWith("card-sub278:")?subtitleMask278(px,b.width(),b.height()):extractInk(px,b.width(),b.height(),false);
        if(mask!=null){
         if(t.livePixels275){
          if(t.marquee){
           marqueePixels275++;Ink probe=marqueeProbe276.put(t.maskKey,new Ink(mask));
           if(probe==null||SystemClock.uptimeMillis()-probe.at>2200||!sameGlyph276(probe.bitmap,mask)){marqueeStable277.put(t.maskKey,0);masks.remove(t.maskKey);movingDeferred276++;continue;}
           int streak=marqueeStable277.getOrDefault(t.maskKey,0)+1;marqueeStable277.put(t.maskKey,Math.min(3,streak));
-          if(streak<3){masks.remove(t.maskKey);movingDeferred276++;continue;}
+          if(streak<1){masks.remove(t.maskKey);movingDeferred276++;continue;}
           stableMarquee276++;
          }else mediaPixel275++;
          masks.put(t.maskKey,new Ink(mask));ok++;continue;
@@ -1332,6 +1349,17 @@ final class PanelLiveColors {
  private static boolean modeMask272(Bitmap b,int w,int h){
   if(b==null||b.getWidth()!=w||b.getHeight()!=h||w*h>50000)return false;int[] px=new int[w*h];b.getPixels(px,0,w,0,0,w,h);return modeShape272(px,w,h);
  }
+ // Relearn static subtitles per direction; reject masks with missing vertical coverage.
+ private static Bitmap subtitleMask278(int[] px,int w,int h){
+  int[] out=fixedCaptionAlpha271(px,w,h,false);
+  if(out==null)return null;
+  int min=h,max=-1,upper=0,lower=0;
+  for(int y=0;y<h;y++)for(int x=0;x<w;x++)if((out[y*w+x]>>>24)>=96){
+   min=Math.min(min,y);max=Math.max(max,y);if(y<h/2)upper++;else lower++;
+  }
+  if(max-min<h*.35f||Math.min(upper,lower)<Math.max(5,Math.max(upper,lower)*.20f))return null;
+  return Bitmap.createBitmap(out,w,h,Bitmap.Config.ARGB_8888);
+ }
  private static int minRgb(int v){return Math.min((v>>>16)&255,Math.min((v>>>8)&255,v&255));}
  private static Bitmap extractInk(int[] px,int w,int h,boolean icon){
   if(w<8||h<8)return null;int border=0,bc=0;
@@ -1387,6 +1415,7 @@ final class PanelLiveColors {
  private void resolveCurrent(Scan s,Rect screen,Rect panel,boolean locked){
    s.panelTop275=panel.top;s.panelBottom275=panel.bottom;if(s.quick){resolveGridLabels(s);resolveVirtual(s,locked,Math.min(screen.width(),screen.height())>=dp(600));resolveAuxIcons(s,screen,panel);}
    if(s.quick||s.notice)addMedia275(s,screen,panel);
+    if(s.notice&&!s.quick&&s.auxAnchors.stream().noneMatch(a->a.id.equals("media-card275")))noticeWithoutMedia278++;
    addNativeIcons(s);
  }
  private void check(){
@@ -1408,7 +1437,7 @@ final class PanelLiveColors {
     if(panel.top>screen.top+dp(96)||panel.width()<screen.width()*.30f||panel.height()<dp(160)||!screen.contains(panel))continue;
     AccessibilityNodeInfo root=w.getRoot();if(root==null)continue;Scan s=new Scan();
     try{if(!sys(root))continue;scan(root,screen,panel,s,false,false,false,locked,0);}finally{root.recycle();}
-    if(s.credential){hide();report="TEST277｜安全畫面：停止顯示\n本機輪廓還原："+diskHits+"｜本機輪廓保存："+diskWrites+(history.isEmpty()?"":"\n\n保留較完整紀錄：\n"+String.join("\n\n",history.values()));return;}
+    if(s.credential){hide();report="TEST278｜安全畫面：停止顯示\n本機輪廓還原："+diskHits+"｜本機輪廓保存："+diskWrites+(history.isEmpty()?"":"\n\n保留較完整紀錄：\n"+String.join("\n\n",history.values()));return;}
     if(!s.quick&&!s.notice)continue;
     boolean inner=Math.min(screen.width(),screen.height())>=dp(600);
     resolveCurrent(s,screen,panel,locked);movingPending274|=s.movingPending274;customLabels+=s.customLabels;customIcons+=s.customIcons;
@@ -1430,7 +1459,7 @@ final class PanelLiveColors {
      history.remove(profile);history.put(profile,record);historyScores.put(profile,score);
      while(history.size()>24){String first=history.keySet().iterator().next();history.remove(first);historyScores.remove(first);}
     }
-    mediaDrawn274+=(int)targets.stream().filter(t->(t.maskId.startsWith("media274:")||t.maskId.startsWith("media275:"))&&t.mask!=null).count();modeDrawn272+=(int)targets.stream().filter(t->modeRole271(t.maskId)&&t.mask!=null).count();long bundledNow=targets.stream().filter(t->t.bundled).count();bundledDraws+=bundledNow;StringBuilder combined=new StringBuilder("TEST277｜最近掃描（不含通知內容）\n第三方圖標候選：").append(customIcons).append("｜第三方文字候選：").append(customLabels).append("\n內建完整圖標：").append(bundledNow).append("｜累計繪製：").append(bundledDraws).append("\n本機輪廓還原：").append(diskHits).append("｜本機輪廓保存：").append(diskWrites).append("｜跨屏相容輪廓：").append(sharedHits).append("\n通知輪廓命中：").append(footerHits).append("｜通知局部取樣：").append(footerSaved).append("｜手電筒跑馬燈保守退回：").append(marqueeDeferred).append("｜跑馬燈現場字元：").append(marqueeLive271).append("｜安全資料夾輪廓命中：").append(secureRecovered271).append("｜模式獨立輪廓候選：").append(modeNative271).append("｜模式舊輪廓還原：").append(modeRestored272).append("｜模式新取樣：").append(modeSampled272).append("｜模式有效繪製：").append(modeDrawn272).append("｜跑馬燈可見片段：").append(marqueePartial272).append("\n方向／鎖屏重建：").append(rebuilt273).append("｜方向相容輪廓：").append(directionHits273).append("｜混合面板安全候選掃描：").append(mixedSamples273).append("｜裁切輪廓復用：").append(recoveredClips).append("\n半截輪廓拒絕：").append(partialRejected).append("｜滑動裁切：").append(clippedRejected).append("｜過期座標拒絕：").append(movedRejected).append("\nTEST277 橫向無通知候選：").append(wideFooter274).append("｜安全資料夾裁切復用候選：").append(secureClip274).append("｜媒體按鍵候選：").append(mediaCandidates274).append("｜媒體有效繪製：").append(mediaDrawn274).append("｜跑馬燈補查：").append(movingRetry274).append("\n跑馬燈即時定位（手電筒／Smart View／SmartThings）：").append(Arrays.toString(movingLive274)).append("／候選：").append(Arrays.toString(movingSeen274)).append("\nTEST277 即時跑馬像素：").append(marqueePixels275).append("｜拒絕：").append(marqueeReject275).append("｜穩定雙幀：").append(stableMarquee276).append("｜移動保留原廠：").append(movingDeferred276).append("｜通知媒體繪製：").append(mediaNotice277).append("｜翻譯標籤語意還原：").append(translatorRecovered277).append("｜媒體現場輪廓：").append(mediaPixel275).append("｜安全資料夾行備援：").append(secureLine275).append("｜底部裁切候選：").append(bottomClip275).append('\n').append(record);
+    mediaDrawn274+=(int)targets.stream().filter(t->(t.maskId.startsWith("media274:")||t.maskId.startsWith("media275:"))&&t.mask!=null).count();modeDrawn272+=(int)targets.stream().filter(t->modeRole271(t.maskId)&&t.mask!=null).count();long bundledNow=targets.stream().filter(t->t.bundled).count();bundledDraws+=bundledNow;StringBuilder combined=new StringBuilder("TEST278｜最近掃描（不含通知內容）\n第三方圖標候選：").append(customIcons).append("｜第三方文字候選：").append(customLabels).append("\n內建完整圖標：").append(bundledNow).append("｜累計繪製：").append(bundledDraws).append("\n本機輪廓還原：").append(diskHits).append("｜本機輪廓保存：").append(diskWrites).append("｜跨屏相容輪廓：").append(sharedHits).append("\n通知輪廓命中：").append(footerHits).append("｜通知局部取樣：").append(footerSaved).append("｜手電筒跑馬燈保守退回：").append(marqueeDeferred).append("｜跑馬燈現場字元：").append(marqueeLive271).append("｜安全資料夾輪廓命中：").append(secureRecovered271).append("｜模式獨立輪廓候選：").append(modeNative271).append("｜模式舊輪廓還原：").append(modeRestored272).append("｜模式新取樣：").append(modeSampled272).append("｜模式有效繪製：").append(modeDrawn272).append("｜跑馬燈可見片段：").append(marqueePartial272).append("\n方向／鎖屏重建：").append(rebuilt273).append("｜方向相容輪廓：").append(directionHits273).append("｜混合面板安全候選掃描：").append(mixedSamples273).append("｜裁切輪廓復用：").append(recoveredClips).append("\n半截輪廓拒絕：").append(partialRejected).append("｜滑動裁切：").append(clippedRejected).append("｜過期座標拒絕：").append(movedRejected).append("\nTEST278 橫向無通知候選：").append(wideFooter274).append("｜安全資料夾裁切復用候選：").append(secureClip274).append("｜媒體按鍵候選：").append(mediaCandidates274).append("｜媒體有效繪製：").append(mediaDrawn274).append("｜跑馬燈補查：").append(movingRetry274).append("\n跑馬燈即時定位（手電筒／Smart View／SmartThings）：").append(Arrays.toString(movingLive274)).append("／候選：").append(Arrays.toString(movingSeen274)).append("\nTEST278 即時跑馬像素：").append(marqueePixels275).append("｜拒絕：").append(marqueeReject275).append("｜穩定雙幀：").append(stableMarquee276).append("｜移動保留原廠：").append(movingDeferred276).append("｜通知媒體繪製：").append(mediaNotice277).append("｜固定副標籤候選：").append(cardCaption278).append("｜媒體卡片候選：").append(cardMedia278).append("｜通知無媒體節點：").append(noticeWithoutMedia278).append("｜翻譯標籤語意還原：").append(translatorRecovered277).append("｜媒體現場輪廓：").append(mediaPixel275).append("｜安全資料夾行備援：").append(secureLine275).append("｜底部裁切候選：").append(bottomClip275).append('\n').append(record);
     for(Map.Entry<String,String> entry:history.entrySet())if(!entry.getKey().equals(profile)||!entry.getValue().equals(record))combined.append("\n\n保留較完整紀錄：\n").append(entry.getValue());
     report=combined.toString();
    }
