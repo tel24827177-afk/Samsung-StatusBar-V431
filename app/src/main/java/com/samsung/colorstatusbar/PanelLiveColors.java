@@ -745,7 +745,7 @@ final class PanelLiveColors {
    boolean marquee=movingLayout273(wm.getCurrentWindowMetrics().getBounds())&&!secondary&&movingTitle(value);
    if(marquee){
     // An unobservable moving label must never use a static overlay on the lockscreen.
-    if(!locked&&nativeEnabled())addMovingPixels275(s,value,r);else if(locked)lockedMarquee281(s,value,r);
+    if(!locked&&nativeEnabled())addMovingPixels275(s,value,r);else if(locked)lockedNoCoordinates280++; // TEST287: no guessed marquee offset on locked fallback
     decision(s,label.id,"View",r,"跑馬燈／即時像素備援，無有效畫面時保留原廠");continue;
    }
    boolean sample=!locked&&nativeEnabled()&&!s.notice&&(!secondary||!value.isEmpty()||label.state.equals("card"));
