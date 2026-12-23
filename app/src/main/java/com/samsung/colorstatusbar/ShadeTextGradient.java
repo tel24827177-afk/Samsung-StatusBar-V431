@@ -637,7 +637,7 @@ final class ShadeTextGradient {
  private void rebindLocked(){
   if(!allowed()||!locked())return;
   lockedRebuilds++;lastLockedGeometry=displayGeometry;
-  lockedRebindUntil=SystemClock.uptimeMillis()+14000L;rotationQuietUntil=SystemClock.uptimeMillis()+200L;stableHeaderKey="";stableHeaderAt=0;int token=++lockRebindGeneration;
+  lockedRebindUntil=SystemClock.uptimeMillis()+14000L;rotationQuietUntil=SystemClock.uptimeMillis()+140L;stableHeaderKey="";stableHeaderAt=0;int token=++lockRebindGeneration;
   glyphCache.clear();resetVisit();clear();handler.removeCallbacks(checkTask);scheduled=false;
   schedule(65);
   for(long delay:new long[]{200,350,600,1000,1600,2800,4200,6200,8200,10500,13200})handler.postDelayed(()->{if(token==lockRebindGeneration&&allowed()&&locked())schedule(0);},delay);
@@ -645,7 +645,7 @@ final class ShadeTextGradient {
  void displayChanged(){
   if(closed||!prefs.getBoolean(ENABLE,false))return;
   String next=currentGeometry();if(next.isEmpty()||next.equals(displayGeometry))return;
-  driftEnd("顯示幾何變更");displayGeometry=next;rotationQuietUntil=SystemClock.uptimeMillis()+200L;stableHeaderKey="";stableHeaderAt=0;int generation=++displayGeneration;
+  driftEnd("顯示幾何變更");displayGeometry=next;rotationQuietUntil=SystemClock.uptimeMillis()+140L;stableHeaderKey="";stableHeaderAt=0;int generation=++displayGeneration;
   handler.removeCallbacks(checkTask);scheduled=false;resetVisit();clear();glyphCache.clear();emptyPanelChecks=0;
   recoverUntil=SystemClock.uptimeMillis()+8000L;
   if(allowed()){if(locked())rebindLocked();else schedule(65);}
@@ -975,12 +975,12 @@ final class ShadeTextGradient {
    // One header of each kind per panel, or one per kind on the cover display.
    if(lockedNow){
     if(SystemClock.uptimeMillis()<rotationQuietUntil){
-     driftEnd("旋轉過渡");clear();schedule(180);return;
+     driftEnd("旋轉過渡");clear();schedule(Math.max(40L,rotationQuietUntil-SystemClock.uptimeMillis()));return;
     }
     render=independentLockedHeaders(render);
     q=0;n=0;
     for(Target t:render){if(t.quick)q++;else n++;}
-    if(render.isEmpty()&&views.isEmpty()&&activePanel)schedule(180);
+    if(render.isEmpty()&&views.isEmpty()&&activePanel)schedule(90);
    }else if(SystemClock.uptimeMillis()<recoverUntil){
     TreeMap<String,Target> unique=new TreeMap<>();
     boolean conflict=false;
