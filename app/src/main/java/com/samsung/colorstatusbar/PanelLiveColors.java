@@ -1435,7 +1435,7 @@ final class PanelLiveColors {
        boolean footerSample=wanted.stream().allMatch(t->t.notice);
         resolveCurrent(scan,scr,fresh,false);
         valid=footerSample?footerPanelSafe(scan):quickPanel273(scan)||mediaPanel277(scan);
-        if(valid){for(Target t:scan.targets)if(!outsideVisibleHeader(scan,t)){if(footerSample?footerSafe(scan,t):quickTarget273(scan,t)||mediaSafe277(scan,t))freshTargets.add(identity(t));if(!footerSample&&independentCaption310(scan,t,scr,fresh,false)!=null)freshPlate311.add(identity(t));}}
+        if(valid){for(Target t:scan.targets)if(!outsideVisibleHeader(scan,t)){if(footerSample?footerSafe(scan,t):quickTarget273(scan,t)||mediaSafe277(scan,t))freshTargets.add(identity(t));if(!footerSample&&independentCaption310(scan,t,scr,fresh,false)!=null){freshPlate311.add(identity(t));freshTargets.add(identity(t));}}}
       }finally{root.recycle();}
      }
      if(!valid){for(Target t:wanted)if(t.marquee)dropMarquee280(t.maskKey);pixelStatus="面板已變更／取消";return;}
@@ -1444,7 +1444,8 @@ final class PanelLiveColors {
      int ok=0;
      for(Target t:wanted){
       if(!liveMaskKeys.contains(t.maskKey)||!nativeEnabled()||t.marquee&&!t.livePixels275||t.clipTop!=Integer.MIN_VALUE||t.clipBottom!=Integer.MAX_VALUE)continue;
-       if(!freshTargets.contains(identity(t))&&!t.backgroundSample311||t.backgroundSample311&&!freshPlate311.contains(identity(t))){movedRejected++;if(t.marquee)dropMarquee280(t.maskKey);continue;}
+       if(t.backgroundSample311&&!freshPlate311.contains(identity(t))){movedRejected++;continue;}
+       if(!freshTargets.contains(identity(t))){movedRejected++;if(t.marquee)dropMarquee280(t.maskKey);continue;}
       Rect b=new Rect(t.box);b.offset(-bounds.left,-bounds.top);
       if(b.left<0||b.top<0||b.right>hw.getWidth()||b.bottom>hw.getHeight()||b.width()*b.height()>50000)continue;
       int[] px=new int[b.width()*b.height()];{Bitmap region=null,local=null;try{region=Bitmap.createBitmap(hw,b.left,b.top,b.width(),b.height());local=region.copy(Bitmap.Config.ARGB_8888,false);if(local==null)continue;local.getPixels(px,0,b.width(),0,0,b.width(),b.height());}finally{if(local!=null&&local!=region)local.recycle();if(region!=null&&region!=hw)region.recycle();}}
