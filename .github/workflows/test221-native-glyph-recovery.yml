@@ -1,7 +1,7 @@
-name: V4.31 TEST299 七彩高級設定＋七彩注音 TEST47 整合
+name: V4.31 TEST300 七彩高級設定＋七彩注音 TEST47 整合
 on:
   push:
-    branches: [test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
+    branches: [test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
     paths: ['.github/workflows/test221-native-glyph-recovery.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**', 'keyboard/**', 'settings.gradle', 'build.gradle', 'gradle.properties']
   workflow_dispatch:
 jobs:
@@ -98,7 +98,7 @@ jobs:
           JAVA
           javac -d /tmp/clock-size-test app/src/main/java/com/samsung/colorstatusbar/ClockGeometry.java /tmp/clock-size-test/ClockGeometryRegression.java
           java -cp /tmp/clock-size-test ClockGeometryRegression
-      - name: TEST299 verify horizontal marquee matching
+      - name: TEST300 verify exact packed marquee matching
         run: |
           mkdir -p /tmp/marquee280
           python3 - <<'PYTEST299'
@@ -115,7 +115,9 @@ jobs:
           tests=tests.replace('  System.out.println(', '  check(marqueeLifetime298(0,0,0f)==520,"first sample");\n  check(marqueeLifetime298(0,1,.03f)==650,"one movement");\n  check(marqueeLifetime298(0,2,.03f)==780,"confirmed movement");\n  check(marqueeLifetime298(2,0,0f)==1050,"stationary");\n  check(consistentMotion298(.03f,.032f)&&!consistentMotion298(.03f,-.03f)&&!consistentMotion298(.03f,.08f),"direction and speed");\n  check(marqueeOpacity288(360,520,0f)==1f,"first frame continuity");\n  check(marqueeOpacity288(780,780,.03f)==0f,"expired confirmed motion");\n  System.out.println(').replace('18 cases passed','25 cases passed')
           fit=s[s.index(' static boolean completeWidth299('):s.index(' private boolean lockMaskFits299(')]
           tests=tests.replace('  System.out.println(', '  check(completeWidth299(140f,132f,130,155,5),"full-fit measured");\n  check(!completeWidth299(150f,140f,130,155,5),"advance overflow");\n  check(!completeWidth299(140f,132f,90,155,5),"fragment");\n  check(!completeWidth299(140f,132f,150,170,5),"oversized fragment");\n  System.out.println(').replace('25 cases passed','29 cases passed')
-          Path('/tmp/marquee280/Marquee280Regression.java').write_text('public class Marquee280Regression {\n'+ttl+timing+s[start:end]+continuity+fit+tests,encoding='utf-8')
+          reference=" static int reference300(int[] x,int[] y,int w,int h){\n  if(w<12||h<12||w*h>50000||x.length!=w*h||y.length!=w*h)return 0;\n  int limit=Math.min(w/3,48),bestShift=0;float best=0,second=0;\n  for(int dx=-limit;dx<=limit;dx++){\n   int both=0,union=0,old=0,fresh=0;\n   for(int row=0;row<h;row++)for(int col=Math.max(0,dx);col<Math.min(w,w+dx);col++){\n    boolean u=(x[row*w+col-dx]>>>24)>=120,v=(y[row*w+col]>>>24)>=120;\n    if(u)old++;if(v)fresh++;if(u&&v)both++;if(u||v)union++;\n   }\n   if(both<12||union==0||both<Math.max(old,fresh)*.70f)continue;\n   float score=both/(float)union;\n   if(score>best){second=best;best=score;bestShift=dx;}else if(score>second)second=score;\n  }\n  return best>=.78f&&best-second>=.045f?bestShift:0;\n }\n"
+          tests=tests.replace('  System.out.println(', '  java.util.Random rnd=new java.util.Random(300);\n  for(int width:new int[]{12,31,63,64,65,90,127,128,129,155,204,215}){int height=19;int[] p=new int[width*height];for(int i=0;i<p.length;i++)if(rnd.nextInt(5)==0)p[i]=0xffffffff;for(int dx=-Math.min(48,width/3);dx<=Math.min(48,width/3);dx+=3){int[] q=move(p,width,height,dx);check(horizontalShift280(p,q,width,height)==reference300(p,q,width,height),"packed reference shift "+width+"/"+dx);}int[] q=new int[p.length];for(int i=0;i<q.length;i++)if(rnd.nextInt(5)==0)q[i]=0xffffffff;check(horizontalShift280(p,q,width,height)==reference300(p,q,width,height),"unrelated reference");}\n  System.out.println(').replace('29 cases passed','29 cases plus packed/reference equivalence passed')
+          Path('/tmp/marquee280/Marquee280Regression.java').write_text('public class Marquee280Regression {\n'+ttl+timing+s[start:end]+reference+continuity+fit+tests,encoding='utf-8')
           PYTEST299
           javac -d /tmp/marquee280 /tmp/marquee280/Marquee280Regression.java
           java -cp /tmp/marquee280 Marquee280Regression
@@ -182,6 +184,8 @@ jobs:
           PYLINE295
           javac /tmp/Line295.java
           java -cp /tmp Line295
+      - name: Verify TEST300 only panel and version files changed from TEST299
+        run: git diff --exit-code ed652a867e31256b2be24e01de94a5b2f5740868 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
       - name: Verify TEST299 only marquee and version files changed from TEST298
         run: git diff --exit-code 1b77dfdcfb4c44717b4b3b4c46f05392bcca7dd7 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
       - name: Verify TEST299 exact delta from TEST296
@@ -460,11 +464,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-299.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-299.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='702' versionName='4.31-TEST299'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-300.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-300.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='703' versionName='4.31-TEST300'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-299.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-300.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -479,7 +483,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-299.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-300.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -511,6 +515,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-299
-          path: release/Fold8 Ultr七彩高級設定V431-299.apk
+          name: Fold8 Ultr七彩高級設定V431-300
+          path: release/Fold8 Ultr七彩高級設定V431-300.apk
           if-no-files-found: error
