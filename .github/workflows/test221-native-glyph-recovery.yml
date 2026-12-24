@@ -1,7 +1,7 @@
-name: V4.31 TEST295 七彩高級設定＋七彩注音 TEST47 整合
+name: V4.31 TEST296 七彩高級設定＋七彩注音 TEST47 整合
 on:
   push:
-    branches: [test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
+    branches: [test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
     paths: ['.github/workflows/test221-native-glyph-recovery.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**', 'keyboard/**', 'settings.gradle', 'build.gradle', 'gradle.properties']
   workflow_dispatch:
 jobs:
@@ -98,21 +98,21 @@ jobs:
           JAVA
           javac -d /tmp/clock-size-test app/src/main/java/com/samsung/colorstatusbar/ClockGeometry.java /tmp/clock-size-test/ClockGeometryRegression.java
           java -cp /tmp/clock-size-test ClockGeometryRegression
-      - name: TEST295 verify horizontal marquee matching
+      - name: TEST296 verify horizontal marquee matching
         run: |
           mkdir -p /tmp/marquee280
-          python3 - <<'PYTEST295'
+          python3 - <<'PYTEST296'
           from pathlib import Path
           s=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text(encoding='utf-8')
           start=s.index(' static int horizontalShift280(int[]')
           end=s.index(' // Compare only verified glyph alpha',start)
           timing=s[s.index(' private static final long SETTLE281='):s.index(' private String settledKey281(')]
           ttl=s[s.index(' private static final long MARQUEE_TTL275='):s.index(' private int movingAccepted280=')]
-          tests=' static int[] move(int[] a,int w,int h,int dx){int[] b=new int[a.length];for(int y=0;y<h;y++)for(int x=0;x<w;x++)if(x+dx>=0&&x+dx<w)b[y*w+x+dx]=a[y*w+x];return b;}\n static void check(boolean b,String m){if(!b)throw new AssertionError(m);}\n public static void main(String[] args){int w=90,h=30;int[] a=new int[w*h];\n  for(int y=6;y<24;y++)for(int x=4;x<77;x++)if((x>=4&&x<8)||(x>=13&&x<19&&y<14)||(x>=25&&x<31&&y>12)||(x>=40&&x<43)||(x>=56&&x<65&&y<20)||(x>=71&&x<77&&y>16))a[y*w+x]=0xffffffff;\n  check(horizontalShift280(a,move(a,w,h,-8),w,h)==-8,"left clipped");\n  check(horizontalShift280(a,move(a,w,h,12),w,h)==12,"right shift");\n  check(horizontalShift280(a,a,w,h)==0,"static");\n  check(horizontalShift280(a,new int[a.length],w,h)==0,"blank");\n  int[] unrelated=new int[a.length];for(int y=8;y<14;y++)for(int x=5;x<80;x++)unrelated[y*w+x]=0xffffffff;\n  check(horizontalShift280(a,unrelated,w,h)==0,"unrelated shape");\n  check(!lockReady281(749,0,0),"lock wait");\n  check(lockReady281(750,0,0),"lock settled");\n  check(!lockReady281(1900000,0,0),"stale lock cache");\n  check(!lockReady281(750,0,751),"future sample");\n  check(Math.abs(predicted281(.02f,500)-10f)<.01f,"bounded prediction");\n  check(predicted281(-.02f,-1)==0,"negative age");\n  System.out.println("TEST295 marquee motion and timing: 11 cases passed");}\n}'
+          tests=' static int[] move(int[] a,int w,int h,int dx){int[] b=new int[a.length];for(int y=0;y<h;y++)for(int x=0;x<w;x++)if(x+dx>=0&&x+dx<w)b[y*w+x+dx]=a[y*w+x];return b;}\n static void check(boolean b,String m){if(!b)throw new AssertionError(m);}\n public static void main(String[] args){int w=90,h=30;int[] a=new int[w*h];\n  for(int y=6;y<24;y++)for(int x=4;x<77;x++)if((x>=4&&x<8)||(x>=13&&x<19&&y<14)||(x>=25&&x<31&&y>12)||(x>=40&&x<43)||(x>=56&&x<65&&y<20)||(x>=71&&x<77&&y>16))a[y*w+x]=0xffffffff;\n  check(horizontalShift280(a,move(a,w,h,-8),w,h)==-8,"left clipped");\n  check(horizontalShift280(a,move(a,w,h,12),w,h)==12,"right shift");\n  check(horizontalShift280(a,a,w,h)==0,"static");\n  check(horizontalShift280(a,new int[a.length],w,h)==0,"blank");\n  int[] unrelated=new int[a.length];for(int y=8;y<14;y++)for(int x=5;x<80;x++)unrelated[y*w+x]=0xffffffff;\n  check(horizontalShift280(a,unrelated,w,h)==0,"unrelated shape");\n  check(!lockReady281(749,0,0),"lock wait");\n  check(lockReady281(750,0,0),"lock settled");\n  check(!lockReady281(1900000,0,0),"stale lock cache");\n  check(!lockReady281(750,0,751),"future sample");\n  check(Math.abs(predicted281(.02f,500)-10f)<.01f,"bounded prediction");\n  check(predicted281(-.02f,-1)==0,"negative age");\n  System.out.println("TEST296 marquee motion and timing: 11 cases passed");}\n}'
           continuity=s[s.index(' static float marqueeOpacity288('):s.index(' private void attachMarquee280(')]
           tests=tests.replace('  System.out.println(', '  check(marqueeOpacity288(0,650,.02f)==1f,"fresh mask");\n  check(marqueeOpacity288(650,650,.02f)==0f,"expired mask");\n  check(marqueeOpacity288(600,650,.04f)>0f&&marqueeOpacity288(600,650,.04f)<1f,"smooth motion fade");\n  check(marqueeShift288(900,.05f)==32f,"bounded shift");\n  check(marqueeOpacity288(350,650,.04f)==1f,"continuous between samples");\n  check(marqueeOpacity288(500,650,.08f)==0f,"excess displacement rejected");\n  check(Math.abs(marqueeShift288(350,-.04f)+14f)<.01f,"left movement");\n  System.out.println(').replace('11 cases passed','18 cases passed')
           Path('/tmp/marquee280/Marquee280Regression.java').write_text('public class Marquee280Regression {\n'+ttl+timing+s[start:end]+continuity+tests,encoding='utf-8')
-          PYTEST295
+          PYTEST296
           javac -d /tmp/marquee280 /tmp/marquee280/Marquee280Regression.java
           java -cp /tmp/marquee280 Marquee280Regression
       - name: Install Android SDK 35
@@ -139,7 +139,7 @@ jobs:
           python3 keyboard-source/tools/build_zhuyin.py "$RUNNER_TEMP/mcbopomofo" keyboard-source/app/src/main/assets
       - name: Verify TEST262 scope against TEST261
         run: git diff --exit-code 0365849164434dc6363742c3ab5f5963205e28fc HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
-      - name: TEST295 synthetic LINE outline center test
+      - name: TEST296 synthetic LINE outline center test
         run: |
           python3 - <<'PYLINE295'
           from pathlib import Path
@@ -159,6 +159,8 @@ jobs:
           public static void main(String[] args){
               for(boolean white:new boolean[]{false,true}){
                   int[][] a=sample(white,-15,2);
+                  // A rainbow screen edge at y=150 is outside the glyph-only crop.
+                  for(int[] crop:a)for(int y=150;y<154;y++)for(int x=20;x<173;x++)crop[y*193+x]=0xffff0088;
                   int[] m=matchLineOutline295(a,193,2.625f);
                   if(m==null||Math.abs(m[0]+15)>1||Math.abs(m[1]-2)>1)throw new AssertionError(java.util.Arrays.toString(m));
                   for(int y=80;y<90;y++)for(int x=80;x<90;x++)a[0][y*193+x]=0xffff0088;
@@ -170,15 +172,15 @@ jobs:
           PYLINE295
           javac /tmp/Line295.java
           java -cp /tmp Line295
-      - name: Verify TEST295 only navigation and version changes
-        run: git diff --exit-code 5bc9e0deafa7f2bdd58395f264276800d2a67083 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
-      - name: Verify TEST295 exact source scope
+      - name: Verify TEST296 only navigation and version changes
+        run: git diff --exit-code 343cd2b8bbc9227af1d254897638f7047eb39913 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+      - name: Verify TEST296 exact source scope
         run: git diff --exit-code af55a70902b3dac89e134eed54da49b0c593c0ad HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
-      - name: Verify TEST295 changes only panel, header and build metadata
+      - name: Verify TEST296 changes only panel, header and build metadata
         run: git diff --exit-code 7fa687228701f9d236ea2295d1e177bad4e67f47 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java'
-      - name: Verify TEST295 change scope against TEST286
+      - name: Verify TEST296 change scope against TEST286
         run: git diff --exit-code 59e9e19aa61975968d1393497b8b9b9a67390922 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java'
-      - name: Verify TEST295 against TEST268
+      - name: Verify TEST296 against TEST268
         run: git diff --exit-code 5f0b88422b3a8f675b33e6080e7fdfb4fa3bf458 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java'
       - name: Verify panel glyph scope against earlier baseline
         run: git diff --exit-code 8a216a5c31164f222bfe85ea646b09ac7c3f17f7 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java'
@@ -206,7 +208,7 @@ jobs:
           anchor='pref=getSharedPreferences("style",0);initPowerReceiver();'
           assert s.count(anchor)==1
           s=s.replace(anchor,'pref=getSharedPreferences("style",0);SharedSettingsAppearance.repairTest242Skin(this);initPowerReceiver();')
-          # TEST295: stable physical fold profile and keyboard row height at the original 420 DPI.
+          # TEST296: stable physical fold profile and keyboard row height at the original 420 DPI.
           anchor='boolean inner(){return getResources().getConfiguration().screenWidthDp>=600;}'
           assert s.count(anchor)==1
           s=s.replace(anchor,'''int foldProfile291(){
@@ -444,11 +446,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-295.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-295.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='698' versionName='4.31-TEST295'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-296.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-296.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='699' versionName='4.31-TEST296'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-295.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-296.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -463,7 +465,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-295.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-296.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -495,6 +497,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-295
-          path: release/Fold8 Ultr七彩高級設定V431-295.apk
+          name: Fold8 Ultr七彩高級設定V431-296
+          path: release/Fold8 Ultr七彩高級設定V431-296.apk
           if-no-files-found: error

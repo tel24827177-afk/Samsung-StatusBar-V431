@@ -142,13 +142,14 @@ public class OverlayService extends AccessibilityService {
     private static boolean lineMatchAgrees294(int[] previous,int[] current){return previous!=null&&current!=null&&Math.abs(previous[0]-current[0])<=2&&Math.abs(previous[1]-current[1])<=2;}
     // TEST295: LINE uses outlined neutral native glyphs. A stroke-template peak
     // can select the wrong edge. Use the complete neutral foreground bounding box.
-    private static int[] matchLineOutline295(int[][] crops,int side,float density){
+    private static int[] matchLineOutline295(int[][] crops,int side,float density){return matchLineOutline296(crops,side,density,new int[4]);}
+    private static int[] matchLineOutline296(int[][] crops,int side,float density,int[] why){
         if(crops==null||crops.length!=3||side<5||density<=0)return null;
-        int radius=side/2,rx=Math.round(32*density),ry=Math.round(22*density);
+        int radius=side/2,rx=Math.round(27*density),ry=Math.round(18*density);
         if(rx>=radius||ry>=radius)return null;
         int[] dx=new int[3],dy=new int[3];
         for(int k=0;k<3;k++){
-            int[] a=crops[k];if(a==null||a.length!=side*side)return null;
+            why[0]=k+1;why[1]=1;int[] a=crops[k];if(a==null||a.length!=side*side)return null;
             int left=radius-rx,right=radius+rx,top=radius-ry,bottom=radius+ry;
             int[] hist=new int[256];int n=0;
             for(int y=top;y<=bottom;y++)for(int x=left;x<=right;x++){
@@ -157,10 +158,10 @@ public class OverlayService extends AccessibilityService {
                 if((c>>>24)<240||Math.max(r,Math.max(g,b))-Math.min(r,Math.min(g,b))>12)continue;
                 hist[(r+g+b)/3]++;n++;
             }
-            if(n<80)return null;
+            why[1]=2;why[2]=n;if(n<80)return null;
             int bg=0,acc=0;for(;bg<255;bg++){acc+=hist[bg];if(acc>=n/2)break;}
-            if(bg>30&&bg<225)return null;
-            int polarity=bg<=30?1:-1, colored=0, count=0;
+            why[1]=3;why[2]=bg;if(bg>40&&bg<215)return null;
+            int polarity=bg<=40?1:-1, colored=0, count=0;
             int[] cols=new int[side],rows=new int[side];
             for(int y=top;y<=bottom;y++)for(int x=left;x<=right;x++){
                 int c=a[y*side+x],r=(c>>>16)&255,g=(c>>>8)&255,b=c&255;
@@ -171,13 +172,14 @@ public class OverlayService extends AccessibilityService {
                 cols[x]++;rows[y]++;count++;
             }
             // An older composed rainbow frame must never become a native sample.
-            if(colored>Math.max(8,Math.round(3*density*density))||count<Math.round(12*density*density))return null;
+            why[1]=4;why[2]=colored;why[3]=count;if(colored>Math.max(8,Math.round(3*density*density)))return null;
+            why[1]=5;if(count<Math.round(12*density*density))return null;
             int l=right,r=left,t=bottom,b=top;
             for(int x=left;x<=right;x++)if(cols[x]>=2){l=Math.min(l,x);r=Math.max(r,x);}
             for(int y=top;y<=bottom;y++)if(rows[y]>=2){t=Math.min(t,y);b=Math.max(b,y);}
-            if(l<=left+1||r>=right-1||t<=top+1||b>=bottom-1||r<=l||b<=t)return null;
+            why[1]=6;why[2]=r-l+1;why[3]=b-t+1;if(l<=left+1||r>=right-1||t<=top+1||b>=bottom-1||r<=l||b<=t)return null;
             float width=(r-l+1)/density,height=(b-t+1)/density;
-            if(width<(k==2?6:11)||width>(k==2?20:28)||height<11||height>28)return null;
+            why[1]=7;if(width<(k==2?6:11)||width>(k==2?20:28)||height<11||height>28)return null;
             // Recent must contain three separated strokes, not one isolated edge.
             if(k==0){
                 int groups=0;boolean in=false;
@@ -186,15 +188,15 @@ public class OverlayService extends AccessibilityService {
                     if(has&&!in)groups++;
                     in=has;
                 }
-                if(groups!=3)return null;
+                why[1]=8;why[2]=groups;if(groups!=3)return null;
             }
             dx[k]=Math.round((l+r)*.5f-radius);
             dy[k]=Math.round((t+b)*.5f-radius);
-            if(Math.abs(dx[k])>20*density||Math.abs(dy[k])>12*density)return null;
+            why[1]=9;why[2]=dx[k];why[3]=dy[k];if(Math.abs(dx[k])>20*density||Math.abs(dy[k])>12*density)return null;
         }
         java.util.Arrays.sort(dx);java.util.Arrays.sort(dy);
-        if(dx[2]-dx[0]>Math.max(3,Math.round(3*density))||dy[2]-dy[0]>Math.max(3,Math.round(3*density)))return null;
-        return new int[]{dx[1],dy[1],100};
+        why[0]=0;why[1]=10;why[2]=dx[2]-dx[0];why[3]=dy[2]-dy[0];if(dx[2]-dx[0]>Math.max(3,Math.round(3*density))||dy[2]-dy[0]>Math.max(3,Math.round(3*density)))return null;
+        why[1]=0;return new int[]{dx[1],dy[1],100};
     }
     private final Runnable lineNavigationSettle=this::recheckLineNavigation;
     private void recheckLineNavigation(){
@@ -2200,8 +2202,9 @@ public class OverlayService extends AccessibilityService {
                                     bitmap.getPixels(crops[k],(y-top)*side+x-left,side,x,y,right-x,bottom-y);
                                 }
                                 boolean outlineLine295=!key.startsWith("outer:")&&linePortrait294(bounds);
-                                int[] match=outlineLine295?matchLineOutline295(crops,side,density):NativeNavigationMatcher.match(crops,side,density);
-                                if(outlineLine295&&match==null)report="TEST295 LINE完整原廠輪廓未確認｜保留現有座標，不採用舊筆畫峰值";
+                                int[] outlineReason296=new int[4];
+                                int[] match=outlineLine295?matchLineOutline296(crops,side,density,outlineReason296):NativeNavigationMatcher.match(crops,side,density);
+                                if(outlineLine295&&match==null)report="TEST296 LINE輪廓未確認｜鍵/原因/數值="+java.util.Arrays.toString(outlineReason296)+"｜保留現有座標";
                                 if (match!=null && pixelStillValid(v,key,bounds)) {
                                     v.setPixelCorrection(match[0],match[1]);
                                     String cacheKey=key.startsWith("outer:") ? outerPixelCacheKey(lastInnerBaseScene,bounds) : pixelCacheKey(lastInnerBaseScene,bounds);
@@ -2223,7 +2226,7 @@ public class OverlayService extends AccessibilityService {
                                     if (outerAccepted)
                                         outerVerifiedWake.put(cacheKey,navigationWakeSequence);
                                     pixelVerifiedCacheKey=linePortrait&&!lineStable?null:cacheKey;
-                                    report=(key.startsWith("outer:") ? "外螢幕｜" : "")+"三鍵辨識通過｜水平 "+match[0]+" px｜上下 "+match[1]+" px｜信心 "+match[2]+(outerAccepted ? "｜本輪成功，停止複查" : "")+(linePortrait?"｜TEST295 LINE完整輪廓第"+pixelAttemptCount+"/3輪｜"+(lineStable?"雙輪相符":pixelRetryNeeded?"暫定位置／等待複查":"最後實測，停止複查"):"");
+                                    report=(key.startsWith("outer:") ? "外螢幕｜" : "")+"三鍵辨識通過｜水平 "+match[0]+" px｜上下 "+match[1]+" px｜信心 "+match[2]+(outerAccepted ? "｜本輪成功，停止複查" : "")+(linePortrait?"｜TEST296 LINE安全取樣第"+pixelAttemptCount+"/3輪｜"+(lineStable?"雙輪相符":pixelRetryNeeded?"暫定位置／等待複查":"最後實測，停止複查"):"");
                                 }
                             } catch (RuntimeException | OutOfMemoryError e) {
                                 report="像素辨識未完成，保留手動位置";
