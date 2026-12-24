@@ -200,7 +200,7 @@ jobs:
           if(tightWidth302(216,214,202,204,1,1))throw new AssertionError("overflow");
           if(tightWidth302(146,143,90,155,32,33))throw new AssertionError("fragment");
           }'''
-          Path('/tmp/Caption302.java').write_text('class Caption302 {\\n'+method+tests+'\\n}')
+          Path('/tmp/Caption302.java').write_text('class Caption302 {\n'+method+tests+'\n}')
           PY302
           javac /tmp/Caption302.java
           java -cp /tmp Caption302
