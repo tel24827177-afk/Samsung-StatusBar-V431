@@ -106,7 +106,9 @@ jobs:
           s=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text(encoding='utf-8')
           start=s.index(' static int horizontalShift280(int[]')
           end=s.index(' // Compare only verified glyph alpha',start)
-          timing=s[s.index(' private static final long SETTLE281='):s.index(' private String settledKey281(')]
+          bridge_start=s.index(' private static final long FIRST_BRIDGE305=')
+          bridge=s[bridge_start:s.index(';',bridge_start)+1]+'\n'
+          timing=bridge+s[s.index(' private static final long SETTLE281='):s.index(' private String settledKey281(')]
           ttl_start=s.index(' private static final long MARQUEE_TTL275=')
           ttl=s[ttl_start:s.index(';',ttl_start)+1]+'\n'
           tests=' static int[] move(int[] a,int w,int h,int dx){int[] b=new int[a.length];for(int y=0;y<h;y++)for(int x=0;x<w;x++)if(x+dx>=0&&x+dx<w)b[y*w+x+dx]=a[y*w+x];return b;}\n static void check(boolean b,String m){if(!b)throw new AssertionError(m);}\n public static void main(String[] args){int w=90,h=30;int[] a=new int[w*h];\n  for(int y=6;y<24;y++)for(int x=4;x<77;x++)if((x>=4&&x<8)||(x>=13&&x<19&&y<14)||(x>=25&&x<31&&y>12)||(x>=40&&x<43)||(x>=56&&x<65&&y<20)||(x>=71&&x<77&&y>16))a[y*w+x]=0xffffffff;\n  check(horizontalShift280(a,move(a,w,h,-8),w,h)==-8,"left clipped");\n  check(horizontalShift280(a,move(a,w,h,12),w,h)==12,"right shift");\n  check(horizontalShift280(a,a,w,h)==0,"static");\n  check(horizontalShift280(a,new int[a.length],w,h)==0,"blank");\n  int[] unrelated=new int[a.length];for(int y=8;y<14;y++)for(int x=5;x<80;x++)unrelated[y*w+x]=0xffffffff;\n  check(horizontalShift280(a,unrelated,w,h)==0,"unrelated shape");\n  check(!lockReady281(749,0,0),"lock wait");\n  check(lockReady281(750,0,0),"lock settled");\n  check(!lockReady281(1900000,0,0),"stale lock cache");\n  check(!lockReady281(750,0,751),"future sample");\n  check(Math.abs(predicted281(.02f,500)-10f)<.01f,"bounded prediction");\n  check(predicted281(-.02f,-1)==0,"negative age");\n  System.out.println("TEST299 marquee motion and timing: 11 cases passed");}\n}'
@@ -242,7 +244,9 @@ jobs:
           s=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text()
           start=s.index(' static boolean firstFrame304(')
           end=s.index(' private static float predicted281',start)
-          methods=s[start:end]
+          bridge_start=s.index(' private static final long FIRST_BRIDGE305=')
+          bridge=s[bridge_start:s.index(';',bridge_start)+1]+'\n'
+          methods=bridge+s[start:end]
           tests='''public static void main(String[] args){
           if(!firstFrame304(1000,1000,0,false,true))throw new AssertionError("first frame");
           if(firstFrame304(1520,1000,0,false,true))throw new AssertionError("bridge expired");
@@ -253,7 +257,7 @@ jobs:
           if(!firstFrame305(1899,1000,0,false,true)||firstFrame305(1900,1000,0,false,true))throw new AssertionError("305 bridge expiry");
           if(firstFrame305(1000,1000,0,true,true)||firstFrame305(1000,1000,0,false,false)||firstFrame305(1800001,1800001,0,false,true)||firstFrame305(999,1000,0,false,true))throw new AssertionError("305 guards");
           }'''
-          Path('/tmp/Caption304.java').write_text('class Caption304 {\nstatic final long LOCK_CACHE_AGE281=1800000,FIRST_BRIDGE305=900;\n'+methods+tests+'\n}')
+          Path('/tmp/Caption304.java').write_text('class Caption304 {\nstatic final long LOCK_CACHE_AGE281=1800000;\n'+methods+tests+'\n}')
           PY304
           javac /tmp/Caption304.java
           java -cp /tmp Caption304
