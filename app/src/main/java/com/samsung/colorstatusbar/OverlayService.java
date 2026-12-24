@@ -135,6 +135,11 @@ public class OverlayService extends AccessibilityService {
     // TEST189: a cached LINE correction is provisional, never a reason
     // to skip a fresh, consented calibration after a real page transition.
     private long lineLastRecheck=-6000L;
+    // TEST294: portrait LINE may finish taskbar layout after the first valid match.
+    private int[] linePriorMatch294;
+    private int linePendingDeferrals294;
+    private boolean linePortrait294(Rect bounds){return lineScene()&&bounds.width()<bounds.height()&&Math.min(bounds.width(),bounds.height())>=dp(600);}
+    private static boolean lineMatchAgrees294(int[] previous,int[] current){return previous!=null&&current!=null&&Math.abs(previous[0]-current[0])<=2&&Math.abs(previous[1]-current[1])<=2;}
     private final Runnable lineNavigationSettle=this::recheckLineNavigation;
     private void recheckLineNavigation(){
         if(!connected||!isScreenInteractive()||!canRender()||!navigationOverlayInner
@@ -155,7 +160,7 @@ public class OverlayService extends AccessibilityService {
             long now=android.os.SystemClock.elapsedRealtime();
             if(now-lineLastRecheck<6000L)return; // no repeated capture on rapid taps
             lineLastRecheck=now;
-            pixelAttemptKey=null;pixelAttemptView=null;pixelAttemptCount=0;
+            pixelAttemptKey=null;pixelAttemptView=null;pixelAttemptCount=0;linePriorMatch294=null;linePendingDeferrals294=0;
             pixelRetryNeeded=false;pixelPendingKey=null;pixelPendingView=null;
             traceNavigation("#"+navigationWakeSequence+" LINE頁面切換｜保留暫時座標，重新驗證");
             syncNavigationOverlay();
@@ -1701,7 +1706,8 @@ public class OverlayService extends AccessibilityService {
             return;
         }
         boolean sameAttempt=v==pixelAttemptView && key.equals(pixelAttemptKey);
-        if (sameAttempt && (!pixelRetryNeeded || pixelAttemptCount>=2)) return;
+        final boolean linePortrait=linePortrait294(bounds);
+        if (sameAttempt && (!pixelRetryNeeded || pixelAttemptCount>=(linePortrait?3:2))) return;
         if (v==pixelPendingView && key.equals(pixelPendingKey)) return;
         if (pixelBusy) return;
         if (!sameAttempt) {
@@ -1716,23 +1722,29 @@ public class OverlayService extends AccessibilityService {
         final Rect expected=new Rect(bounds);
         long now=android.os.SystemClock.elapsedRealtime();
         long wakeDelay=navigationWakeAt<0 ? 0 : 1800-(now-navigationWakeAt);
-        long delay=Math.max(250L,Math.max(wakeDelay,1600L-(now-pixelLastAttemptAt)));
+        long delay=Math.max(linePortrait?650L:250L,Math.max(wakeDelay,1600L-(now-pixelLastAttemptAt)));
         if (sameAttempt) delay=Math.max(delay,pixelRetryAt-now);
         handler.postDelayed(() -> {
             if (v!=pixelPendingView || !key.equals(pixelPendingKey)) return;
             pixelPendingView=null; pixelPendingKey=null;
-            if (!pixelStillValid(v,key,expected) || pixelBusy) return;
+            if (!pixelStillValid(v,key,expected) || pixelBusy) {
+                if(linePortrait&&navigationOverlay==v&&key.equals(pixelCurrentKey)&&linePendingDeferrals294++<4){
+                    handler.postDelayed(()->{if(navigationOverlay==v&&key.equals(pixelCurrentKey)&&isScreenInteractive())syncNavigationOverlay();},450L);
+                }
+                return;
+            }
+            linePendingDeferrals294=0;
             if (v!=pixelAttemptView || !key.equals(pixelAttemptKey)) {
-                pixelAttemptCount=0; pixelRetryNeeded=false;
+                pixelAttemptCount=0; pixelRetryNeeded=false;linePriorMatch294=null;
             }
             pixelAttemptView=v; pixelAttemptKey=key;
             pixelLastAttemptAt=android.os.SystemClock.elapsedRealtime();
             pixelAttemptCount++;
             // One late Home sample, even if the early match passed. Samsung
             // may finish laying out its taskbar several seconds after unlock.
-            pixelRetryNeeded=pixelAttemptCount==1 && ("home".equals(pixelVisitIdentity)
+            pixelRetryNeeded=linePortrait?pixelAttemptCount<3:pixelAttemptCount==1 && ("home".equals(pixelVisitIdentity)
                 && navigationWakeAt>=0 && pixelLastAttemptAt-navigationWakeAt<5000L || lineScene());
-            pixelRetryAt=Math.max(pixelLastAttemptAt+2000L,navigationWakeAt+4800L);
+            pixelRetryAt=Math.max(pixelLastAttemptAt+(linePortrait?2200L:2000L),navigationWakeAt+4800L);
             if(lineScene())lineLastRecheck=pixelLastAttemptAt;
             beginPixelAlignment(v,key,expected);
         },delay);
@@ -2137,15 +2149,21 @@ public class OverlayService extends AccessibilityService {
                                     // successful three-glyph match, including new/changed offsets.
                                     // Only failed attempts retain the bounded retry schedule.
                                     boolean outerAccepted=key.startsWith("outer:") && cacheKey!=null;
-                                    if (outerAccepted || (!key.startsWith("outer:") && lineScene())) {
+                                    boolean linePortrait=!key.startsWith("outer:")&&linePortrait294(bounds);
+                                    boolean lineStable=linePortrait&&lineMatchAgrees294(linePriorMatch294,match);
+                                    if (linePortrait) {
+                                        linePriorMatch294=match.clone();
+                                        pixelRetryNeeded=pixelAttemptCount<3&&!lineStable;
+                                    }
+                                    if (outerAccepted || (!key.startsWith("outer:") && lineScene()&&!linePortrait) || lineStable) {
                                         pixelRetryNeeded=false;
                                         pixelPendingView=null; pixelPendingKey=null;
                                     }
-                                    rememberPixelCorrection(cacheKey,match);
+                                    if(!linePortrait||lineStable||pixelAttemptCount>=3)rememberPixelCorrection(cacheKey,match);
                                     if (outerAccepted)
                                         outerVerifiedWake.put(cacheKey,navigationWakeSequence);
-                                    pixelVerifiedCacheKey=cacheKey;
-                                    report=(key.startsWith("outer:") ? "外螢幕｜" : "")+"三鍵辨識通過｜水平 "+match[0]+" px｜上下 "+match[1]+" px｜信心 "+match[2]+(outerAccepted ? "｜本輪成功，停止複查" : "");
+                                    pixelVerifiedCacheKey=linePortrait&&pixelRetryNeeded?null:cacheKey;
+                                    report=(key.startsWith("outer:") ? "外螢幕｜" : "")+"三鍵辨識通過｜水平 "+match[0]+" px｜上下 "+match[1]+" px｜信心 "+match[2]+(outerAccepted ? "｜本輪成功，停止複查" : "")+(linePortrait?"｜TEST294 LINE直向第"+pixelAttemptCount+"/3輪｜"+(lineStable?"雙輪相符":pixelRetryNeeded?"暫定位置／等待複查":"最後實測，停止複查"):"");
                                 }
                             } catch (RuntimeException | OutOfMemoryError e) {
                                 report="像素辨識未完成，保留手動位置";
