@@ -1,7 +1,7 @@
-name: V4.31 TEST305 七彩高級設定＋七彩注音 TEST47 整合
+name: V4.31 TEST306 七彩高級設定＋七彩注音 TEST47 整合
 on:
   push:
-    branches: [test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
+    branches: [test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
     paths: ['.github/workflows/test221-native-glyph-recovery.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**', 'keyboard/**', 'settings.gradle', 'build.gradle', 'gradle.properties']
   workflow_dispatch:
 jobs:
@@ -234,6 +234,21 @@ jobs:
           PY303
           javac /tmp/Caption303.java
           java -cp /tmp Caption303
+      - name: TEST306 inner scroll cache regression and scope
+        run: |
+          git diff --exit-code 1bb645269d85cff77e44db908826ea07a7aa6e2f HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          python3 - <<'PY306'
+          from pathlib import Path
+          s=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text()
+          methods='\n'.join(line.strip() for line in s.splitlines() if line.strip().startswith(('static boolean firstScanAllowed306(', 'static long scanGap306(')))
+          tests='''public static void main(String[] args){
+            if(!firstScanAllowed306(false,true,true)||firstScanAllowed306(false,true,false)||firstScanAllowed306(true,true,true)||!firstScanAllowed306(false,false,false))throw new AssertionError("first scan guards");
+            if(scanGap306(true,true,true)!=80||scanGap306(true,true,false)!=175||scanGap306(true,false,true)!=175||scanGap306(false,true,true)!=240)throw new AssertionError("event cadence");
+          }'''
+          Path('/tmp/Caption306.java').write_text('class Caption306 {\n'+methods+'\n'+tests+'\n}')
+          PY306
+          javac /tmp/Caption306.java
+          java -cp /tmp Caption306
       - name: TEST305 scope against uploaded TEST304 baseline
         run: git diff --exit-code cb9cd095f19fcb149e010dc2bf198f9d78c93886 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
       - name: TEST304 first-frame cache and scope
@@ -547,11 +562,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-305.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-305.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='708' versionName='4.31-TEST305'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-306.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-306.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='709' versionName='4.31-TEST306'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-305.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-306.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -566,7 +581,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-305.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-306.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -598,6 +613,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-305
-          path: release/Fold8 Ultr七彩高級設定V431-305.apk
+          name: Fold8 Ultr七彩高級設定V431-306
+          path: release/Fold8 Ultr七彩高級設定V431-306.apk
           if-no-files-found: error
