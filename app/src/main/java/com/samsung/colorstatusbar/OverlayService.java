@@ -198,6 +198,85 @@ public class OverlayService extends AccessibilityService {
         why[0]=0;why[1]=10;why[2]=dx[2]-dx[0];why[3]=dy[2]-dy[0];if(dx[2]-dx[0]>Math.max(3,Math.round(3*density))||dy[2]-dy[0]>Math.max(3,Math.round(3*density)))return null;
         why[1]=0;return new int[]{dx[1],dy[1],100};
     }
+
+    // TEST297: each role has its own measured center. No median translation.
+    // [common fallback x,y, recent x,y, home x,y, back x,y, confirmed bitmask]
+    private static int[] matchSingleLine297(int[] crop,int k,int side,float density,int[] why){
+        if(side<5||density<=0||k<0||k>=3)return null;
+        int radius=side/2,rx=Math.round(27*density),ry=Math.round(18*density);
+        if(rx>=radius||ry>=radius)return null;
+        int[] dx=new int[3],dy=new int[3];
+            why[0]=k+1;why[1]=1;int[] a=crop;if(a==null||a.length!=side*side)return null;
+            int left=radius-rx,right=radius+rx,top=radius-ry,bottom=radius+ry;
+            int[] hist=new int[256];int n=0;
+            for(int y=top;y<=bottom;y++)for(int x=left;x<=right;x++){
+                if(x>left+2&&x<right-2&&y>top+2&&y<bottom-2)continue;
+                int c=a[y*side+x],r=(c>>>16)&255,g=(c>>>8)&255,b=c&255;
+                if((c>>>24)<240||Math.max(r,Math.max(g,b))-Math.min(r,Math.min(g,b))>12)continue;
+                hist[(r+g+b)/3]++;n++;
+            }
+            why[1]=2;why[2]=n;if(n<80)return null;
+            int bg=0,acc=0;for(;bg<255;bg++){acc+=hist[bg];if(acc>=n/2)break;}
+            why[1]=3;why[2]=bg;if(bg>40&&bg<215)return null;
+            int polarity=bg<=40?1:-1, colored=0, count=0;
+            int[] cols=new int[side],rows=new int[side];
+            for(int y=top;y<=bottom;y++)for(int x=left;x<=right;x++){
+                int c=a[y*side+x],r=(c>>>16)&255,g=(c>>>8)&255,b=c&255;
+                if((c>>>24)<240)continue;
+                int chroma=Math.max(r,Math.max(g,b))-Math.min(r,Math.min(g,b));
+                if(chroma>25){colored++;continue;}
+                if(chroma>12||polarity*((r+g+b)/3-bg)<16)continue;
+                cols[x]++;rows[y]++;count++;
+            }
+            // An older composed rainbow frame must never become a native sample.
+            why[1]=4;why[2]=colored;why[3]=count;if(colored>Math.max(8,Math.round(3*density*density)))return null;
+            why[1]=5;if(count<Math.round(12*density*density))return null;
+            int l=right,r=left,t=bottom,b=top;
+            for(int x=left;x<=right;x++)if(cols[x]>=2){l=Math.min(l,x);r=Math.max(r,x);}
+            for(int y=top;y<=bottom;y++)if(rows[y]>=2){t=Math.min(t,y);b=Math.max(b,y);}
+            why[1]=6;why[2]=r-l+1;why[3]=b-t+1;if(l<=left+1||r>=right-1||t<=top+1||b>=bottom-1||r<=l||b<=t)return null;
+            float width=(r-l+1)/density,height=(b-t+1)/density;
+            why[1]=7;if(width<(k==2?6:11)||width>(k==2?20:28)||height<11||height>28)return null;
+            // Recent must contain three separated strokes, not one isolated edge.
+            if(k==0){
+                int groups=0;boolean in=false;
+                for(int x=l;x<=r;x++){
+                    boolean has=cols[x]>=2;
+                    if(has&&!in)groups++;
+                    in=has;
+                }
+                why[1]=8;why[2]=groups;if(groups!=3)return null;
+            }
+            dx[k]=Math.round((l+r)*.5f-radius);
+            dy[k]=Math.round((t+b)*.5f-radius);
+            why[1]=9;why[2]=dx[k];why[3]=dy[k];if(Math.abs(dx[k])>20*density||Math.abs(dy[k])>12*density)return null;
+        why[1]=0;return new int[]{dx[k],dy[k]};
+    }
+    private static int[] matchLineIndependent297(int[][] crops,int side,float density,int[] reasons){
+        int[] out=new int[9];
+        if(crops==null||crops.length!=3)return out;
+        for(int k=0;k<3;k++){
+            int[] why=new int[4];int[] p=matchSingleLine297(crops[k],k,side,density,why);
+            reasons[k]=why[1];
+            if(p!=null){out[2+2*k]=p[0];out[3+2*k]=p[1];out[8]|=1<<k;}
+        }
+        return out;
+    }
+    private static int[] confirmedLine297(int[] previous,int[] current){
+        int[] out=new int[9];
+        if(previous==null||previous.length!=9||current==null||current.length!=9)return out;
+        for(int k=0;k<3;k++){
+            int bit=1<<k,i=2+2*k;
+            if((previous[8]&current[8]&bit)==0||Math.abs(previous[i]-current[i])>2||Math.abs(previous[i+1]-current[i+1])>2)continue;
+            out[i]=current[i];out[i+1]=current[i+1];out[8]|=bit;
+        }
+        return out;
+    }
+    private static int[] mergeLine297(int[] old,int[] confirmed){
+        int[] out=old!=null&&old.length==9?old.clone():new int[9];
+        for(int k=0;k<3;k++){int bit=1<<k,i=2+2*k;if((confirmed[8]&bit)!=0){out[i]=confirmed[i];out[i+1]=confirmed[i+1];out[8]|=bit;}}
+        return out;
+    }
     private final Runnable lineNavigationSettle=this::recheckLineNavigation;
     private void recheckLineNavigation(){
         if(!connected||!isScreenInteractive()||!canRender()||!navigationOverlayInner
@@ -1572,13 +1651,13 @@ public class OverlayService extends AccessibilityService {
         // another app's measurement or a measurement from a different display.
         String profile=home ? "home" : (scene.endsWith("分割／多視窗APP") ? "split:" : "app:")+lastInnerAppIdentity;
         return bounds.toShortString()+":"+getResources().getDisplayMetrics().densityDpi
-            +":"+navigationHeight+":"+profile;
+            +":"+navigationHeight+":"+profile+(lineScene()?":rotation"+wm.getDefaultDisplay().getRotation():"");
     }
 
     private void rememberPixelCorrection(String key,int[] match) {
         if (key==null) return;
         pixelCorrectionCache.remove(key);
-        pixelCorrectionCache.put(key,new int[]{match[0],match[1]});
+        pixelCorrectionCache.put(key,match.length==9?match.clone():new int[]{match[0],match[1]});
         while (pixelCorrectionCache.size()>24) {
             String oldest=pixelCorrectionCache.keySet().iterator().next();
             pixelCorrectionCache.remove(oldest);
@@ -1591,12 +1670,12 @@ public class OverlayService extends AccessibilityService {
         String key=pixelCacheKey(scene,bounds);
         int[] cached=key==null ? null : pixelCorrectionCache.get(key);
         if (cached==null) return false;
-        v.setPixelCorrection(cached[0],cached[1]);
+        if(cached.length==9)v.setIndependentPixelCorrection(cached);else v.setPixelCorrection(cached[0],cached[1]);
         pixelVerifiedCacheKey=key;
         String trace=navigationWakeSequence+":"+key;
         if (!trace.equals(pixelLastRestoreTrace)) {
             pixelLastRestoreTrace=trace;
-            pixelNavigationReport="恢復已驗證座標（非本次重新辨識）｜水平 "+cached[0]
+            pixelNavigationReport=cached.length==9?"TEST297 恢復各鍵已驗證座標（非本次實測）｜"+java.util.Arrays.toString(cached):"恢復已驗證座標（非本次重新辨識）｜水平 "+cached[0]
                 +" px｜上下 "+cached[1]+" px";
             traceNavigation("#"+navigationWakeSequence+" 浮窗／分割座標恢復｜"+pixelNavigationReport);
         }
@@ -1611,6 +1690,7 @@ public class OverlayService extends AccessibilityService {
         String key=pixelCacheKey(scene,bounds);
         if (key==null) return false;
         if (restorePixelCorrection(v,scene,bounds)) return true;
+        if(lineScene()){v.setPixelCorrection(0,0);return false;} // never borrow another app for LINE
         boolean split="分割／多視窗APP".equals(scene);
         if (!split && !"一般APP".equals(scene)) return false;
         String prefix=bounds.toShortString()+":"+getResources().getDisplayMetrics().densityDpi
@@ -1620,7 +1700,7 @@ public class OverlayService extends AccessibilityService {
         int count=0;
         for (java.util.Map.Entry<String,int[]> item : pixelCorrectionCache.entrySet()) {
             if (!item.getKey().startsWith(prefix)) continue;
-            int[] p=item.getValue();
+            int[] p=item.getValue();if(p.length!=2)continue;
             minX=Math.min(minX,p[0]); maxX=Math.max(maxX,p[0]);
             minY=Math.min(minY,p[1]); maxY=Math.max(maxY,p[1]);
             sumX+=p[0]; sumY+=p[1]; count++;
@@ -1661,7 +1741,7 @@ public class OverlayService extends AccessibilityService {
         // alignment as other apps. Floating settings, keyboard, locked screen
         // and notification shade remain excluded by the existing checks.
         return navigationWakeSequence + ":" + bounds.width() + "x" + bounds.height()
-            + ":" + (home ? "home" : (lineScene()&&"分割／多視窗APP".equals(scene)?"split:":"app:")+lastInnerAppIdentity) + ":visit"+pixelVisitGeneration;
+            + ":" + (home ? "home" : (lineScene()&&"分割／多視窗APP".equals(scene)?"split:":"app:")+lastInnerAppIdentity) + ":visit"+pixelVisitGeneration+(lineScene()?":rotation"+wm.getDefaultDisplay().getRotation():"");
     }
 
     // TEST130: on the cover display Samsung can report navigationBars invisible
@@ -2202,9 +2282,25 @@ public class OverlayService extends AccessibilityService {
                                     bitmap.getPixels(crops[k],(y-top)*side+x-left,side,x,y,right-x,bottom-y);
                                 }
                                 boolean outlineLine295=!key.startsWith("outer:")&&linePortrait294(bounds);
-                                int[] outlineReason296=new int[4];
-                                int[] match=outlineLine295?matchLineOutline296(crops,side,density,outlineReason296):NativeNavigationMatcher.match(crops,side,density);
-                                if(outlineLine295&&match==null)report="TEST296 LINE輪廓未確認｜鍵/原因/數值="+java.util.Arrays.toString(outlineReason296)+"｜保留現有座標";
+                                if(outlineLine295){
+                                    int[] reasons=new int[3];
+                                    int[] measured=matchLineIndependent297(crops,side,density,reasons);
+                                    int[] confirmed=confirmedLine297(linePriorMatch294,measured);
+                                    linePriorMatch294=measured.clone();
+                                    String cacheKey=pixelCacheKey(lastInnerBaseScene,bounds);
+                                    int[] old=cacheKey==null?null:pixelCorrectionCache.get(cacheKey);
+                                    int[] merged=mergeLine297(old,confirmed);
+                                    if(confirmed[8]!=0&&pixelStillValid(v,key,bounds)){
+                                        v.setIndependentPixelCorrection(merged);
+                                        rememberPixelCorrection(cacheKey,merged);
+                                        pixelVerifiedCacheKey=cacheKey;
+                                    }
+                                    pixelRetryNeeded=pixelAttemptCount<3&&confirmed[8]!=7;
+                                    if(!pixelRetryNeeded){pixelPendingView=null;pixelPendingKey=null;}
+                                    report="TEST297 LINE三鍵獨立第"+pixelAttemptCount+"/3輪｜實測="+measured[8]+"｜雙輪確認="+confirmed[8]+"｜保留已確認="+merged[8]+"｜各鍵XY="+java.util.Arrays.toString(java.util.Arrays.copyOfRange(measured,2,8))+"｜拒絕原因="+java.util.Arrays.toString(reasons);
+                                    return;
+                                }
+                                int[] match=NativeNavigationMatcher.match(crops,side,density);
                                 if (match!=null && pixelStillValid(v,key,bounds)) {
                                     v.setPixelCorrection(match[0],match[1]);
                                     String cacheKey=key.startsWith("outer:") ? outerPixelCacheKey(lastInnerBaseScene,bounds) : pixelCacheKey(lastInnerBaseScene,bounds);

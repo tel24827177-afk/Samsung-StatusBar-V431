@@ -25,6 +25,14 @@ final class NavigationColorView extends View {
     // Inner display: independent absolute local anchors from native node bounds or manual percentages.
     private float[] innerX, innerY;
     private int pixelDx, pixelDy;
+    private int[] independentPixel297;
+    private int pixelX(int k){return independentPixel297!=null&&(independentPixel297[8]&(1<<k))!=0?independentPixel297[2+2*k]:pixelDx;}
+    private int pixelY(int k){return independentPixel297!=null&&(independentPixel297[8]&(1<<k))!=0?independentPixel297[3+2*k]:pixelDy;}
+    void setIndependentPixelCorrection(int[] value){
+        if(value==null||value.length!=9)return;
+        if(java.util.Arrays.equals(independentPixel297,value)&&pixelDx==value[0]&&pixelDy==value[1])return;
+        independentPixel297=value.clone();pixelDx=value[0];pixelDy=value[1];invalidate();
+    }
     // TEST153: transient native node centers for a confirmed floating-window scene.
     // Absolute display positions; never persisted or mixed with manual calibration.
     private float[] popupNativeCenters;
@@ -47,15 +55,15 @@ final class NavigationColorView extends View {
         return had;
     }
     void setPixelCorrection(int x,int y) {
-        if(pixelDx==x && pixelDy==y) return;
-        pixelDx=x; pixelDy=y; invalidate();
+        if(pixelDx==x && pixelDy==y && independentPixel297==null) return;
+        independentPixel297=null;pixelDx=x; pixelDy=y; invalidate();
     }
     float[] baseCentersOnScreen() {
         updateInnerOrigin();
         int[] loc=new int[2]; getLocationOnScreen(loc);
-        return new float[]{loc[0]+recentCenterX()-pixelDx,loc[1]+recentCenterY()-pixelDy,
-            loc[0]+homeCenterX()-pixelDx,loc[1]+homeCenterY()-pixelDy,
-            loc[0]+backCenterX()-pixelDx,loc[1]+backCenterY()-pixelDy};
+        return new float[]{loc[0]+recentCenterX()-pixelX(0),loc[1]+recentCenterY()-pixelY(0),
+            loc[0]+homeCenterX()-pixelX(1),loc[1]+homeCenterY()-pixelY(1),
+            loc[0]+backCenterX()-pixelX(2),loc[1]+backCenterY()-pixelY(2)};
     }
     // TEST115: translate the calibrated logical origin to the actual overlay origin.
     private boolean hasInnerExpectedOrigin;
@@ -86,8 +94,8 @@ final class NavigationColorView extends View {
         if (java.util.Arrays.equals(innerX,x) && java.util.Arrays.equals(innerY,y)) return;
         innerX=x==null?null:x.clone(); innerY=y==null?null:y.clone(); invalidate();
     }
-    private float innerCenterX(int i) { return Math.max(size/2f,Math.min(getWidth()-size/2f,innerX[i]+dx[i]+fine[i][0])) + correctionX + pixelDx; }
-    private float innerCenterY(int i) { return clampY(innerY[i]+vertical+dy[i]+fine[i][1]) + correctionY + pixelDy; }
+    private float innerCenterX(int i) { return Math.max(size/2f,Math.min(getWidth()-size/2f,innerX[i]+dx[i]+fine[i][0])) + correctionX + pixelX(i); }
+    private float innerCenterY(int i) { return clampY(innerY[i]+vertical+dy[i]+fine[i][1]) + correctionY + pixelY(i); }
     // TEST106: small, independent coverage margin for the native Home outline.
     private int homeCoverage;
     private int recentGapAdjust, recentCoverage;
@@ -129,7 +137,8 @@ final class NavigationColorView extends View {
         return "左鍵中心 " + (x+recentCenterX()) + "," + (y+recentCenterY())
             + "｜左鍵線距 " + recentGap() + " px｜左鍵筆畫 " + recentStroke() + " px"
             + "｜主鍵中心 " + homeCenterDiagnostic(x,y)
-            + "｜返回鍵中心 " + (x+backCenterX()) + "," + (y+backCenterY());
+            + "｜返回鍵中心 " + (x+backCenterX()) + "," + (y+backCenterY())
+            + (independentPixel297==null?"":"｜TEST297 獨立鍵位 "+java.util.Arrays.toString(independentPixel297));
     }
     void configureHomeCoverage(int pixels) {
         homeCoverage = Math.max(0, Math.min(6, pixels));
