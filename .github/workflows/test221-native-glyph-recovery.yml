@@ -1,7 +1,7 @@
-name: V4.31 TEST304 七彩高級設定＋七彩注音 TEST47 整合
+name: V4.31 TEST305 七彩高級設定＋七彩注音 TEST47 整合
 on:
   push:
-    branches: [test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
+    branches: [test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
     paths: ['.github/workflows/test221-native-glyph-recovery.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**', 'keyboard/**', 'settings.gradle', 'build.gradle', 'gradle.properties']
   workflow_dispatch:
 jobs:
@@ -232,6 +232,8 @@ jobs:
           PY303
           javac /tmp/Caption303.java
           java -cp /tmp Caption303
+      - name: TEST305 scope against uploaded TEST304 baseline
+        run: git diff --exit-code cb9cd095f19fcb149e010dc2bf198f9d78c93886 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
       - name: TEST304 first-frame cache and scope
         run: |
           git diff --exit-code 35bd5d170532043550c52e14bc1dc7346135a826 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
@@ -248,8 +250,10 @@ jobs:
           if(firstFrame304(1000,1000,0,false,false))throw new AssertionError("bad fit");
           if(firstFrame304(1800001,1800001,0,false,true))throw new AssertionError("stale");
           if(cacheFresh304(100,101)||!cacheFresh304(100,0))throw new AssertionError("cache age");
+          if(!firstFrame305(1899,1000,0,false,true)||firstFrame305(1900,1000,0,false,true))throw new AssertionError("305 bridge expiry");
+          if(firstFrame305(1000,1000,0,true,true)||firstFrame305(1000,1000,0,false,false)||firstFrame305(1800001,1800001,0,false,true)||firstFrame305(999,1000,0,false,true))throw new AssertionError("305 guards");
           }'''
-          Path('/tmp/Caption304.java').write_text('class Caption304 {\nstatic final long LOCK_CACHE_AGE281=1800000;\n'+methods+tests+'\n}')
+          Path('/tmp/Caption304.java').write_text('class Caption304 {\nstatic final long LOCK_CACHE_AGE281=1800000,FIRST_BRIDGE305=900;\n'+methods+tests+'\n}')
           PY304
           javac /tmp/Caption304.java
           java -cp /tmp Caption304
@@ -539,11 +543,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-304.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-304.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='707' versionName='4.31-TEST304'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-305.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-305.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='708' versionName='4.31-TEST305'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-304.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-305.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -558,7 +562,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-304.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-305.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -590,6 +594,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-304
-          path: release/Fold8 Ultr七彩高級設定V431-304.apk
+          name: Fold8 Ultr七彩高級設定V431-305
+          path: release/Fold8 Ultr七彩高級設定V431-305.apk
           if-no-files-found: error
