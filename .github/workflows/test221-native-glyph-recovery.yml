@@ -1,7 +1,7 @@
-name: V4.31 TEST307 七彩高級設定＋七彩注音 TEST47 整合
+name: V4.31 TEST308 七彩高級設定＋七彩注音 TEST47 整合
 on:
   push:
-    branches: [test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
+    branches: [test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
     paths: ['.github/workflows/test221-native-glyph-recovery.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**', 'keyboard/**', 'settings.gradle', 'build.gradle', 'gradle.properties']
   workflow_dispatch:
 jobs:
@@ -234,6 +234,23 @@ jobs:
           PY303
           javac /tmp/Caption303.java
           java -cp /tmp Caption303
+      - name: TEST308 verified static continuity and scope
+        run: |
+          git diff --exit-code 51b5f07ddbe1f4e75442c67c847b1d20118b3304 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          python3 - <<'PY308'
+          from pathlib import Path
+          s=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text()
+          methods='\n'.join(line.strip() for line in s.splitlines() if line.strip().startswith(('static boolean scope308(', 'static long stableHold308(', 'static boolean bridge308(', 'static long learnTime308(', 'static boolean cacheFresh304(')))
+          tests='''public static void main(String[] args){
+            if(!scope308(true,false,0)||!scope308(true,false,1)||!scope308(true,false,2)||scope308(false,true,0)||!scope308(false,true,1)||!scope308(false,true,2)||scope308(false,false,1)||scope308(true,true,-1))throw new AssertionError("scope");
+            if(stableHold308(520,true,true,true,false)!=1500||stableHold308(520,true,false,true,false)!=520||stableHold308(520,true,true,false,false)!=520||stableHold308(650,true,true,true,true)!=650||stableHold308(1050,false,true,true,false)!=1050)throw new AssertionError("motion and incomplete guards");
+            if(!bridge308(2499,1000,0)||bridge308(2500,1000,0)||bridge308(999,1000,0)||bridge308(1800001,1800001,0))throw new AssertionError("bridge age");
+            if(learnTime308(true)!=2000||learnTime308(false)!=6000)throw new AssertionError("learning scope");
+          }'''
+          Path('/tmp/Caption308.java').write_text('class Caption308 {\nstatic final long LOCK_CACHE_AGE281=1800000;\n'+methods+'\n'+tests+'\n}')
+          PY308
+          javac /tmp/Caption308.java
+          java -cp /tmp Caption308
       - name: TEST307 cover landscape caption scope and timing
         run: |
           git diff --exit-code 358e66b7976e423bc2a69af29e631fc6bb853ac2 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
@@ -578,11 +595,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-307.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-307.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='710' versionName='4.31-TEST307'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-308.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-308.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='711' versionName='4.31-TEST308'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-307.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-308.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -597,7 +614,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-307.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-308.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -629,6 +646,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-307
-          path: release/Fold8 Ultr七彩高級設定V431-307.apk
+          name: Fold8 Ultr七彩高級設定V431-308
+          path: release/Fold8 Ultr七彩高級設定V431-308.apk
           if-no-files-found: error
