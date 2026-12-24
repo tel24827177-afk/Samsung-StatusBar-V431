@@ -1,7 +1,7 @@
-name: V4.31 TEST310 七彩高級設定＋七彩注音 TEST47 整合
+name: V4.31 TEST311 七彩高級設定＋七彩注音 TEST47 整合
 on:
   push:
-    branches: [test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
+    branches: [test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
     paths: ['.github/workflows/test221-native-glyph-recovery.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**', 'keyboard/**', 'settings.gradle', 'build.gradle', 'gradle.properties']
   workflow_dispatch:
 jobs:
@@ -234,6 +234,42 @@ jobs:
           PY303
           javac /tmp/Caption303.java
           java -cp /tmp Caption303
+      - name: TEST311 local background blending and locked sampling guard
+        run: |
+          git diff --exit-code 4870b3a5f7e200ebb286c042facf092454949265 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          python3 - <<'PY311'
+          from pathlib import Path
+          s=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text()
+          def method(name):
+            pos=s.index('static ',s.rfind('\n',0,s.index(name+'(')))
+            end=s.index('{',pos)
+            depth=1
+            while depth:
+              end+=1
+              depth+=(s[end]=='{')-(s[end]=='}')
+            return s[pos:end+1]
+          methods='\n'.join(method(n) for n in ('plateFresh311','medianCorner311','plateColors311'))
+          tests='''public static void main(String[] args){
+            int w=40,h=24;int[] px=new int[w*h];
+            for(int y=0;y<h;y++)for(int x=0;x<w;x++)px[y*w+x]=y<h/2?(x<w/2?0xff243040:0xff344050):(x<w/2?0xff263446:0xff394658);
+            for(int x=4;x<36;x++)px[12*w+x]=0xffffffff;
+            int[] c=plateColors311(px,w,h);
+            if(!Arrays.equals(c,new int[]{0xff243040,0xff344050,0xff263446,0xff394658}))throw new AssertionError("corner colors");
+            Arrays.fill(px,0xffffffff);if(plateColors311(px,w,h)!=null)throw new AssertionError("bright contamination");
+            Arrays.fill(px,0x00243040);if(plateColors311(px,w,h)!=null)throw new AssertionError("transparent sample");
+            if(!plateFresh311(9000,1000,8000)||plateFresh311(9001,1000,8000)||plateFresh311(1,2,8000))throw new AssertionError("age");
+          }'''
+          assert 'sample&&!locked&&!s.notice&&needPlate311' in s
+          assert 'freshPlate311.contains(identity(t))' in s
+          assert 'if(t.backgroundSample311){rememberPlate311' in s
+          assert 'PorterDuff.Mode.DST_IN' in s
+          assert 'private boolean nativeEnabled(){return nativeDisplayEnabled()&&!keyguard.isKeyguardLocked();}' in s
+          assert 'p.setColor(0xff202b3b)' not in s
+          assert 'out.independent310=true;out.marquee=true;' in s
+          Path('/tmp/Plate311Test.java').write_text('import java.util.*;class Plate311Test {\n'+methods+'\n'+tests+'\n}')
+          PY311
+          javac /tmp/Plate311Test.java
+          java -cp /tmp Plate311Test
       - name: TEST310 independent caption engine and rotation isolation
         run: |
           git diff --exit-code a4d0e3b2be995e8543614bb789bb2b037ec389aa HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
@@ -640,11 +676,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-310.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-310.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='713' versionName='4.31-TEST310'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-311.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-311.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='714' versionName='4.31-TEST311'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-310.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-311.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -659,7 +695,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-310.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-311.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -691,6 +727,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-310
-          path: release/Fold8 Ultr七彩高級設定V431-310.apk
+          name: Fold8 Ultr七彩高級設定V431-311
+          path: release/Fold8 Ultr七彩高級設定V431-311.apk
           if-no-files-found: error
