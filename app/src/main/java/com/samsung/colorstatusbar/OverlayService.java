@@ -379,6 +379,8 @@ public class OverlayService extends AccessibilityService {
         int flags = android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
             | android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
         int next = (show("navigation_native_probe", false) || show("navigation_inner_enabled", false) || show("navigation_outer_pixel_align",false) || show(ShadeTextGradient.ENABLE,false) || show(PanelLiveColors.ENABLE,false)||show(HomeLabelColors.ENABLE,false)) ? info.flags | flags : info.flags & ~flags;
+        int extra328=android.accessibilityservice.AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
+        next=show(HomeLabelColors.ENABLE,false)?next|extra328:next&~extra328;
         int events=info.eventTypes;
         int newEvents=(show(ShadeTextGradient.ENABLE,false)||show(PanelLiveColors.ENABLE,false)||show(HomeLabelColors.ENABLE,false))?events|AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED:events&~AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED;
         if(show(PanelLiveColors.ENABLE,false)||show(ShadeTextGradient.ENABLE,false)||show(HomeLabelColors.ENABLE,false))newEvents|=AccessibilityEvent.TYPE_VIEW_SCROLLED;
