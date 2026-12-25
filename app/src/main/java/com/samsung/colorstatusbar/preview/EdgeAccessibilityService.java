@@ -64,7 +64,7 @@ public class EdgeAccessibilityService extends AccessibilityService {
  private void hide(){if(wm==null)return;for(int k=0;k<4;k++){if(strips[k]!=null){try{wm.removeView(strips[k]);}catch(Exception ignored){}strips[k]=null;}}}
  private void drawOrHide(){
   if(wm==null)return;
-  if(com.samsung.colorstatusbar.WalletQuiet335.active){hide();return;}
+  if(com.samsung.colorstatusbar.WalletQuiet335.suppress336(this)){hide();return;}
   SharedPreferences p=getSharedPreferences("edge",0);
   PowerManager power=(PowerManager)getSystemService(POWER_SERVICE);
   boolean showing=power!=null&&power.isInteractive()&&p.getBoolean("access_mode",false)&&p.getBoolean("enabled",false)

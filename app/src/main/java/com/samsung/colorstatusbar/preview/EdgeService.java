@@ -10,7 +10,7 @@ public final class EdgeService extends Service {
  @Override public void onCreate(){super.onCreate();wm=(WindowManager)getSystemService(WINDOW_SERVICE);IntentFilter f=new IntentFilter();f.addAction(com.samsung.colorstatusbar.WalletQuiet335.REFRESH);f.addAction("edge.preview.NOTIFY");f.addAction(Intent.ACTION_POWER_CONNECTED);f.addAction(Intent.ACTION_POWER_DISCONNECTED);f.addAction("edge.preview.CHARGE_TEST");f.addAction(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_SCREEN_OFF);f.addAction(Intent.ACTION_USER_PRESENT);registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED);registered=true;}
  @Override public int onStartCommand(Intent i,int f,int id){refresh();return START_STICKY;}
  private void refresh(){
- if(com.samsung.colorstatusbar.WalletQuiet335.active){hide();return;}
+ if(com.samsung.colorstatusbar.WalletQuiet335.suppress336(this)){hide();return;}
  android.app.KeyguardManager kg=(android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);
  boolean locked=kg!=null&&kg.isKeyguardLocked();
  boolean awake=((PowerManager)getSystemService(POWER_SERVICE)).isInteractive();

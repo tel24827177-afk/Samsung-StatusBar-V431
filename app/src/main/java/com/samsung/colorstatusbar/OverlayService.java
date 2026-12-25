@@ -359,7 +359,7 @@ public class OverlayService extends AccessibilityService {
         if(v instanceof RainbowGradient.TextTarget)((RainbowGradient.TextTarget)v).gradient(use?s:null,slot*.10f);
     }
     private boolean canRender() {
-        if(WalletQuiet335.active)return false;
+        if(WalletQuiet335.suppress336(this))return false;
         if (prefs == null || !prefs.getBoolean("smart_power", true)) return true;
         PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
         return power == null || power.isInteractive();
@@ -579,6 +579,7 @@ public class OverlayService extends AccessibilityService {
             if (!connected) return;
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
                 handler.removeCallbacks(walletExit335);
+                resetWalletAtSleep336();
                 if(walletPortrait321!=null)walletPortrait321.suspend();
                 if(shadeText!=null)shadeText.hide();
                 if(panelLive!=null)panelLive.hide();
@@ -599,6 +600,7 @@ public class OverlayService extends AccessibilityService {
                 }
             } else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction()) ||
                     Intent.ACTION_USER_PRESENT.equals(intent.getAction())) {
+                handler.removeCallbacks(walletExit335);
                 checkWallet335();
                 if(homeLabels322!=null)homeLabels322.wake331();
                 resumeAfterWake();
@@ -686,18 +688,35 @@ public class OverlayService extends AccessibilityService {
 
     // Visual isolation checks foreground package only.
     private final Runnable walletExit335=this::checkWallet335;
+    private void queueWallet336(long delay){
+        if(connected&&!handler.hasCallbacks(walletExit335))handler.postDelayed(walletExit335,delay);
+    }
+    private void resetWalletAtSleep336(){
+        if(!WalletQuiet335.active)return;
+        WalletQuiet335.active=false;
+        WalletQuiet335.exited336++;
+        WalletQuiet335.lockReset336++;
+        sendBroadcast(new Intent(WalletQuiet335.REFRESH).setPackage(getPackageName()));
+    }
     private void checkWallet335(){
         if(!connected)return;
-        if(!prefs.getBoolean(WalletQuiet335.ENABLE,true)){setWalletQuiet335(false);return;}
+        handler.removeCallbacks(walletExit335);
+        if(!prefs.getBoolean(WalletQuiet335.ENABLE,true)||!WalletQuiet335.eligible336(this)){
+            if(WalletQuiet335.active)WalletQuiet335.lockReset336++;
+            setWalletQuiet335(false);return;
+        }
         android.view.accessibility.AccessibilityNodeInfo root=null;String pkg="";
         try{root=getRootInActiveWindow();if(root!=null&&root.getPackageName()!=null)pkg=root.getPackageName().toString();}
         catch(RuntimeException ignored){}finally{if(root!=null)root.recycle();}
-        if(WalletQuiet335.isWallet(pkg)){setWalletQuiet335(true);return;}
-        if(WalletQuiet335.active&&WalletQuiet335.canExit(pkg))setWalletQuiet335(false);
+        // Never enter from a stale event; an unverified foreground fails open.
+        setWalletQuiet335(WalletQuiet335.shouldSuppress336(true,true,false,pkg));
+        if(WalletQuiet335.active)queueWallet336(350L);
     }
     private void setWalletQuiet335(boolean active){
+        active=active&&WalletQuiet335.eligible336(this);
         if(WalletQuiet335.active==active)return;
         WalletQuiet335.active=active;
+        if(active)WalletQuiet335.entered336++;else WalletQuiet335.exited336++;
         sendBroadcast(new Intent(WalletQuiet335.REFRESH).setPackage(getPackageName()));
         if(active){
             handler.removeCallbacks(rebuildTask);cancelWakeChecks();
@@ -706,7 +725,7 @@ public class OverlayService extends AccessibilityService {
             if(shadeText!=null)shadeText.hide();
             if(panelLive!=null)panelLive.hide();
             removeOverlay();
-        }else if(connected){
+        }else if(connected&&isScreenInteractive()){
             scheduleRebuild();
             if(homeLabels322!=null)homeLabels322.refresh();
             if(shadeText!=null)shadeText.refresh();
@@ -715,12 +734,18 @@ public class OverlayService extends AccessibilityService {
     }
     // This service does NOT inspect or collect text from other apps.
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
+        if(WalletQuiet335.active&&!WalletQuiet335.eligible336(this)){
+            WalletQuiet335.lockReset336++;
+            handler.removeCallbacks(walletExit335);setWalletQuiet335(false);
+        }
         if(event!=null&&(event.getEventType()==AccessibilityEvent.TYPE_WINDOWS_CHANGED||event.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)){
             String pkg=event.getPackageName()==null?"":event.getPackageName().toString();
-            if(prefs.getBoolean(WalletQuiet335.ENABLE,true)&&WalletQuiet335.isWallet(pkg))setWalletQuiet335(true);
-            handler.removeCallbacks(walletExit335);handler.postDelayed(walletExit335,700L);
+            if(WalletQuiet335.active||WalletQuiet335.isWallet(pkg)){
+                checkWallet335();
+                if(WalletQuiet335.isWallet(pkg)&&WalletQuiet335.eligible336(this)&&prefs.getBoolean(WalletQuiet335.ENABLE,true))queueWallet336(120L);
+            }
         }
-        if(WalletQuiet335.active)return;
+        if(WalletQuiet335.suppress336(this))return;
         if(homeLabels322!=null&&event!=null)homeLabels322.event(event);
         if(walletPortrait321!=null&&event!=null&&(event.getEventType()==AccessibilityEvent.TYPE_WINDOWS_CHANGED||event.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED))walletPortrait321.request();
         if(panelLive!=null&&event!=null&&show(PanelLiveColors.ENABLE,false)){

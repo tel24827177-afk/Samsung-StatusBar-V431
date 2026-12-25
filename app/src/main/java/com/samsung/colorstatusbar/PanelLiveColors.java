@@ -382,6 +382,7 @@ final class PanelLiveColors {
   gridQuietUntil290=now332+120;
   boolean unlocked335=!keyguard.isKeyguardLocked();
   if(unlocked335){motionUntil335=now332+260;coverPending332=true;coverScrollAt332=now332;coverPublishMs332=-1;motionPublish335=-1;if(layer!=null)layer.invalidate();}
+  else if(cover332){coverPending332=true;coverScrollAt332=now332;coverPublishMs332=-1;if(layer!=null)layer.invalidate();}
   else if(layer!=null){layer.targets=Collections.emptyList();layer.invalidate();}
   if(unlocked335&&pixelBusy&&staticCapture335)staticCaptureKeep335++;else{pixelSerial++;pixelBusy=false;}captionBridge315.clear();verifiedCaptions314.clear();marqueeVelocity280.clear();motionStreak298.clear();marqueeStable277.clear();stableSince281.clear();marqueeProbe276.clear();schedule(16);}
  private void schedule(long delay){if(closed)return;long now=SystemClock.uptimeMillis();boolean coverFast=scrolling&&coverLandscape307();long gap=coverScanGap332(coverFast,scrolling,activeMarquee292&&scrolling&&innerScreen306()?scanGap306(true,true,true):activeMarquee292?175:PANEL_SCAN_GAP276);if(now<motionUntil335&&!keyguard.isKeyguardLocked())gap=Math.min(gap,48L);long at=Math.max(now+delay,lastPanelCheck276+gap);if(coverFast)coverFast307++;else if(gap==80)fastScroll306++;delay=Math.max(0,at-now);if(scheduled&&nextScanAt<=at)return;if(scheduled)h.removeCallbacks(task);scheduled=true;nextScanAt=at;h.postDelayed(task,delay);}
@@ -396,7 +397,7 @@ final class PanelLiveColors {
  private String geometryKey(){if(wm==null)return "";try{Rect r=Build.VERSION.SDK_INT>=30?wm.getCurrentWindowMetrics().getBounds():new Rect(0,0,service.getResources().getDisplayMetrics().widthPixels,service.getResources().getDisplayMetrics().heightPixels);return r.toShortString()+":"+service.getResources().getConfiguration().orientation+":"+appearanceKey291();}catch(RuntimeException e){return "";}}
  void hide(){coverPending332=false;coverScrollAt332=-1;motionUntil335=0;staticCapture335=false;clearLock281();activeMarquee292=false;panelWasVisible=false;fastUntil=0;clearInk();h.removeCallbacks(task);scheduled=false;if(layer!=null){layer.targets=Collections.emptyList();try{wm.removeViewImmediate(layer);}catch(RuntimeException ignored){}layer=null;}}
  void close(){closed=true;hide();tileMasks.clear();sharedTileInk.clear();settled281.clear();}
- private boolean allowed(){return !WalletQuiet335.active&&!closed&&prefs.getBoolean(ENABLE,false)&&wm!=null&&power!=null&&power.isInteractive()&&keyguard!=null&&(!keyguard.isKeyguardLocked()||prefs.getBoolean(PREFIX+"lock",false));}
+ private boolean allowed(){return !WalletQuiet335.suppress336(service)&&!closed&&prefs.getBoolean(ENABLE,false)&&wm!=null&&power!=null&&power.isInteractive()&&keyguard!=null&&(!keyguard.isKeyguardLocked()||prefs.getBoolean(PREFIX+"lock",false));}
  private int dp(float v){return Math.round(v*service.getResources().getDisplayMetrics().density);}
  private static boolean sys(AccessibilityNodeInfo n){return n!=null&&"com.android.systemui".contentEquals(n.getPackageName()==null?"":n.getPackageName());}
  private static String id(AccessibilityNodeInfo n){
