@@ -16,7 +16,7 @@ import android.widget.TextView;
 final class RainbowGradient {
  static final String STATUS="fx_status_",NAV="fx_nav_",BATTERY="fx_battery_number_";
  static final String[] MODES={"原本變色方式","動態漸層","固定漸層","固定單色"};
- static final String[] PALETTES={"沿用狀態列七色","黃金","冰藍","鈦銀","粉藍","自訂三色","七彩螢光"};
+ static final String[] PALETTES={"沿用狀態列七色","黃金","冰藍","鈦銀","粉藍","自訂三色","七彩螢光","七彩銀光"};
  static final int[] CUSTOM_DEFAULTS={0xffff5050,0xff38e6ff,0xfff06bff};
  private static final int[][] PRESETS={
   {},{0xfffff0ad,0xfff4b44c,0xffb9751d,0xffffe3a1,0xfffff0ad},
@@ -33,7 +33,8 @@ final class RainbowGradient {
   fixed=0xff000000|(p.getInt(prefix+"fixed_color",Color.WHITE)&0xffffff);
   period=12000L/Math.max(1,Math.min(10,p.getInt(prefix+"speed",4)));
   int palette=p.getInt(prefix+"palette",0);
-  if(palette==6)colors=NeonRainbow.loop();
+  if(palette==7)colors=NeonRainbow.silverLoop();
+  else if(palette==6)colors=NeonRainbow.loop();
   else if(palette==5){colors=new int[4];for(int i=0;i<3;i++)colors[i]=0xff000000|(p.getInt(prefix+"custom"+(i+1),CUSTOM_DEFAULTS[i])&0xffffff);colors[3]=colors[0];}
   else if(palette>0&&palette<PRESETS.length)colors=PRESETS[palette];
   else{colors=new int[8];for(int i=0;i<7;i++)colors[i]=0xff000000|(NeonRainbow.statusColor(p,i,StatusBarSettingsActivity.SEVEN_COLORS[i])&0xffffff);colors[7]=colors[0];}

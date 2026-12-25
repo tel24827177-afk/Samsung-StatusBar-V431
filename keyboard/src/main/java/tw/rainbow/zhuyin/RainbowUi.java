@@ -12,8 +12,8 @@ import java.util.WeakHashMap;
 /** Shared settings-page appearance only. Never changes IME, overlay or wallpaper artwork. */
 public final class RainbowUi {
  private RainbowUi(){}
- public static final String[] NAMES={"極光炫彩","深海藍紫","星河霓虹","暮光橙粉","翠綠冰藍","夢幻粉紫","原廠淺色","原廠深色","自訂色盤"};
- public static final int LIGHT=6,DARK=7,CUSTOM=8;
+ public static final String[] NAMES={"極光炫彩","深海藍紫","星河霓虹","暮光橙粉","翠綠冰藍","夢幻粉紫","原廠淺色","原廠深色","自訂色盤","七彩螢光","七彩銀光"};
+ public static final int LIGHT=6,DARK=7,CUSTOM=8,NEON=9,SILVER=10;
  private static final int[][] COLORS={
   {0xff5ff6ff,0xff6871ff,0xffbd68ff,0xffff65c0,0xffffa65a,0xff67f5c1},
   {0xff52acff,0xff4b66ff,0xff9b76ff,0xff5765c9,0xff80bdff,0xffaab5ff},
@@ -28,12 +28,12 @@ public final class RainbowUi {
  public static int fingerprint(Context c){return java.util.Objects.hash(choice(c),synced(c),simple(c),customBackground(c),customAccent(c));}
  public static int customBackground(Context c){return prefs(c).getInt("rainbow_ui_custom_background",prefs(c).getBoolean("dark",false)?0xff181818:0xfff4f6fa)|0xff000000;}
  public static int customAccent(Context c){int old=prefs(c).getInt("accent",0);return prefs(c).getInt("rainbow_ui_custom_accent",old==0?0xff2962b8:old)|0xff000000;}
- public static boolean classic(Context c){return choice(c)>=LIGHT;}
+ public static boolean classic(Context c){int n=choice(c);return n>=LIGHT&&n<=CUSTOM;}
  public static int contrast(int color){return Color.luminance(color)>.179f?Color.BLACK:Color.WHITE;}
  public static int foreground(Context c){return contrast(background(c))==Color.BLACK?0xff151927:0xffedf1ff;}
  public static boolean pageDark(Context c){return synced(c)?contrast(background(c))==Color.WHITE:prefs(c).getBoolean("dark",false);}
  public static int readableAccent(Context c){int bg=background(c),ac=colors(c)[0];double x=Color.luminance(bg),y=Color.luminance(ac);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)>=4.5?ac:foreground(c);}
- public static int[] colors(Context c){int n=choice(c);int[] a=n<LIGHT?COLORS[n]:n==LIGHT?new int[]{0xff285ca9,0xff426ba2,0xff526b97,0xff366c8b,0xff53779d,0xff366e77}:n==DARK?new int[]{0xff9eb9e7,0xff9aacc8,0xffc2c7d5,0xffabb9d5,0xffc2c8d5,0xff93b8bf}:new int[]{customAccent(c),customAccent(c),customAccent(c),customAccent(c),customAccent(c),customAccent(c)};int[] out=new int[7];System.arraycopy(a,0,out,0,6);out[6]=a[0];return out;}
+ public static int[] colors(Context c){int n=choice(c);if(n==NEON||n==SILVER)return RainbowPreset334.loop(n==SILVER);int[] a=n<LIGHT?COLORS[n]:n==LIGHT?new int[]{0xff285ca9,0xff426ba2,0xff526b97,0xff366c8b,0xff53779d,0xff366e77}:n==DARK?new int[]{0xff9eb9e7,0xff9aacc8,0xffc2c7d5,0xffabb9d5,0xffc2c8d5,0xff93b8bf}:new int[]{customAccent(c),customAccent(c),customAccent(c),customAccent(c),customAccent(c),customAccent(c)};int[] out=new int[7];System.arraycopy(a,0,out,0,6);out[6]=a[0];return out;}
  private static int mix(int a,int b,float f){return Color.rgb((int)(Color.red(a)*(1-f)+Color.red(b)*f),(int)(Color.green(a)*(1-f)+Color.green(b)*f),(int)(Color.blue(a)*(1-f)+Color.blue(b)*f));}
  public static int background(Context c){int n=choice(c);return n==LIGHT?0xfff4f6fa:n==DARK?0xff181818:n==CUSTOM?customBackground(c):mix(0xff080d28,colors(c)[1],.07f);}
  public static int cardBackground(Context c){return classic(c)?mix(background(c),colors(c)[0],.10f):0xff141b3b;}
@@ -71,12 +71,13 @@ public final class RainbowUi {
    custom.setVisibility(chosen[0]==CUSTOM?View.VISIBLE:View.GONE);
    previewButton(bgButton,"背景顏色",customBg[0]);previewButton(accentButton,"按鈕／重點顏色",customAc[0]);
   };
-  int[] order={LIGHT,DARK,0,1,2,3,4,5,CUSTOM};
+  int[] order={LIGHT,DARK,0,1,2,3,4,5,NEON,SILVER,CUSTOM};
   for(int i=0;i<order.length;i+=3){LinearLayout row=new LinearLayout(a);body.addView(row);
    for(int j=i;j<Math.min(i+3,order.length);j++){final int k=order[j];Button b=new Button(a);buttons[k]=b;b.setAllCaps(false);b.setTextSize(14);
-    int first=k<LIGHT?mix(0xff141b3b,COLORS[k][0],.38f):k==LIGHT?0xfff4f6fa:k==DARK?0xff202020:customBg[0];
-    int second=k<LIGHT?mix(0xff141b3b,COLORS[k][2],.45f):k==LIGHT?0xffdae4f3:k==DARK?0xff303030:customAc[0];
-    b.setTextColor(k<LIGHT?Color.WHITE:contrast(first));GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{first,second});bg.setCornerRadius(dp(a,10));bg.setStroke(dp(a,1),k<LIGHT?COLORS[k][0]:0xff8e9cb7);b.setBackgroundTintList(null);b.setBackground(bg);
+    int[] preset334=k==NEON||k==SILVER?RainbowPreset334.colors(k==SILVER):k<LIGHT?COLORS[k]:null;
+    int first=preset334!=null?mix(0xff141b3b,preset334[0],.38f):k==LIGHT?0xfff4f6fa:k==DARK?0xff202020:customBg[0];
+    int second=preset334!=null?mix(0xff141b3b,preset334[2],.45f):k==LIGHT?0xffdae4f3:k==DARK?0xff303030:customAc[0];
+    b.setTextColor(preset334!=null?Color.WHITE:contrast(first));GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{first,second});bg.setCornerRadius(dp(a,10));bg.setStroke(dp(a,1),preset334!=null?preset334[0]:0xff8e9cb7);b.setBackgroundTintList(null);b.setBackground(bg);
     LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(a,64),1);lp.setMargins(dp(a,3),dp(a,3),dp(a,3),dp(a,3));row.addView(b,lp);
     b.setOnClickListener(v->{chosen[0]=k;update.run();});
    }

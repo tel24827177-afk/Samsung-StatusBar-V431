@@ -25,10 +25,10 @@ public class MainActivity extends com.samsung.colorstatusbar.SettingsThemeActivi
  TextView info=new TextView(this);info.setText("V4.24 保留你實機確認的 V4.22 外螢幕四邊銜接方式，移除 V4.17 衝突實驗。鎖屏、底部邊框、觸控穿透與內螢幕維持原邏輯；請手動啟用無障礙服務。");root.addView(info);
  checkbox("enabled","開啟八色邊框",false);checkbox("always","螢幕亮起持續顯示",true);checkbox("notifications","任何 App 通知來時亮邊（預設關閉）",false);checkbox("charging","充電期間持續顯示七彩邊框（拔除後停止）",false);
  TextView colorTitle=new TextView(this);colorTitle.setText("邊框色彩：八色流動、單色、自訂多色或時鐘式漸層");colorTitle.setTextSize(18);root.addView(colorTitle);
- final String[] colors={"🌈 八色流動","自訂多色（2～5 色）","紅色","橘色","黃色","綠色","青色","藍色","紫色","白色","時鐘式七彩漸層"};
+ final String[] colors={"🌈 八色流動","自訂多色（2～5 色）","紅色","橘色","黃色","綠色","青色","藍色","紫色","白色","時鐘式七彩漸層","七彩螢光","七彩銀光"};
  colorPicker=new Spinner(this);ArrayAdapter<String> ca=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,colors);colorPicker.setAdapter(ca);
- int currentMode=p.getInt("mode",-1);colorPicker.setSelection(currentMode==-3?10:currentMode==-1?0:currentMode==-2?1:Math.max(2,Math.min(9,currentMode+2)));
- root.addView(colorPicker);colorPicker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> parent){}public void onItemSelected(android.widget.AdapterView<?> parent,View v,int pos,long id){int selected=pos==10?-3:pos==0?-1:pos==1?-2:pos-2;if(p.getInt("mode",-1)!=selected){p.edit().putInt("mode",selected).apply();refresh();}}});
+ int currentMode=p.getInt("mode",-1);colorPicker.setSelection(currentMode==-4?11:currentMode==-5?12:currentMode==-3?10:currentMode==-1?0:currentMode==-2?1:Math.max(2,Math.min(9,currentMode+2)));
+ root.addView(colorPicker);colorPicker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> parent){}public void onItemSelected(android.widget.AdapterView<?> parent,View v,int pos,long id){int selected=pos==12?-5:pos==11?-4:pos==10?-3:pos==0?-1:pos==1?-2:pos-2;if(p.getInt("mode",-1)!=selected){p.edit().putInt("mode",selected).apply();refresh();}}});
  addEdgeGradientSettings();
  TextView directionLabel=new TextView(this);directionLabel.setText("七彩邊框流動方向");directionLabel.setTextSize(18);root.addView(directionLabel);
  Spinner directionPicker=new Spinner(this);final String[] directions={"順時針","逆時針","兩邊一起往中間"};directionPicker.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,directions));directionPicker.setSelection(Math.max(0,Math.min(2,p.getInt("flow_direction",0))));root.addView(directionPicker);
@@ -90,7 +90,7 @@ public class MainActivity extends com.samsung.colorstatusbar.SettingsThemeActivi
   TextView note=new TextView(this);note.setText("請在上方邊框色彩選擇「時鐘式七彩漸層」啟用。原有八色及自訂多色設定不變。此處速度及方向只影響新模式。");root.addView(note);
   button("啟用時鐘式七彩漸層",v->{p.edit().putInt("mode",-3).apply();colorPicker.setSelection(10);refresh();});
   edgeChoice("fx_mode","邊框色彩模式",new String[]{"動態漸層","固定漸層","固定單色"});
-  edgeChoice("fx_palette","邊框漸層色盤",new String[]{"七彩","黃金","冰藍","鈦銀","粉藍","自訂三色","跟隨狀態列七色","七彩螢光"});
+  edgeChoice("fx_palette","邊框漸層色盤",new String[]{"七彩","黃金","冰藍","鈦銀","粉藍","自訂三色","跟隨狀態列七色","七彩螢光","七彩銀光"});
   edgeColor("fx_fixed","固定單色",0xffffffff);
   edgeColor("fx_custom1","自訂色 1",0xffff5050);
   edgeColor("fx_custom2","自訂色 2",0xff38e6ff);

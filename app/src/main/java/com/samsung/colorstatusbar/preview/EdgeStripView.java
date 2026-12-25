@@ -62,7 +62,7 @@ public final class EdgeStripView extends View {
   clockGradient=null;
   if(selected==-3){rebuildClockGradient();return;}
   if(!stage3||(selected>=0&&selected<8))return;
-  int[] palette=COLORS;
+  int[] palette=selected==-4?com.samsung.colorstatusbar.NeonRainbow.colors():selected==-5?com.samsung.colorstatusbar.NeonRainbow.silverColors():COLORS;
   if(selected==-2){
    int count=Math.max(2,Math.min(5,edgePrefs.getInt("multi_count",3)));
    palette=new int[count];for(int j=0;j<count;j++)palette[j]=edgePrefs.getInt("multi_color_"+j,DEFAULT_MULTI[j]);
@@ -116,7 +116,8 @@ public final class EdgeStripView extends View {
   clockFixed=0xff000000|(edgePrefs.getInt("fx_fixed",Color.WHITE)&0xffffff);
   clockPeriod=12000L/Math.max(1,Math.min(10,edgePrefs.getInt("fx_speed",4)));
   int choice=edgePrefs.getInt("fx_palette",0);int[] palette;
-  if(choice==7){palette=com.samsung.colorstatusbar.NeonRainbow.colors();}
+  if(choice==8){palette=com.samsung.colorstatusbar.NeonRainbow.silverColors();}
+  else if(choice==7){palette=com.samsung.colorstatusbar.NeonRainbow.colors();}
   else if(choice==5){palette=new int[]{edgePrefs.getInt("fx_custom1",0xffff5050),edgePrefs.getInt("fx_custom2",0xff38e6ff),edgePrefs.getInt("fx_custom3",0xfff06bff)};}
   else if(choice==6){palette=new int[7];for(int i=0;i<7;i++)palette[i]=com.samsung.colorstatusbar.NeonRainbow.statusColor(powerPrefs,i,STATUS_DEFAULT[i]);}
   else palette=CLOCK_PALETTES[Math.max(0,Math.min(4,choice))];
@@ -153,7 +154,7 @@ public final class EdgeStripView extends View {
  if(selected==-3){drawClockGradient(c,l,w);return;}
  if(stage3){drawOptimized(c,l,w);return;}
  paint.setShader(null);
- int[] palette=COLORS;if(selected==-2){SharedPreferences p=getContext().getSharedPreferences("edge",0);int count=Math.max(2,Math.min(5,p.getInt("multi_count",3)));palette=new int[count];for(int j=0;j<count;j++)palette[j]=p.getInt("multi_color_"+j,DEFAULT_MULTI[j]);}
+ int[] palette=selected==-4?com.samsung.colorstatusbar.NeonRainbow.colors():selected==-5?com.samsung.colorstatusbar.NeonRainbow.silverColors():COLORS;if(selected==-2){SharedPreferences p=getContext().getSharedPreferences("edge",0);int count=Math.max(2,Math.min(5,p.getInt("multi_count",3)));palette=new int[count];for(int j=0;j<count;j++)palette[j]=p.getInt("multi_color_"+j,DEFAULT_MULTI[j]);}
  int parts=Math.max(80,l/3);float phase=((SystemClock.uptimeMillis()-SHARED_START)*speed/1000f)%1f;
  int direction=getContext().getSharedPreferences("edge",0).getInt("flow_direction",0);
  for(int i=0;i<parts;i++){if(selected>=0&&selected<8){paint.setColor(COLORS[selected]);}else{
