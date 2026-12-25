@@ -687,6 +687,12 @@ final class ShadeTextGradient {
  private int unlockedAnchor293=0,unlockedNative293=0,unlockedWait293=0;
  private final String[] unlockedRoutes293={"尚未繪製","尚未繪製"};
  private final LinkedHashMap<String,Ink> coverNoticeInk317=new LinkedHashMap<>();
+ private final LinkedHashMap<String,Ink> coverLocal332=new LinkedHashMap<>(16,.75f,true);
+ private final HashMap<String,Long> coverAt332=new HashMap<>();
+ private final int[] coverReuse332=new int[2];
+ private static final long COVER_TTL332=120000L;
+ private int coverRetry332=0;
+ static boolean coverLocalValid332(boolean locked,boolean exact,long age,int w,int h,int mw,int mh){return !locked&&exact&&age>=0&&age<=120000L&&w==mw&&h==mh;}
  private final LinkedHashMap<String,String> coverNoticeTrace317=new LinkedHashMap<>();
  private final int[] coverNoticeSamples317=new int[2],coverNoticeWait317=new int[2];
  private int coverNoticeAnchor317=0;
@@ -697,6 +703,23 @@ final class ShadeTextGradient {
  }
  private String coverNoticeKey317(int window,int kind,Rect box,RectF glyph,String value){
   return displayGeometry+"|notice317|"+window+"|"+kind+"|"+box.toShortString()+"|"+(glyph==null?"node":glyph.toShortString())+"|"+value;
+ }
+ private String localCoverKey332(int kind,Rect box,RectF glyph,String value){
+  if(glyph==null||value.isEmpty()||!new RectF(box).contains(glyph))return "";
+  RectF relative=new RectF(glyph);relative.offset(-box.left,-box.top);
+  return displayGeometry+"|"+service.getResources().getConfiguration().fontScale+"|"+service.getResources().getConfiguration().getLocales().toLanguageTags()+"|"+kind+"|"+box.width()+"x"+box.height()+"|"+relative.toShortString()+"|"+value;
+ }
+ private Ink localCover332(int kind,Rect box,RectF glyph,String value){
+  String key=localCoverKey332(kind,box,glyph,value);if(key.isEmpty()||locked())return null;
+  Ink ink=coverLocal332.get(key);if(ink==null)return null;
+  long age=SystemClock.uptimeMillis()-coverAt332.getOrDefault(key,-1000000L);
+  if(!coverLocalValid332(locked(),glyph!=null,age,box.width(),box.height(),ink.mask.getWidth(),ink.mask.getHeight())){coverLocal332.remove(key);coverAt332.remove(key);return null;}return ink;
+ }
+ private Ink localCoverTarget332(Target t){return "字元座標成功".equals(t.geometryStatus)?localCover332(t.kind,t.box,t.glyphBox,t.nativeLabel):null;}
+ private void rememberCover332(Target t,Ink ink){
+  String key=localCoverKey332(t.kind,t.box,t.glyphBox,t.nativeLabel);if(key.isEmpty()||locked()||!"字元座標成功".equals(t.geometryStatus))return;
+  coverLocal332.put(key,ink);coverAt332.put(key,SystemClock.uptimeMillis());
+  while(coverLocal332.size()>24){String first=coverLocal332.keySet().iterator().next();coverLocal332.remove(first);coverAt332.remove(first);}
  }
  private String captureKey317(Target t){return t.coverNotice317?coverNoticeKey317(t.windowId,t.kind,t.box,t.glyphBox,t.nativeLabel):displayGeometry+inkGeometrySuffix(t.inner,t.quick,t.kind,t.box,t.nativeLabel);}
  private void recordCoverNotice317(Label l,String route){
@@ -710,7 +733,8 @@ final class ShadeTextGradient {
    b.append("\nTEST293 內屏解鎖右側：視窗重新定錨 ").append(unlockedAnchor293).append("；原廠備援切換 ").append(unlockedNative293).append("；無相容輪廓保留原廠 ").append(unlockedWait293).append("；時間／日期繪法 ").append(Arrays.toString(unlockedRoutes293));
   b.append("\nTEST317 外屏解鎖橫向通知：重新定錨 ").append(coverNoticeAnchor317).append("；原廠輪廓 ").append(Arrays.toString(coverNoticeSamples317)).append("；等待原廠 ").append(Arrays.toString(coverNoticeWait317));
   for(Map.Entry<String,String> e:coverNoticeTrace317.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
-  b.append("\n顯示幾何：").append(displayGeometry).append("；鎖屏旋轉重建：").append(SystemClock.uptimeMillis()<lockedRebindUntil?"進行中":"待命").append("；過渡重複標頭排除：").append(transitionRejects).append("\n鎖屏重建次數：").append(lockedRebuilds).append("；最近鎖屏幾何：").append(lastLockedGeometry).append("；鎖屏字元穩定保留：").append(retainedLockedGlyphs);
+  b.append("\nTEST332 外屏通知時間／日期快取命中：").append(Arrays.toString(coverReuse332)).append("；局部快取數：").append(coverLocal332.size()).append("；取樣期限排程：").append(coverRetry332);
+   b.append("\n顯示幾何：").append(displayGeometry).append("；鎖屏旋轉重建：").append(SystemClock.uptimeMillis()<lockedRebindUntil?"進行中":"待命").append("；過渡重複標頭排除：").append(transitionRejects).append("\n鎖屏重建次數：").append(lockedRebuilds).append("；最近鎖屏幾何：").append(lastLockedGeometry).append("；鎖屏字元穩定保留：").append(retainedLockedGlyphs);
   b.append("\n動態追蹤移動次數：").append(liveMoves).append("；鎖屏視窗位置修正：").append(originRepairs).append("；排除讀取中移動標頭：").append(changedDuringRead);
    b.append("\n鎖屏現場讀取：").append(freshLockReads).append("；過期字元排除：").append(expiredLockGlyphs).append("；同標頭局部保留：").append(heldLocalGlyphs).append("；緩衝視窗重置：").append(anchorRecenters).append("；繪法切換：").append(routeChanges).append("；寬度變更字形保留：").append(flexGlyphHits).append("；寬度相容遮罩命中：").append(flexMaskHits);
    b.append("\n內外屏原廠數字分割樣本：").append(nodeClockSamples).append("；過渡縮小排除：").append(compressedRejects).append("；內屏左右標頭相容字元命中：").append(sharedInnerHits).append("\n獨立定位排除：時鐘 ").append(clockIndependentRejects).append("；日期 ").append(dateIndependentRejects);
@@ -778,7 +802,7 @@ final class ShadeTextGradient {
    for(Target t:targets){boolean found=false;for(Label l:views)if(sameLiveHeader(l,t)&&Math.abs(l.box.centerX()-t.box.centerX())<=dp(48)&&Math.abs(l.box.centerY()-t.box.centerY())<=dp(48)){found=true;break;}if(!found)return false;}
    return true;
   }
- void hide(){driftEnd("面板服務隱藏");stableHeaderKey="";stableHeaderAt=0;displayGeneration++;lockRebindGeneration++;lockedRebindUntil=0;recoverUntil=0;handler.removeCallbacks(checkTask);scheduled=false;resetVisit();clear();}
+ void hide(){coverLocal332.clear();coverAt332.clear();driftEnd("面板服務隱藏");stableHeaderKey="";stableHeaderAt=0;displayGeneration++;lockRebindGeneration++;lockedRebindUntil=0;recoverUntil=0;handler.removeCallbacks(checkTask);scheduled=false;resetVisit();clear();}
  void close(){closed=true;hide();}
  private int dp(float n){return Math.round(n*service.getResources().getDisplayMetrics().density);}
  private boolean locked(){return keyguard==null||keyguard.isKeyguardLocked();}
@@ -928,10 +952,10 @@ final class ShadeTextGradient {
  private boolean nearby(ArrayList<Rect> markers,Target t){for(Rect r:markers)if(t.box.centerX()>=r.left&&t.box.centerX()<r.right)return true;return false;}
  private void check(){
   scheduled=false;
-  if(!allowed()){driftEnd("服務暫停／螢幕非互動");nativeCacheRefreshAt.clear();nativeCacheMinute.clear();resetVisit();clear();return;}
+  if(!allowed()){coverLocal332.clear();coverAt332.clear();driftEnd("服務暫停／螢幕非互動");nativeCacheRefreshAt.clear();nativeCacheMinute.clear();resetVisit();clear();return;}
   String geometry=currentGeometry();if(!geometry.isEmpty()&&!geometry.equals(displayGeometry)){displayChanged();return;}
   boolean activePanel=false;
-  boolean lockState=locked();if(lockState!=lastLockedState){driftEnd("鎖屏狀態切換");lastLockedState=lockState;stableHeaderKey="";stableHeaderAt=0;glyphCache.clear();resetVisit();clear();}
+  boolean lockState=locked();if(lockState!=lastLockedState){coverLocal332.clear();coverAt332.clear();driftEnd("鎖屏狀態切換");lastLockedState=lockState;stableHeaderKey="";stableHeaderAt=0;glyphCache.clear();resetVisit();clear();}
   try{
    Rect screen;
    if(Build.VERSION.SDK_INT>=30)screen=new Rect(wm.getCurrentWindowMetrics().getBounds());
@@ -1151,7 +1175,7 @@ final class ShadeTextGradient {
     if(t.kind>1)continue;
     headerCount++;if(t.glyphBox!=null)autoCount++;
     if(t.kind<=1){geometryDetails.append("\n").append(t.kind==0?"時間：":"日期：").append(t.geometryStatus).append("；").append(t.glyphBox!=null?"字元範圍":safeNodeRegion(t)?"可用元件範圍":"無可用元件範圍");}
-    boolean hasMask=pixelEnabled(t.inner)&&(t.coverNotice317?coverNoticeInk317.containsKey(captureKey317(t)):lockedNow?(widthCompatibleInkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel)!=null||lockedInkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel)!=null||sharedInnerInkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel,t.glyphBox)!=null):inkCache.containsKey(inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel)));
+    boolean hasMask=pixelEnabled(t.inner)&&(t.coverNotice317?(coverNoticeInk317.containsKey(captureKey317(t))||localCoverTarget332(t)!=null):lockedNow?(widthCompatibleInkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel)!=null||lockedInkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel)!=null||sharedInnerInkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel,t.glyphBox)!=null):inkCache.containsKey(inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel)));
     if(hasMask)maskCount++;
     else if(lockedNow){
      if(t.glyphBox!=null)geometryDetails.append("（鎖屏現場字元範圍）");
@@ -1761,15 +1785,19 @@ final class ShadeTextGradient {
   // Renew the bounded sampling budget only while unlocked.
   long minute=System.currentTimeMillis()/60000L;
   if(minute!=visitSampleMinute){visitSampleMinute=minute;visitSamples=0;}
-  if(now-lastPixelRequest<1000||visitSamples>=8)return;
+  boolean coverUrgent332=targets.stream().anyMatch(t->t.coverNotice317&&pixelEnabled(t.inner)&&!coverNoticeInk317.containsKey(captureKey317(t))&&localCoverTarget332(t)==null);
+   long minGap332=coverUrgent332?650:1000;
+   if(visitSamples>=8)return;
+   if(now-lastPixelRequest<minGap332){if(coverUrgent332){coverRetry332++;schedule(minGap332-(now-lastPixelRequest));}return;}
   ArrayList<Target> wanted=new ArrayList<>();int window=-1;
   for(Target t:targets){
    if(t.kind>1||!pixelEnabled(t.inner)||t.nativeLabel.isEmpty()||t.windowId<0||t.windowBox==null)continue;
    if(t.glyphBox==null&&!safeNodeRegion(t))continue;
    String key=captureKey317(t);
     // Learn each display geometry independently, without increasing sampling frequency.
-   if(!t.inner&&now-lastPixelRequest<2000)continue;
-   if((t.coverNotice317?coverNoticeInk317.containsKey(key):nodeInkCache.containsKey(key))||pixelAttemptCounts.getOrDefault(key,0)>=4||now-pixelAttempts.getOrDefault(key,-100000L)<(t.inner?1500:2500))continue;
+   if(!t.inner&&!t.coverNotice317&&now-lastPixelRequest<2000)continue;
+    if(t.coverNotice317&&localCoverTarget332(t)!=null)continue;
+   if((t.coverNotice317?coverNoticeInk317.containsKey(key):nodeInkCache.containsKey(key))||pixelAttemptCounts.getOrDefault(key,0)>=4||now-pixelAttempts.getOrDefault(key,-100000L)<(t.coverNotice317?900:t.inner?1500:2500))continue;
    if(window<0)window=t.windowId;
    if(t.windowId==window)wanted.add(t);
   }
@@ -1802,19 +1830,21 @@ final class ShadeTextGradient {
       if(!valid){pixelStatus("視窗已變更，取消取樣");return;}
       hw=Bitmap.wrapHardwareBuffer(buffer,result.getColorSpace());
       if(hw==null||hw.getWidth()!=bounds.width()||hw.getHeight()!=bounds.height()){pixelStatus("視窗尺寸不符，沿用字元定位");return;}
-      copy=hw.copy(Bitmap.Config.ARGB_8888,false);if(copy==null){pixelStatus("無法讀取視窗像素");return;}
+      boolean coverOnly332=wanted.stream().allMatch(t->t.coverNotice317);
+       if(!coverOnly332){copy=hw.copy(Bitmap.Config.ARGB_8888,false);if(copy==null){pixelStatus("無法讀取視窗像素");return;}}
       int count=0;StringBuilder details=new StringBuilder();
       for(Target t:wanted){
        if(!matching(t)||!pixelEnabled(t.inner)||locked())continue;
        Rect r=new Rect(t.box);r.offset(-bounds.left,-bounds.top);
-       if(r.left<0||r.top<0||r.right>copy.getWidth()||r.bottom>copy.getHeight()||r.width()*r.height()>200000)continue;
+       if(r.left<0||r.top<0||r.right>hw.getWidth()||r.bottom>hw.getHeight()||r.width()*r.height()>200000)continue;
        int[] px=new int[r.width()*r.height()];
-       copy.getPixels(px,0,r.width(),r.left,r.top,r.width(),r.height());
+       if(coverOnly332){Bitmap region=null,local=null;try{region=Bitmap.createBitmap(hw,r.left,r.top,r.width(),r.height());local=region.copy(Bitmap.Config.ARGB_8888,false);if(local==null)continue;local.getPixels(px,0,r.width(),0,0,r.width(),r.height());}finally{if(local!=null&&local!=region)local.recycle();if(region!=null&&region!=hw)region.recycle();}}
+        else copy.getPixels(px,0,r.width(),r.left,r.top,r.width(),r.height());
        Ink ink=makeInk(px,r.width(),r.height(),t);
         if(ink==null&&t.inner)ink=makeInnerAdaptiveInk(px,r.width(),r.height(),t);
        details.append(t.kind==0?" 時間：":" 日期：").append(t.glyphBox==null?"元件範圍／":"字元範圍／").append(ink==null?pixelFailure:pixelFailure.isEmpty()?"成功":pixelFailure);
        if(ink!=null){
-        if(t.coverNotice317){String key=captureKey317(t);if(coverNoticeInk317.size()>=16&&!coverNoticeInk317.containsKey(key))coverNoticeInk317.remove(coverNoticeInk317.keySet().iterator().next());coverNoticeInk317.put(key,ink);coverNoticeSamples317[t.kind]++;count++;continue;}
+        if(t.coverNotice317){String key=captureKey317(t);if(coverNoticeInk317.size()>=16&&!coverNoticeInk317.containsKey(key))coverNoticeInk317.remove(coverNoticeInk317.keySet().iterator().next());coverNoticeInk317.put(key,ink);rememberCover332(t,ink);coverNoticeSamples317[t.kind]++;count++;continue;}
         if(inkCache.size()>=48)inkCache.remove(inkCache.keySet().iterator().next());
         inkCache.put(inkKey(t.inner,t.quick,t.kind,t.box,t.nativeLabel),ink);count++;
         if(inkGeometry.size()>=96)inkGeometry.remove(inkGeometry.keySet().iterator().next());
@@ -2801,6 +2831,8 @@ final class ShadeTextGradient {
    // TEST317: only exact current notification-window ink, never a guessed date or stale direction.
    if(coverNotice317&&pixelEnabled(false)&&prefs.getBoolean("shade_text_auto_outer",false)){
     Ink ink=coverNoticeInk317.get(coverNoticeKey317(windowId,kind,box,glyphBox,nativeLabel));
+     boolean reused332=false;
+     if(ink==null&&"字元座標成功".equals(traceSource)){ink=localCover332(kind,box,glyphBox,nativeLabel);reused332=ink!=null;}
     if(ink==null||nativeLabel.isEmpty()){
      if(!"外屏通知等待現場輪廓".equals(drawRoute)){coverNoticeWait317[kind]++;setRoute("外屏通知等待現場輪廓");}
      recordCoverNotice317(this,drawRoute);schedule(300);return;
@@ -2811,7 +2843,7 @@ final class ShadeTextGradient {
     RectF painted=new RectF(ink.bounds);
     spec.paint(p,Color.WHITE,painted.left,painted.top,painted.width(),painted.height(),0);
     p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));canvas.drawRect(0,0,w,h,p);p.setXfermode(null);p.setShader(null);canvas.restoreToCount(layer);
-    setRoute("外屏通知現場原廠輪廓／視窗定錨");recordCoverNotice317(this,drawRoute);
+    if(reused332){if(!"外屏通知同字同尺寸快取／現場定錨".equals(drawRoute))coverReuse332[kind]++;setRoute("外屏通知同字同尺寸快取／現場定錨");}else setRoute("外屏通知現場原廠輪廓／視窗定錨");recordCoverNotice317(this,drawRoute);
     if(isShown()&&getWindowVisibility()==View.VISIBLE)postInvalidateDelayed(spec.animated()?80L:1000L);return;
    }
    int opacity=Math.max(0,Math.min(100,prefs.getInt("shade_text_backdrop_opacity",0)));
