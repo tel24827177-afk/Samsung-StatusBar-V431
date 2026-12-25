@@ -398,8 +398,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         note("只改電池百分比數字（含 %），原有電池外框、填充、充電圖案、大小及位置不變。原本變色方式保留原設定；跟隨狀態列時沿用其新漸層設定，若狀態列仍使用原本方式則保留原電池數字色。");
         addGradientSettings(RainbowGradient.BATTERY,"電池數字");
         root = batteryGradientParent;
-        heading("下拉面板與通知", 18);
-        LinearLayout shadeParent=beginSettingsSection("七彩字體與色彩");
+        LinearLayout shadeParent=beginSettingsSection("下拉面板與通知｜七彩字體");
         note("自動追蹤原廠時間／日期及內屏三鍵；鎖屏不擷取畫面、不修改解鎖或讀取通知內容。原廠白字仍可能可見。");
         addCheckBox(ShadeTextGradient.ENABLE,"啟用下拉面板字體實驗",false);
         addCheckBox("shade_text_lock_quick","鎖屏下拉快速設定也顯示七彩",false);

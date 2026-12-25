@@ -1,7 +1,7 @@
-name: V4.31 TEST324 主畫面字體七彩＋七彩注音 TEST47 整合
+name: V4.31 TEST325 主畫面字體七彩＋七彩注音 TEST47 整合
 on:
   push:
-    branches: [test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
+    branches: [test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
     paths: ['.github/workflows/test221-native-glyph-recovery.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**', 'keyboard/**', 'settings.gradle', 'build.gradle', 'gradle.properties']
   workflow_dispatch:
 jobs:
@@ -693,7 +693,7 @@ jobs:
           replace(p,'title.setText("七彩邊框 V4.29｜整合測試 V4.30")','title.setText("七彩螢幕邊框設定")')
           group(p,"styleSettings(root);RainbowDashboard.openSection", "root","com.samsung.colorstatusbar",["七彩螢幕邊框設定","七彩邊框｜開關與顯示方式","邊框色彩：","色彩模式與流動方向","自訂多色：選擇顏色數量","自訂多色色盤與預設","主要邊框模式：","邊框服務與無障礙","通知亮起秒數","亮起時間・粗細・透明度・速度","授權懸浮視窗","權限與通知存取","啟動／更新邊框","啟動・測試・診斷・停止"])
           p=base/"StatusBarSettingsActivity.java"
-          group(p,"setContentView(scroll);styleSettings(root);","root","com.samsung.colorstatusbar",["智慧省電","智慧省電","位置、大小與間距","狀態列位置・大小・間距","背景與透明度","背景與透明度","日期、星期與時間","日期・星期・時間","訊號、電池和其他圖標","訊號・電池與其他圖示","3Minit 風格電池圖庫","50 款電池圖庫","V4.31｜內外螢幕電池大小與位置","內外螢幕電池位置","電池獨立設定","電池獨立設定","自訂色盤","各項目自訂顏色","七彩自動變色","七彩色盤及漸層","下拉面板與通知","下拉面板與通知","底部七彩導覽列","底部三鍵與精準校正","啟動／更新彩色狀態列","+啟動／停止與服務狀態"])
+          group(p,"setContentView(scroll);styleSettings(root);","root","com.samsung.colorstatusbar",["智慧省電","智慧省電","位置、大小與間距","狀態列位置・大小・間距","背景與透明度","背景與透明度","日期、星期與時間","日期・星期・時間","訊號、電池和其他圖標","訊號・電池與其他圖示","3Minit 風格電池圖庫","50 款電池圖庫","V4.31｜內外螢幕電池大小與位置","內外螢幕電池位置","電池獨立設定","電池獨立設定","自訂色盤","各項目自訂顏色","七彩自動變色","七彩色盤及漸層","底部七彩導覽列","底部三鍵與精準校正","啟動／更新彩色狀態列","+啟動／停止與服務狀態"])
           p=base/"LockClockSettingsActivity.java"
           replace(p,'render();});\n }\n private TextView text','render();});\n com.samsung.colorstatusbar.SettingsGroups.group(root,"啟用自訂鎖屏時鐘","+時鐘造型及色彩","顯示秒數","秒數・日期與獨立色彩",profile.equals("outer_")?"外螢幕設定":"內螢幕設定","內外螢幕大小及位置","查看鎖屏桌布診斷","診斷與關閉");\n }\n private TextView text')
           p=base/"preview/GlassThemeActivity.java"
@@ -789,9 +789,33 @@ jobs:
           replace(p,"colorPreview = new View(this);\n        root.addView(colorPreview, new LinearLayout.LayoutParams(-1, dp(16)));","colorPreview = selectColor;")
           print("TEST262 shared picker installed in keyboard and all six application color entry paths")
           PY
+      - name: TEST325 inactive edge taskbar and merged shade title
+        run: |
+          git diff --exit-code 88095baa30c3964d8b54b855451fdae67a3ba7bf HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          python3 - <<'PY325'
+          from pathlib import Path
+          h=Path('app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java').read_text()
+          a=Path('app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java').read_text()
+          assert 'edgeBar324(b,scene.screen)&&!win.isActive()&&!win.isFocused()' in h
+          assert 'scene.barExclusions.add(new Rect(b))' in h
+          assert 's.barExclusions.stream().anyMatch' in h
+          assert 'if(widgetBody(id,cls))return;' in h
+          assert 'beginSettingsSection("下拉面板與通知｜七彩字體")' in a
+          assert 'heading("下拉面板與通知", 18)' not in a
+          start=h.index('static boolean edgeGeometry325(')
+          end=h.index(' private boolean inactiveEdge325',start)
+          Path('/tmp/Edge325.java').write_text('class Edge325 {\n'+h[start:end]+'''
+          public static void main(String[] args){
+            if(!edgeGeometry325(2256,2504,0,2246,2256,2504,294,21))throw new AssertionError("reported taskbar");
+            if(edgeGeometry325(2256,2504,0,0,2256,2504,294,21))throw new AssertionError("full shade");
+            if(edgeGeometry325(2256,2504,0,900,2256,1158,294,21))throw new AssertionError("floating window");
+            if(edgeGeometry325(2256,2504,0,2100,2256,2504,294,21))throw new AssertionError("large window");
+          }}''')
+          PY325
+          javac /tmp/Edge325.java && java -cp /tmp Edge325
       - name: TEST324 fold launcher window scope and isolated captions
         run: |
-          git diff --exit-code 6f0924db232d5dcedf34b4f7239c8b6b50d1d116 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          git diff --exit-code 6f0924db232d5dcedf34b4f7239c8b6b50d1d116 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java'
           python3 - <<'PY324'
           from pathlib import Path
           h=Path('app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java').read_text()
@@ -808,7 +832,7 @@ jobs:
           PY324
       - name: TEST323 launcher native label continuity and privacy
         run: |
-          git diff --exit-code 9524b18e3901871e3fec1069d200c3db413d55be HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          git diff --exit-code 9524b18e3901871e3fec1069d200c3db413d55be HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java'
           python3 - <<'PY323'
           from pathlib import Path
           h=Path('app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java').read_text()
@@ -950,11 +974,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-324.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-324.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='727' versionName='4.31-TEST324'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-325.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-325.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='728' versionName='4.31-TEST325'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-324.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-325.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -969,7 +993,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-324.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-325.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -1001,6 +1025,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-324
-          path: release/Fold8 Ultr七彩高級設定V431-324.apk
+          name: Fold8 Ultr七彩高級設定V431-325
+          path: release/Fold8 Ultr七彩高級設定V431-325.apk
           if-no-files-found: error
