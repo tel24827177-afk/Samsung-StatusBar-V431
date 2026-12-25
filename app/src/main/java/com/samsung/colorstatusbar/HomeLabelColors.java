@@ -65,7 +65,7 @@ final class HomeLabelColors {
   power=(PowerManager)s.getSystemService(Context.POWER_SERVICE);
  }
  private int dp(float n){return Math.round(n*service.getResources().getDisplayMetrics().density);}
- private boolean allowed(){return !screenOff331&&Build.VERSION.SDK_INT>=34&&prefs.getBoolean(ENABLE,false)&&keyguard!=null&&!keyguard.isKeyguardLocked()&&power!=null&&power.isInteractive();}
+ private boolean allowed(){return !WalletQuiet335.active&&!screenOff331&&Build.VERSION.SDK_INT>=34&&prefs.getBoolean(ENABLE,false)&&keyguard!=null&&!keyguard.isKeyguardLocked()&&power!=null&&power.isInteractive();}
  private static String str(CharSequence s){return s==null?"":s.toString();}
  private static String id(AccessibilityNodeInfo n){String s=str(n.getViewIdResourceName());int i=s.lastIndexOf('/');return (i<0?s:s.substring(i+1)).toLowerCase(Locale.ROOT);}
  private static boolean launcher(AccessibilityNodeInfo n){return n!=null&&LAUNCHER.contentEquals(str(n.getPackageName()));}

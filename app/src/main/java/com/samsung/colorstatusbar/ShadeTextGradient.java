@@ -691,7 +691,7 @@ final class ShadeTextGradient {
  private final HashMap<String,Long> coverAt332=new HashMap<>();
  private final int[] coverReuse332=new int[2];
  private static final long COVER_TTL332=120000L;
- private int coverRetry332=0;
+ private int coverRetry332=0,coverSave335=0,coverReject335=0,coverCooldown335=0;
  static boolean coverLocalValid332(boolean locked,boolean exact,long age,int w,int h,int mw,int mh){return !locked&&exact&&age>=0&&age<=120000L&&w==mw&&h==mh;}
  private final LinkedHashMap<String,String> coverNoticeTrace317=new LinkedHashMap<>();
  private final int[] coverNoticeSamples317=new int[2],coverNoticeWait317=new int[2];
@@ -705,7 +705,8 @@ final class ShadeTextGradient {
   return displayGeometry+"|notice317|"+window+"|"+kind+"|"+box.toShortString()+"|"+(glyph==null?"node":glyph.toShortString())+"|"+value;
  }
  private String localCoverKey332(int kind,Rect box,RectF glyph,String value){
-  if(glyph==null||value.isEmpty()||!new RectF(box).contains(glyph))return "";
+  if(glyph==null||value.isEmpty()||glyph.isEmpty())return "";
+  RectF tolerance335=new RectF(box);tolerance335.inset(-1f,-1f);if(!tolerance335.contains(glyph))return "";
   RectF relative=new RectF(glyph);relative.offset(-box.left,-box.top);
   return displayGeometry+"|"+service.getResources().getConfiguration().fontScale+"|"+service.getResources().getConfiguration().getLocales().toLanguageTags()+"|"+kind+"|"+box.width()+"x"+box.height()+"|"+relative.toShortString()+"|"+value;
  }
@@ -717,8 +718,8 @@ final class ShadeTextGradient {
  }
  private Ink localCoverTarget332(Target t){return "字元座標成功".equals(t.geometryStatus)?localCover332(t.kind,t.box,t.glyphBox,t.nativeLabel):null;}
  private void rememberCover332(Target t,Ink ink){
-  String key=localCoverKey332(t.kind,t.box,t.glyphBox,t.nativeLabel);if(key.isEmpty()||locked()||!"字元座標成功".equals(t.geometryStatus))return;
-  coverLocal332.put(key,ink);coverAt332.put(key,SystemClock.uptimeMillis());
+  String key=localCoverKey332(t.kind,t.box,t.glyphBox,t.nativeLabel);if(key.isEmpty()||locked()||!"字元座標成功".equals(t.geometryStatus)){coverReject335++;return;}
+  coverLocal332.put(key,ink);coverAt332.put(key,SystemClock.uptimeMillis());coverSave335++;
   while(coverLocal332.size()>24){String first=coverLocal332.keySet().iterator().next();coverLocal332.remove(first);coverAt332.remove(first);}
  }
  private String captureKey317(Target t){return t.coverNotice317?coverNoticeKey317(t.windowId,t.kind,t.box,t.glyphBox,t.nativeLabel):displayGeometry+inkGeometrySuffix(t.inner,t.quick,t.kind,t.box,t.nativeLabel);}
@@ -733,7 +734,7 @@ final class ShadeTextGradient {
    b.append("\nTEST293 內屏解鎖右側：視窗重新定錨 ").append(unlockedAnchor293).append("；原廠備援切換 ").append(unlockedNative293).append("；無相容輪廓保留原廠 ").append(unlockedWait293).append("；時間／日期繪法 ").append(Arrays.toString(unlockedRoutes293));
   b.append("\nTEST317 外屏解鎖橫向通知：重新定錨 ").append(coverNoticeAnchor317).append("；原廠輪廓 ").append(Arrays.toString(coverNoticeSamples317)).append("；等待原廠 ").append(Arrays.toString(coverNoticeWait317));
   for(Map.Entry<String,String> e:coverNoticeTrace317.entrySet())b.append("\n").append(e.getKey()).append(" ").append(e.getValue());
-  b.append("\nTEST332 外屏通知時間／日期快取命中：").append(Arrays.toString(coverReuse332)).append("；局部快取數：").append(coverLocal332.size()).append("；取樣期限排程：").append(coverRetry332);
+  b.append("\nTEST332 外屏通知時間／日期快取命中：").append(Arrays.toString(coverReuse332)).append("；局部快取數：").append(coverLocal332.size()).append("；取樣期限排程：").append(coverRetry332).append("；TEST335 快取保存／拒絕／等待補查：").append(coverSave335).append("/").append(coverReject335).append("/").append(coverCooldown335);
    b.append("\n顯示幾何：").append(displayGeometry).append("；鎖屏旋轉重建：").append(SystemClock.uptimeMillis()<lockedRebindUntil?"進行中":"待命").append("；過渡重複標頭排除：").append(transitionRejects).append("\n鎖屏重建次數：").append(lockedRebuilds).append("；最近鎖屏幾何：").append(lastLockedGeometry).append("；鎖屏字元穩定保留：").append(retainedLockedGlyphs);
   b.append("\n動態追蹤移動次數：").append(liveMoves).append("；鎖屏視窗位置修正：").append(originRepairs).append("；排除讀取中移動標頭：").append(changedDuringRead);
    b.append("\n鎖屏現場讀取：").append(freshLockReads).append("；過期字元排除：").append(expiredLockGlyphs).append("；同標頭局部保留：").append(heldLocalGlyphs).append("；緩衝視窗重置：").append(anchorRecenters).append("；繪法切換：").append(routeChanges).append("；寬度變更字形保留：").append(flexGlyphHits).append("；寬度相容遮罩命中：").append(flexMaskHits);
@@ -806,7 +807,7 @@ final class ShadeTextGradient {
  void close(){closed=true;hide();}
  private int dp(float n){return Math.round(n*service.getResources().getDisplayMetrics().density);}
  private boolean locked(){return keyguard==null||keyguard.isKeyguardLocked();}
- private boolean allowed(){return !closed&&prefs.getBoolean(ENABLE,false)&&wm!=null&&power!=null&&power.isInteractive()&&keyguard!=null&&(!locked()||prefs.getBoolean("shade_text_lock_quick",false)||prefs.getBoolean("shade_text_lock_inner_notice",false));}
+ private boolean allowed(){return !WalletQuiet335.active&&!closed&&prefs.getBoolean(ENABLE,false)&&wm!=null&&power!=null&&power.isInteractive()&&keyguard!=null&&(!locked()||prefs.getBoolean("shade_text_lock_quick",false)||prefs.getBoolean("shade_text_lock_inner_notice",false));}
  private static boolean sys(AccessibilityNodeInfo n){return n!=null&&"com.android.systemui".contentEquals(n.getPackageName()==null?"":n.getPackageName());}
  private static String id(AccessibilityNodeInfo n){String s=n.getViewIdResourceName();return s!=null&&s.startsWith("com.android.systemui:id/")?s.substring(s.lastIndexOf('/')+1):"";}
  private static boolean one(String s,String... names){for(String n:names)if(n.equals(s))return true;return false;}
@@ -1077,7 +1078,7 @@ final class ShadeTextGradient {
     for(Target t:render){if(t.quick)q++;else n++;}
    }
    int reset=prefs.getInt("shade_text_pixel_reset",0);
-   if(reset!=lastReset){lastReset=reset;resetVisit();inkCache.clear();nodeInkCache.clear();coverDates.clear();pixelAttempts.clear();pixelAttemptCounts.clear();glyphCache.clear();inkGeometry.clear();inkGlyphGeometry.clear();clockCellGeometry.clear();nodeClockDigits.clear();/* TEST221: a position reset is not a digit-library deletion. */verifiedCharacterGeometry.clear();lockedCharacterGeometry.clear();localLockedShapes.clear();lastPanels.clear();lastPanel="等待重新辨識";pixelStatus("等待重新辨識");}
+   if(reset!=lastReset){lastReset=reset;coverLocal332.clear();coverAt332.clear();resetVisit();inkCache.clear();nodeInkCache.clear();coverDates.clear();pixelAttempts.clear();pixelAttemptCounts.clear();glyphCache.clear();inkGeometry.clear();inkGlyphGeometry.clear();clockCellGeometry.clear();nodeClockDigits.clear();/* TEST221: a position reset is not a digit-library deletion. */verifiedCharacterGeometry.clear();lockedCharacterGeometry.clear();localLockedShapes.clear();lastPanels.clear();lastPanel="等待重新辨識";pixelStatus("等待重新辨識");}
    updateVisit(render,lockedNow,screen);
    if(!lockedNow)for(Target t:render){
     if(t.kind>1||t.glyphBox==null||t.nativeLabel.isEmpty())continue;
@@ -1797,7 +1798,9 @@ final class ShadeTextGradient {
     // Learn each display geometry independently, without increasing sampling frequency.
    if(!t.inner&&!t.coverNotice317&&now-lastPixelRequest<2000)continue;
     if(t.coverNotice317&&localCoverTarget332(t)!=null)continue;
-   if((t.coverNotice317?coverNoticeInk317.containsKey(key):nodeInkCache.containsKey(key))||pixelAttemptCounts.getOrDefault(key,0)>=4||now-pixelAttempts.getOrDefault(key,-100000L)<(t.coverNotice317?900:t.inner?1500:2500))continue;
+   if((t.coverNotice317?coverNoticeInk317.containsKey(key):nodeInkCache.containsKey(key))||pixelAttemptCounts.getOrDefault(key,0)>=4)continue;
+   long wait335=(t.coverNotice317?900:t.inner?1500:2500)-(now-pixelAttempts.getOrDefault(key,-100000L));
+   if(wait335>0){if(t.coverNotice317){coverCooldown335++;schedule(wait335);}continue;}
    if(window<0)window=t.windowId;
    if(t.windowId==window)wanted.add(t);
   }

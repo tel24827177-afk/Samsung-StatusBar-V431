@@ -215,6 +215,8 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addCheckBox("smart_power_stage3", "七彩邊框高效率繪圖", true);
         note("以快取漸層取代逐段繪圖，維持原本40毫秒更新及流動速度。固定色不持續重繪；若色彩或方向不符合原本效果，可關閉此選項切回舊引擎。");
         heading("Samsung Wallet｜NFC 直向鎖定", 18);
+        addCheckBox(WalletQuiet335.ENABLE, "Samsung Wallet 防干擾模式（建議開啟）", true);
+        note("錢包前景期間暫停本 APK 七彩懸浮、畫面取樣及直向鎖定；離開後自動恢復。只判斷套件名稱，不讀取卡片或支付資料。此模式優先於自動鎖定直向。");
         addCheckBox(WalletPortraitLock.ENABLE, "Samsung Wallet 自動鎖定直向", false);
         Button walletPermission321 = new Button(this);
         walletPermission321.setAllCaps(false);

@@ -359,6 +359,7 @@ public class OverlayService extends AccessibilityService {
         if(v instanceof RainbowGradient.TextTarget)((RainbowGradient.TextTarget)v).gradient(use?s:null,slot*.10f);
     }
     private boolean canRender() {
+        if(WalletQuiet335.active)return false;
         if (prefs == null || !prefs.getBoolean("smart_power", true)) return true;
         PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
         return power == null || power.isInteractive();
@@ -577,6 +578,7 @@ public class OverlayService extends AccessibilityService {
         @Override public void onReceive(Context context, Intent intent) {
             if (!connected) return;
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                handler.removeCallbacks(walletExit335);
                 if(walletPortrait321!=null)walletPortrait321.suspend();
                 if(shadeText!=null)shadeText.hide();
                 if(panelLive!=null)panelLive.hide();
@@ -597,6 +599,7 @@ public class OverlayService extends AccessibilityService {
                 }
             } else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction()) ||
                     Intent.ACTION_USER_PRESENT.equals(intent.getAction())) {
+                checkWallet335();
                 if(homeLabels322!=null)homeLabels322.wake331();
                 resumeAfterWake();
                 if(walletPortrait321!=null)walletPortrait321.request();
@@ -666,6 +669,7 @@ public class OverlayService extends AccessibilityService {
         prefs.registerOnSharedPreferenceChangeListener(settingsListener);
         configureNativeNavigationProbe();
         panelLive.refresh();
+        checkWallet335();
         homeLabels322.refresh();
         if (!powerReceiverRegistered) {
             IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_ON);
@@ -680,8 +684,43 @@ public class OverlayService extends AccessibilityService {
         scheduleRebuild();
     }
 
+    // Visual isolation checks foreground package only.
+    private final Runnable walletExit335=this::checkWallet335;
+    private void checkWallet335(){
+        if(!connected)return;
+        if(!prefs.getBoolean(WalletQuiet335.ENABLE,true)){setWalletQuiet335(false);return;}
+        android.view.accessibility.AccessibilityNodeInfo root=null;String pkg="";
+        try{root=getRootInActiveWindow();if(root!=null&&root.getPackageName()!=null)pkg=root.getPackageName().toString();}
+        catch(RuntimeException ignored){}finally{if(root!=null)root.recycle();}
+        if(WalletQuiet335.isWallet(pkg)){setWalletQuiet335(true);return;}
+        if(WalletQuiet335.active&&WalletQuiet335.canExit(pkg))setWalletQuiet335(false);
+    }
+    private void setWalletQuiet335(boolean active){
+        if(WalletQuiet335.active==active)return;
+        WalletQuiet335.active=active;
+        sendBroadcast(new Intent(WalletQuiet335.REFRESH).setPackage(getPackageName()));
+        if(active){
+            handler.removeCallbacks(rebuildTask);cancelWakeChecks();
+            if(walletPortrait321!=null)walletPortrait321.suspend();
+            if(homeLabels322!=null)homeLabels322.hide();
+            if(shadeText!=null)shadeText.hide();
+            if(panelLive!=null)panelLive.hide();
+            removeOverlay();
+        }else if(connected){
+            scheduleRebuild();
+            if(homeLabels322!=null)homeLabels322.refresh();
+            if(shadeText!=null)shadeText.refresh();
+            if(panelLive!=null)panelLive.refresh();
+        }
+    }
     // This service does NOT inspect or collect text from other apps.
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
+        if(event!=null&&(event.getEventType()==AccessibilityEvent.TYPE_WINDOWS_CHANGED||event.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)){
+            String pkg=event.getPackageName()==null?"":event.getPackageName().toString();
+            if(prefs.getBoolean(WalletQuiet335.ENABLE,true)&&WalletQuiet335.isWallet(pkg))setWalletQuiet335(true);
+            handler.removeCallbacks(walletExit335);handler.postDelayed(walletExit335,700L);
+        }
+        if(WalletQuiet335.active)return;
         if(homeLabels322!=null&&event!=null)homeLabels322.event(event);
         if(walletPortrait321!=null&&event!=null&&(event.getEventType()==AccessibilityEvent.TYPE_WINDOWS_CHANGED||event.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED))walletPortrait321.request();
         if(panelLive!=null&&event!=null&&show(PanelLiveColors.ENABLE,false)){
@@ -785,6 +824,7 @@ public class OverlayService extends AccessibilityService {
         if (!connected || prefs == null) return;
         if(key!=null&&key.startsWith(HomeLabelColors.PREFIX)){if(HomeLabelColors.ENABLE.equals(key))configureNativeNavigationProbe();if(homeLabels322!=null)homeLabels322.preferenceChanged();return;}
         if(homeLabels322!=null&&key!=null&&(key.startsWith(PanelLiveColors.PREFIX)||key.startsWith("rainbow_")))homeLabels322.colorChanged();
+        if(WalletQuiet335.ENABLE.equals(key)){checkWallet335();if(walletPortrait321!=null)walletPortrait321.preferenceChanged();return;}
         if(WalletPortraitLock.ENABLE.equals(key)){if(walletPortrait321!=null)walletPortrait321.preferenceChanged();return;}
         colorsDirty = true;
         if(key!=null&&key.startsWith(PanelLiveColors.PREFIX)){if(PanelLiveColors.ENABLE.equals(key))configureNativeNavigationProbe();if(panelLive!=null)panelLive.refresh();return;}
@@ -935,6 +975,7 @@ public class OverlayService extends AccessibilityService {
     }
     private void showOverlay() {
         removeOverlay();
+        if(!canRender())return;
         int height = opt("height", 44, 24, 90);
 
         overlay = new LinearLayout(this);
@@ -3007,6 +3048,8 @@ public class OverlayService extends AccessibilityService {
             if (displayManager != null) displayManager.unregisterDisplayListener(displayListener);
         }
         handler.removeCallbacks(rebuildTask);
+        handler.removeCallbacks(walletExit335);
+        setWalletQuiet335(false);
         cancelWakeChecks();
         removeOverlay();
     }

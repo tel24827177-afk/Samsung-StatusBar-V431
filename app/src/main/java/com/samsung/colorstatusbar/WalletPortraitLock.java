@@ -27,7 +27,7 @@ final class WalletPortraitLock {
     static boolean shouldRestore321(int current,int imposed,int previous){return current==imposed&&current!=previous;}
     void start(){closed=false;release();request();}
     void request(){
-        if(closed)return;
+        if(closed||WalletQuiet335.active)return;
         if(!prefs.getBoolean(ENABLE,false)&&!journal.getBoolean("pending",false))return;
         if(!pending){pending=true;handler.postDelayed(checkTask,120L);}
     }
@@ -48,7 +48,7 @@ final class WalletPortraitLock {
         finally{if(root!=null)root.recycle();}
     }
     private void check(){
-        if(closed||!prefs.getBoolean(ENABLE,false)||!interactive()||!Settings.System.canWrite(service)||!isWallet321(activePackage())){
+        if(closed||WalletQuiet335.active||!prefs.getBoolean(ENABLE,false)||!interactive()||!Settings.System.canWrite(service)||!isWallet321(activePackage())){
             release();return;
         }
         if(active)return;

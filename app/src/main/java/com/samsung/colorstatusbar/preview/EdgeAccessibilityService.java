@@ -52,7 +52,7 @@ public class EdgeAccessibilityService extends AccessibilityService {
   super.onServiceConnected();
   wm=(WindowManager)getSystemService(WINDOW_SERVICE);
   IntentFilter f=new IntentFilter();
-  f.addAction("edge.preview.ACCESS_REFRESH");f.addAction("edge.preview.NOTIFY");
+  f.addAction(com.samsung.colorstatusbar.WalletQuiet335.REFRESH);f.addAction("edge.preview.ACCESS_REFRESH");f.addAction("edge.preview.NOTIFY");
   f.addAction(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_SCREEN_OFF);f.addAction(Intent.ACTION_POWER_CONNECTED);f.addAction(Intent.ACTION_POWER_DISCONNECTED);f.addAction("edge.preview.CHARGE_TEST");
   if(!receiverRegistered){registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED);receiverRegistered=true;}
   drawOrHide();
@@ -64,6 +64,7 @@ public class EdgeAccessibilityService extends AccessibilityService {
  private void hide(){if(wm==null)return;for(int k=0;k<4;k++){if(strips[k]!=null){try{wm.removeView(strips[k]);}catch(Exception ignored){}strips[k]=null;}}}
  private void drawOrHide(){
   if(wm==null)return;
+  if(com.samsung.colorstatusbar.WalletQuiet335.active){hide();return;}
   SharedPreferences p=getSharedPreferences("edge",0);
   PowerManager power=(PowerManager)getSystemService(POWER_SERVICE);
   boolean showing=power!=null&&power.isInteractive()&&p.getBoolean("access_mode",false)&&p.getBoolean("enabled",false)

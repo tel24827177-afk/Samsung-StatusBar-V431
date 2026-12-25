@@ -7,9 +7,10 @@ public final class EdgeService extends Service {
  chargingUntil=SystemClock.uptimeMillis()+1000L*getSharedPreferences("edge",0).getInt("seconds",10);
  h.removeCallbacks(expiry);h.postDelayed(expiry,Math.max(100L,Math.max(until,chargingUntil)-SystemClock.uptimeMillis()+80L));
  }if(Intent.ACTION_POWER_DISCONNECTED.equals(i.getAction()))chargingUntil=0L;refresh();}};
- @Override public void onCreate(){super.onCreate();wm=(WindowManager)getSystemService(WINDOW_SERVICE);IntentFilter f=new IntentFilter();f.addAction("edge.preview.NOTIFY");f.addAction(Intent.ACTION_POWER_CONNECTED);f.addAction(Intent.ACTION_POWER_DISCONNECTED);f.addAction("edge.preview.CHARGE_TEST");f.addAction(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_SCREEN_OFF);f.addAction(Intent.ACTION_USER_PRESENT);registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED);registered=true;}
+ @Override public void onCreate(){super.onCreate();wm=(WindowManager)getSystemService(WINDOW_SERVICE);IntentFilter f=new IntentFilter();f.addAction(com.samsung.colorstatusbar.WalletQuiet335.REFRESH);f.addAction("edge.preview.NOTIFY");f.addAction(Intent.ACTION_POWER_CONNECTED);f.addAction(Intent.ACTION_POWER_DISCONNECTED);f.addAction("edge.preview.CHARGE_TEST");f.addAction(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_SCREEN_OFF);f.addAction(Intent.ACTION_USER_PRESENT);registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED);registered=true;}
  @Override public int onStartCommand(Intent i,int f,int id){refresh();return START_STICKY;}
  private void refresh(){
+ if(com.samsung.colorstatusbar.WalletQuiet335.active){hide();return;}
  android.app.KeyguardManager kg=(android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);
  boolean locked=kg!=null&&kg.isKeyguardLocked();
  boolean awake=((PowerManager)getSystemService(POWER_SERVICE)).isInteractive();
