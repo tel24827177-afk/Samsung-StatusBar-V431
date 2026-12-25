@@ -382,7 +382,8 @@ public class OverlayService extends AccessibilityService {
         int events=info.eventTypes;
         int newEvents=(show(ShadeTextGradient.ENABLE,false)||show(PanelLiveColors.ENABLE,false)||show(HomeLabelColors.ENABLE,false))?events|AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED:events&~AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED;
         if(show(PanelLiveColors.ENABLE,false)||show(ShadeTextGradient.ENABLE,false)||show(HomeLabelColors.ENABLE,false))newEvents|=AccessibilityEvent.TYPE_VIEW_SCROLLED;
-        if (next != info.flags||newEvents!=events) { info.flags = next;info.eventTypes=newEvents; setServiceInfo(info); }
+        long timeout327=show(HomeLabelColors.ENABLE,false)?16L:100L;
+        if (next != info.flags||newEvents!=events||info.notificationTimeout!=timeout327) { info.flags = next;info.eventTypes=newEvents;info.notificationTimeout=timeout327;setServiceInfo(info); }
         nativeNavigationBucket = -2;
         if (!show("navigation_native_probe", false)) nativeNavigationReport = "原廠座標診斷未啟用";
     }
