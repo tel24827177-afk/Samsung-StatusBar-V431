@@ -1,7 +1,7 @@
-name: V4.31 TEST316 七彩高級設定＋七彩注音 TEST47 整合
+name: V4.31 TEST317 七彩高級設定＋七彩注音 TEST47 整合
 on:
   push:
-    branches: [test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
+    branches: [test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
     paths: ['.github/workflows/test221-native-glyph-recovery.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**', 'keyboard/**', 'settings.gradle', 'build.gradle', 'gradle.properties']
   workflow_dispatch:
 jobs:
@@ -234,9 +234,35 @@ jobs:
           PY303
           javac /tmp/Caption303.java
           java -cp /tmp Caption303
+      - name: TEST317 cover notification header only
+        run: |
+          git diff --exit-code 561de190f584d5c11895c40c8bc05388caf26328 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          python3 - <<'PY317'
+          from pathlib import Path
+          s=Path('app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java').read_text()
+          method=next(l.strip() for l in s.splitlines() if l.strip().startswith('static boolean coverNoticeScope317('))
+          tests='''public static void main(String[] args){
+            for(int kind=0;kind<2;kind++){
+              if(!coverNoticeScope317(false,false,true,kind,true))throw new AssertionError("outer landscape notification");
+              if(coverNoticeScope317(true,false,true,kind,true)||coverNoticeScope317(false,true,true,kind,true)||coverNoticeScope317(false,false,false,kind,true)||coverNoticeScope317(false,false,true,kind,false))throw new AssertionError("scope");
+            }
+            if(coverNoticeScope317(false,false,true,2,true)||coverNoticeScope317(false,false,true,-1,true))throw new AssertionError("kind");
+          }'''
+          assert 'if(t.coverNotice317)t.quick=false;' in s
+          assert 'coverNoticeInk317.clear()' in s
+          assert 'v.coverNotice317==t.coverNotice317' in s
+          assert '(!t.coverNotice317||Objects.equals(v.glyphBox,t.glyphBox))' in s
+          assert 'return createdLocked||coverNotice317||inner&&quick&&kind<=1;' in s
+          assert 'if(Build.VERSION.SDK_INT<34||locked()||!allowed()||pixelBusy)return;' in s
+          assert 'if(coverNotice317&&pixelEnabled(false)&&prefs.getBoolean("shade_text_auto_outer",false))' in s
+          assert 'coverNoticeInk317.get(coverNoticeKey317(windowId,kind,box,glyphBox,nativeLabel))' in s
+          Path('/tmp/CoverNotice317.java').write_text('class CoverNotice317 {\n'+method+'\n'+tests+'\n}')
+          PY317
+          javac /tmp/CoverNotice317.java
+          java -cp /tmp CoverNotice317
       - name: TEST316 scoped lock-cache first-frame synchronization
         run: |
-          git diff --exit-code 411d8bdef559853d4c02c6f43e5a3d447e7c002f HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          git diff --exit-code 411d8bdef559853d4c02c6f43e5a3d447e7c002f HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
           python3 - <<'PY316'
           from pathlib import Path
           s=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text()
@@ -262,7 +288,7 @@ jobs:
           java -cp /tmp Caption316
       - name: TEST315 synchronized native first frame
         run: |
-          git diff --exit-code 2ef67be04b3f090a246d769ee0e7fd7e41b70109 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          git diff --exit-code 2ef67be04b3f090a246d769ee0e7fd7e41b70109 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
           python3 - <<'PY315'
           from pathlib import Path
           s=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text()
@@ -286,7 +312,7 @@ jobs:
           java -cp /tmp Caption315
       - name: TEST314 unlocked verified foreground continuity
         run: |
-          git diff --exit-code c80e537598df9ccf2ead372e287e6b74adc6e473 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          git diff --exit-code c80e537598df9ccf2ead372e287e6b74adc6e473 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
           python3 - <<'PY314'
           from pathlib import Path
           s=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text()
@@ -309,7 +335,7 @@ jobs:
           java -cp /tmp Caption314
       - name: TEST313 verified caption only regression
         run: |
-          git diff --exit-code d1425f7c96eefd2a61b2ae9e717ae19eb4ed93d0 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          git diff --exit-code d1425f7c96eefd2a61b2ae9e717ae19eb4ed93d0 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
           python3 - <<'PY313'
           from pathlib import Path
           s=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text()
@@ -331,7 +357,7 @@ jobs:
           java -cp /tmp Caption313
       - name: TEST312 transparent captions and native mask guard
         run: |
-          git diff --exit-code c1f700a3e8c4ea2d545c1c7581752b71f42463db HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          git diff --exit-code c1f700a3e8c4ea2d545c1c7581752b71f42463db HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
           python3 - <<'PY312'
           from pathlib import Path
           s=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text()
@@ -353,7 +379,7 @@ jobs:
           java -cp /tmp Caption312
       - name: TEST310 independent caption engine and rotation isolation
         run: |
-          git diff --exit-code a4d0e3b2be995e8543614bb789bb2b037ec389aa HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          git diff --exit-code a4d0e3b2be995e8543614bb789bb2b037ec389aa HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
           python3 - <<'PY310'
           from pathlib import Path
           s=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text()
@@ -377,7 +403,7 @@ jobs:
           java -cp /tmp Caption310
       - name: TEST309 large font moving caption safety
         run: |
-          git diff --exit-code 50becd87cdd5a0e248a5a9aecf46bb71b70a776c HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          git diff --exit-code 50becd87cdd5a0e248a5a9aecf46bb71b70a776c HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
           python3 - <<'PY309'
           from pathlib import Path
           s=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text()
@@ -398,7 +424,7 @@ jobs:
           java -cp /tmp Caption309
       - name: TEST308 verified static continuity and scope
         run: |
-          git diff --exit-code 51b5f07ddbe1f4e75442c67c847b1d20118b3304 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          git diff --exit-code 51b5f07ddbe1f4e75442c67c847b1d20118b3304 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
           python3 - <<'PY308'
           from pathlib import Path
           s=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text()
@@ -415,7 +441,7 @@ jobs:
           java -cp /tmp Caption308
       - name: TEST307 cover landscape caption scope and timing
         run: |
-          git diff --exit-code 358e66b7976e423bc2a69af29e631fc6bb853ac2 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          git diff --exit-code 358e66b7976e423bc2a69af29e631fc6bb853ac2 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
           python3 - <<'PY307'
           from pathlib import Path
           s=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text()
@@ -431,7 +457,7 @@ jobs:
           java -cp /tmp Caption307
       - name: TEST306 inner scroll cache regression and scope
         run: |
-          git diff --exit-code 1bb645269d85cff77e44db908826ea07a7aa6e2f HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          git diff --exit-code 1bb645269d85cff77e44db908826ea07a7aa6e2f HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
           python3 - <<'PY306'
           from pathlib import Path
           s=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text()
@@ -445,10 +471,10 @@ jobs:
           javac /tmp/Caption306.java
           java -cp /tmp Caption306
       - name: TEST305 scope against uploaded TEST304 baseline
-        run: git diff --exit-code cb9cd095f19fcb149e010dc2bf198f9d78c93886 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+        run: git diff --exit-code cb9cd095f19fcb149e010dc2bf198f9d78c93886 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
       - name: TEST304 first-frame cache and scope
         run: |
-          git diff --exit-code 35bd5d170532043550c52e14bc1dc7346135a826 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          git diff --exit-code 35bd5d170532043550c52e14bc1dc7346135a826 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
           python3 - <<'PY304'
           from pathlib import Path
           s=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text()
@@ -472,19 +498,19 @@ jobs:
           javac /tmp/Caption304.java
           java -cp /tmp Caption304
       - name: Verify TEST303 scope against TEST302
-        run: git diff --exit-code 50d1803f51827fdf7d7d42589c8810593240ff93 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+        run: git diff --exit-code 50d1803f51827fdf7d7d42589c8810593240ff93 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
       - name: Verify TEST302 scope against TEST301
-        run: git diff --exit-code 487f976e29eb8eea4f0aa76616cc162e473385cb HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+        run: git diff --exit-code 487f976e29eb8eea4f0aa76616cc162e473385cb HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
       - name: Verify TEST301 only panel and version files changed from TEST300
-        run: git diff --exit-code 89aab608b7bc3971780c4bce91b260cc844b98f7 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+        run: git diff --exit-code 89aab608b7bc3971780c4bce91b260cc844b98f7 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
       - name: Verify TEST300 only panel and version files changed from TEST299
-        run: git diff --exit-code ed652a867e31256b2be24e01de94a5b2f5740868 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+        run: git diff --exit-code ed652a867e31256b2be24e01de94a5b2f5740868 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
       - name: Verify TEST299 only marquee and version files changed from TEST298
-        run: git diff --exit-code 1b77dfdcfb4c44717b4b3b4c46f05392bcca7dd7 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+        run: git diff --exit-code 1b77dfdcfb4c44717b4b3b4c46f05392bcca7dd7 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
       - name: Verify TEST299 exact delta from TEST296
-        run: git diff --exit-code 2bc21a4e115deec1e44f2fffd38116031ca80ddf HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java'
+        run: git diff --exit-code 2bc21a4e115deec1e44f2fffd38116031ca80ddf HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
       - name: Verify TEST299 only navigation and version changes
-        run: git diff --exit-code 343cd2b8bbc9227af1d254897638f7047eb39913 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java' ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java'
+        run: git diff --exit-code 343cd2b8bbc9227af1d254897638f7047eb39913 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java' ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
       - name: Verify TEST299 exact source scope
         run: git diff --exit-code af55a70902b3dac89e134eed54da49b0c593c0ad HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java'
       - name: Verify TEST299 changes only panel, header and build metadata
@@ -757,11 +783,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-316.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-316.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='719' versionName='4.31-TEST316'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-317.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-317.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='720' versionName='4.31-TEST317'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-316.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-317.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -776,7 +802,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-316.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-317.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -808,6 +834,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-316
-          path: release/Fold8 Ultr七彩高級設定V431-316.apk
+          name: Fold8 Ultr七彩高級設定V431-317
+          path: release/Fold8 Ultr七彩高級設定V431-317.apk
           if-no-files-found: error
