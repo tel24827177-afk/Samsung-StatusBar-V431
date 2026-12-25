@@ -15,6 +15,7 @@ public final class LockClockArtwork {
  private static int clamp(int n,int lo,int hi){return Math.max(lo,Math.min(hi,n));}
  private static int[] palette(SharedPreferences prefs,int style,boolean date){
   int choice=prefs.getInt(date?"date_palette":"palette",0);
+  if(choice==6)return NeonRainbow.loop();
   if(choice==5){String k=date?"date_":"";int a=prefs.getInt(k+"custom1",0xffff5050),b=prefs.getInt(k+"custom2",0xff38e6ff),c=prefs.getInt(k+"custom3",0xfff06bff);return new int[]{a,b,c,a};}
   if(choice>0&&choice<PALETTES.length)return PALETTES[choice];
   if(!date){if(style==4)return PALETTES[1];if(style==5)return PALETTES[2];if(style==6)return PALETTES[3];if(style==7)return PALETTES[4];}

@@ -339,7 +339,7 @@ public class OverlayService extends AccessibilityService {
         cachedOpacity = opt("background_opacity", 76, 0, 100);
         cachedRainbowActive = cachedGlobalRainbow || cachedBackgroundRainbow;
         for (int i=0; i<cachedPalette.length; i++)
-            cachedPalette[i] = prefs.getInt("rainbow_" + i, StatusBarSettingsActivity.SEVEN_COLORS[i]);
+            cachedPalette[i] = NeonRainbow.statusColor(prefs,i,StatusBarSettingsActivity.SEVEN_COLORS[i]);
         for (int i=0; i<cachedFixed.length; i++) {
             cachedFixed[i] = StatusBarSettingsActivity.getIndividualColor(prefs, i);
             cachedItemRainbow[i] = show("rainbow_item_" + StatusBarSettingsActivity.COLOR_KEYS[i], false);
@@ -1377,9 +1377,9 @@ public class OverlayService extends AccessibilityService {
         double position = ((System.currentTimeMillis() % cycle) / (double)cycle * 7.0 + slot * 0.72) % 7.0;
         int i = (int)Math.floor(position);
         double amount = position - i;
-        int a = stage2Enabled ? cachedPalette[i] : prefs.getInt("rainbow_" + i, StatusBarSettingsActivity.SEVEN_COLORS[i]);
+        int a = stage2Enabled ? cachedPalette[i] : NeonRainbow.statusColor(prefs,i,StatusBarSettingsActivity.SEVEN_COLORS[i]);
         int j = (i + 1) % 7;
-        int b = stage2Enabled ? cachedPalette[j] : prefs.getInt("rainbow_" + j, StatusBarSettingsActivity.SEVEN_COLORS[j]);
+        int b = stage2Enabled ? cachedPalette[j] : NeonRainbow.statusColor(prefs,j,StatusBarSettingsActivity.SEVEN_COLORS[j]);
         return Color.rgb((int)(Color.red(a) + (Color.red(b) - Color.red(a)) * amount),
             (int)(Color.green(a) + (Color.green(b) - Color.green(a)) * amount),
             (int)(Color.blue(a) + (Color.blue(b) - Color.blue(a)) * amount));

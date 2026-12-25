@@ -19,7 +19,7 @@ final class PanelLiveColors {
  static final String TEXT=PREFIX+"text_", ICON=PREFIX+"icon_", NOTICE=PREFIX+"notice_";
  static volatile String report="尚未啟用";
  private String lastPanelStats289="";
- static final String[] MODES={"保留原廠顏色","固定單色","固定漸層","七彩動態流動","自訂三色流動","銀色金屬流光","七彩銀色流光"};
+ static final String[] MODES={"保留原廠顏色","固定單色","固定漸層","七彩動態流動","自訂三色流動","銀色金屬流光","七彩銀色流光","七彩螢光"};
  private final AccessibilityService service;
  private final SharedPreferences prefs;
  private final WindowManager wm;
@@ -2126,11 +2126,12 @@ final class PanelLiveColors {
  }
  static final class Style{
   final int mode,direction,opacity,fixed;final long period;final int[] colors;
-  Style(SharedPreferences p,String prefix){mode=Math.max(0,Math.min(6,p.getInt(prefix+"mode",0)));direction=p.getInt(prefix+"direction",0);opacity=Math.max(0,Math.min(100,p.getInt(prefix+"opacity",100)));fixed=p.getInt(prefix+"fixed",Color.WHITE);period=12000L/Math.max(1,Math.min(10,p.getInt(prefix+"speed",4)));
-   if(mode==5)colors=new int[]{0xff626e82,0xffc9d2e0,0xffFFFFFF,0xff9da9bc,0xff626e82};
+  Style(SharedPreferences p,String prefix){mode=Math.max(0,Math.min(7,p.getInt(prefix+"mode",0)));direction=p.getInt(prefix+"direction",0);opacity=Math.max(0,Math.min(100,p.getInt(prefix+"opacity",100)));fixed=p.getInt(prefix+"fixed",Color.WHITE);period=12000L/Math.max(1,Math.min(10,p.getInt(prefix+"speed",4)));
+   if(mode==7)colors=NeonRainbow.loop();
+   else if(mode==5)colors=new int[]{0xff626e82,0xffc9d2e0,0xffFFFFFF,0xff9da9bc,0xff626e82};
    else if(mode==6)colors=new int[]{0xffcbd5e1,0xffff83bd,0xfff8f9ff,0xff84dcff,0xffd6b5ff,0xffffffff,0xffa0e4b6,0xffcbd5e1};
    else if(mode==2||mode==4){int a=p.getInt(prefix+"custom1",0xffff5050);colors=new int[]{a,p.getInt(prefix+"custom2",0xff38e6ff),p.getInt(prefix+"custom3",0xfff06bff),a};}
-   else{colors=new int[8];for(int i=0;i<7;i++)colors[i]=p.getInt("rainbow_"+i,StatusBarSettingsActivity.SEVEN_COLORS[i]);colors[7]=colors[0];}
+   else{colors=new int[8];for(int i=0;i<7;i++)colors[i]=NeonRainbow.statusColor(p,i,StatusBarSettingsActivity.SEVEN_COLORS[i]);colors[7]=colors[0];}
   }
   boolean animated(){return mode>=3;}
   void paint(Paint p,RectF r,long now){p.setShader(null);p.setColor(mode==1?fixed:Color.WHITE);p.setAlpha(Math.round(opacity*2.55f));if(mode<2)return;boolean vertical=direction>=2;float length=Math.max(1,vertical?r.height():r.width());float phase=animated()?(now%period)/(float)period:0;if(direction==1||direction==3)phase=-phase;

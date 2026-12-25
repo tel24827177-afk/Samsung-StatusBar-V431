@@ -90,7 +90,7 @@ public class MainActivity extends com.samsung.colorstatusbar.SettingsThemeActivi
   TextView note=new TextView(this);note.setText("請在上方邊框色彩選擇「時鐘式七彩漸層」啟用。原有八色及自訂多色設定不變。此處速度及方向只影響新模式。");root.addView(note);
   button("啟用時鐘式七彩漸層",v->{p.edit().putInt("mode",-3).apply();colorPicker.setSelection(10);refresh();});
   edgeChoice("fx_mode","邊框色彩模式",new String[]{"動態漸層","固定漸層","固定單色"});
-  edgeChoice("fx_palette","邊框漸層色盤",new String[]{"七彩","黃金","冰藍","鈦銀","粉藍","自訂三色","跟隨狀態列七色"});
+  edgeChoice("fx_palette","邊框漸層色盤",new String[]{"七彩","黃金","冰藍","鈦銀","粉藍","自訂三色","跟隨狀態列七色","七彩螢光"});
   edgeColor("fx_fixed","固定單色",0xffffffff);
   edgeColor("fx_custom1","自訂色 1",0xffff5050);
   edgeColor("fx_custom2","自訂色 2",0xff38e6ff);

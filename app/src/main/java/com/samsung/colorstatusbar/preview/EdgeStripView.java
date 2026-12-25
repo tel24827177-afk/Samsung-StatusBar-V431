@@ -116,8 +116,9 @@ public final class EdgeStripView extends View {
   clockFixed=0xff000000|(edgePrefs.getInt("fx_fixed",Color.WHITE)&0xffffff);
   clockPeriod=12000L/Math.max(1,Math.min(10,edgePrefs.getInt("fx_speed",4)));
   int choice=edgePrefs.getInt("fx_palette",0);int[] palette;
-  if(choice==5){palette=new int[]{edgePrefs.getInt("fx_custom1",0xffff5050),edgePrefs.getInt("fx_custom2",0xff38e6ff),edgePrefs.getInt("fx_custom3",0xfff06bff)};}
-  else if(choice==6){palette=new int[7];for(int i=0;i<7;i++)palette[i]=powerPrefs.getInt("rainbow_"+i,STATUS_DEFAULT[i]);}
+  if(choice==7){palette=com.samsung.colorstatusbar.NeonRainbow.colors();}
+  else if(choice==5){palette=new int[]{edgePrefs.getInt("fx_custom1",0xffff5050),edgePrefs.getInt("fx_custom2",0xff38e6ff),edgePrefs.getInt("fx_custom3",0xfff06bff)};}
+  else if(choice==6){palette=new int[7];for(int i=0;i<7;i++)palette[i]=com.samsung.colorstatusbar.NeonRainbow.statusColor(powerPrefs,i,STATUS_DEFAULT[i]);}
   else palette=CLOCK_PALETTES[Math.max(0,Math.min(4,choice))];
   int[] closed=new int[palette.length+1];for(int i=0;i<palette.length;i++)closed[i]=0xff000000|(palette[i]&0xffffff);closed[palette.length]=closed[0];
   boolean vertical=clockDirection==2||clockDirection==3||(clockDirection>=4&&!horizontal());

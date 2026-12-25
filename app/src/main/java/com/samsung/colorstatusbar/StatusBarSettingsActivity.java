@@ -389,6 +389,9 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         addSlider("rainbow_period", "七彩循環週期", 7, 2, 30, " 秒");
 
         note("以下七色依原本順序循環。點選各色按鈕開啟 36 色色盤，選色或微調 RGB 後按套用立即儲存。");
+        Spinner rainbowPaletteType333=gradientChoice("rainbow_palette_type","七彩循環色盤",new String[]{"原本七色／自訂","七彩螢光"});
+        gradientListener(rainbowPaletteType333,"rainbow_palette_type",()->{});
+        note("七彩螢光為獨立預設，切回原本七色即可恢復原先自訂色彩。");
         for (int i = 0; i < 7; i++) addRainbowEditor(i);
         LinearLayout statusGradientParent = beginSettingsSection("狀態列｜時鐘式漸層色彩");
         note("原本變色方式保留原有個別顏色與七彩開關。新漸層模式只影響時間、日期、星期、訊號及一般圖標，不修改電池原有圖案或背景。");
