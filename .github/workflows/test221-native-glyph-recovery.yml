@@ -1,7 +1,7 @@
-name: V4.31 TEST317 七彩高級設定＋七彩注音 TEST47 整合
+name: V4.31 TEST318 七彩高級設定＋七彩注音 TEST47 整合
 on:
   push:
-    branches: [test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
+    branches: [test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
     paths: ['.github/workflows/test221-native-glyph-recovery.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**', 'keyboard/**', 'settings.gradle', 'build.gradle', 'gradle.properties']
   workflow_dispatch:
 jobs:
@@ -234,9 +234,34 @@ jobs:
           PY303
           javac /tmp/Caption303.java
           java -cp /tmp Caption303
+      - name: TEST318 footer native ink clarity only
+        run: |
+          git diff --exit-code cd25ceedb5296fa627da9488166764d94acec16c HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          python3 - <<'PY318'
+          from pathlib import Path
+          s=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text()
+          methods='\n'.join(l.strip() for l in s.splitlines() if l.strip().startswith(('static boolean footerScope318(', 'static int footerAlpha318(')))
+          tests='''public static void main(String[] args){
+            if(!footerScope318(true,"footer269:通知設定")||!footerScope318(true,"footer269:清除")||footerScope318(true,"footer270-empty:無通知")||footerScope318(false,"footer269:清除")||footerScope318(true,"header:clock"))throw new AssertionError("scope");
+            int last=-1;
+            for(int a=0;a<=255;a++){
+              int v=footerAlpha318(a);
+              if(v<a||v>255||v<last||(a<=96&&v!=a))throw new AssertionError("alpha");
+              last=v;
+            }
+            if(footerAlpha318(160)<=160||footerAlpha318(255)!=255)throw new AssertionError("interior");
+          }'''
+          assert 'c.drawBitmap(footerInk318(t),null,inkBox,p);style.paint(p,box,now);' in s
+          assert 'if(!footerScope318(t.notice,t.maskId)||t.mask==null)return t.mask;' in s
+          assert 'while(footerInkCache318.size()>12)' in s
+          assert 'private boolean nativeEnabled(){return nativeDisplayEnabled()&&!keyguard.isKeyguardLocked();}' in s
+          Path('/tmp/Footer318.java').write_text('class Footer318 {\n'+methods+'\n'+tests+'\n}')
+          PY318
+          javac /tmp/Footer318.java
+          java -cp /tmp Footer318
       - name: TEST317 cover notification header only
         run: |
-          git diff --exit-code 561de190f584d5c11895c40c8bc05388caf26328 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          git diff --exit-code 561de190f584d5c11895c40c8bc05388caf26328 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
           python3 - <<'PY317'
           from pathlib import Path
           s=Path('app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java').read_text()
@@ -783,11 +808,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-317.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-317.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='720' versionName='4.31-TEST317'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-318.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-318.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='721' versionName='4.31-TEST318'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-317.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-318.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -802,7 +827,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-317.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-318.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -834,6 +859,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-317
-          path: release/Fold8 Ultr七彩高級設定V431-317.apk
+          name: Fold8 Ultr七彩高級設定V431-318
+          path: release/Fold8 Ultr七彩高級設定V431-318.apk
           if-no-files-found: error
