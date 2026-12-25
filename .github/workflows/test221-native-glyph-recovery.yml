@@ -1,7 +1,7 @@
-name: V4.31 TEST314 七彩高級設定＋七彩注音 TEST47 整合
+name: V4.31 TEST315 七彩高級設定＋七彩注音 TEST47 整合
 on:
   push:
-    branches: [test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
+    branches: [test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
     paths: ['.github/workflows/test221-native-glyph-recovery.yml', 'tools/package_seven_themes.py', 'tools/prune_test167_main_assets.py', 'tools/verify_test165_device_archive.py', 'tools/original-icons.zip', 'iconpacks/**', 'app/**', 'keyboard/**', 'settings.gradle', 'build.gradle', 'gradle.properties']
   workflow_dispatch:
 jobs:
@@ -234,6 +234,30 @@ jobs:
           PY303
           javac /tmp/Caption303.java
           java -cp /tmp Caption303
+      - name: TEST315 synchronized native first frame
+        run: |
+          git diff --exit-code 2ef67be04b3f090a246d769ee0e7fd7e41b70109 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          python3 - <<'PY315'
+          from pathlib import Path
+          s=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text()
+          method=next(line.strip() for line in s.splitlines() if line.strip().startswith('static boolean captionBridgeAllowed315('))
+          tests='''public static void main(String[] args){
+            if(!captionBridgeAllowed315(false,1f,false,false,false))throw new AssertionError("default scale");
+            if(captionBridgeAllowed315(true,1f,false,false,false)||captionBridgeAllowed315(false,1.15f,false,false,false)||captionBridgeAllowed315(false,Float.NaN,false,false,false)||captionBridgeAllowed315(false,1f,true,false,false)||captionBridgeAllowed315(false,1f,false,true,false)||captionBridgeAllowed315(false,1f,false,false,true))throw new AssertionError("unsafe bridge");
+          }'''
+          assert 'if(firstSeen304.containsKey(key))return null;' in s
+          assert 'bridge=new Ink(learned.bitmap,now);captionBridge315.put(key,bridge)' in s
+          assert 'Ink bridge=captionBridge315.remove(key);' in s
+          assert 'captionFresh314(current.at,bridge.at,false)&&full&&!moving&&sameGlyph276(bridge.bitmap,current.bitmap)' in s
+          assert 'captionBridge315.keySet().retainAll(liveMaskKeys)' in s
+          assert 'captionBridge315.clear();verifiedCaptions314.clear()' in s
+          assert 'clearInk(){verifiedCaptions314.clear();captionBridge315.clear();' in s
+          assert 'dropMarquee280(String key){verifiedCaptions314.remove(key);captionBridge315.remove(key);' in s
+          assert 'if(!locked&&!moving313&&independent.mask==null&&!independent.maskKey.isEmpty())targets.add(independent);' in s
+          Path('/tmp/Caption315.java').write_text('class Caption315 {\n'+method+'\n'+tests+'\n}')
+          PY315
+          javac /tmp/Caption315.java
+          java -cp /tmp Caption315
       - name: TEST314 unlocked verified foreground continuity
         run: |
           git diff --exit-code c80e537598df9ccf2ead372e287e6b74adc6e473 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
@@ -250,7 +274,7 @@ jobs:
           assert 'verifiedCaptions314.keySet().retainAll(liveMaskKeys)' in s
           assert 'private void clearInk(){verifiedCaptions314.clear();' in s
           assert 'private void dropMarquee280(String key){verifiedCaptions314.remove(key);' in s
-          assert 'pixelBusy=false;verifiedCaptions314.clear();marqueeVelocity280.clear()' in s
+          assert 'pixelBusy=false;captionBridge315.clear();verifiedCaptions314.clear();marqueeVelocity280.clear()' in s
           assert 'captionFresh314(current.at,prior.at,false)&&sameGlyph276(prior.bitmap,current.bitmap)' in s
           assert 't.mask=verified.bitmap;t.maskAt275=verified.at;' in s
           Path('/tmp/Caption314.java').write_text('class Caption314 {\n'+methods+'\n'+tests+'\n}')
@@ -707,11 +731,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-314.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-314.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='717' versionName='4.31-TEST314'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-315.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-315.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='718' versionName='4.31-TEST315'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-314.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-315.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -726,7 +750,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-314.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-315.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -758,6 +782,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-314
-          path: release/Fold8 Ultr七彩高級設定V431-314.apk
+          name: Fold8 Ultr七彩高級設定V431-315
+          path: release/Fold8 Ultr七彩高級設定V431-315.apk
           if-no-files-found: error
