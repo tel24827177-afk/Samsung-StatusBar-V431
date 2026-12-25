@@ -479,6 +479,24 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         liveDiag.setOnClickListener(v->{String report=PanelLiveColors.report;new android.app.AlertDialog.Builder(this).setTitle("七彩面板辨識診斷").setMessage(report).setPositiveButton("複製",(d,w)->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(android.content.ClipData.newPlainText("七彩面板診斷",report));}).setNegativeButton("關閉",null).show();});
         root=liveParent;
 
+        heading("主畫面字體七彩",18);
+        note("三星 One UI Home 專用（實驗）。只在解鎖主畫面／應用程式清單辨識原廠名稱輪廓；不修改圖示、桌布、日曆內容或其他 APP。原廠未提供可靠位置時保留原字。");
+        if(!settings.contains(HomeLabelColors.PREFIX+"mode"))settings.edit().putInt(HomeLabelColors.PREFIX+"mode",3).apply();
+        addCheckBox(HomeLabelColors.ENABLE,"啟用主畫面字體七彩",false);
+        LinearLayout homeLabelParent=beginSettingsSection("主畫面字體七彩｜詳細設定");
+        addCheckBox(HomeLabelColors.PREFIX+"outer","外螢幕",true);
+        addCheckBox(HomeLabelColors.PREFIX+"inner","內螢幕",true);
+        addCheckBox(HomeLabelColors.PREFIX+"icons","主畫面 APP 名稱",true);
+        addCheckBox(HomeLabelColors.PREFIX+"drawer","應用程式清單名稱",true);
+        addCheckBox(HomeLabelColors.PREFIX+"folders","資料夾名稱",true);
+        addCheckBox(HomeLabelColors.PREFIX+"widgets","小工具標題（不含內容）",true);
+        addCheckBox(HomeLabelColors.PREFIX+"follow","跟隨下拉通知系統文字顏色",true);
+        note("關閉跟隨後使用下方獨立色彩；亮度與透明度沿用色盤和覆蓋不透明度，不強行加粗原廠字形。直向、左右橫向均重新定位。");
+        addLiveColors(HomeLabelColors.PREFIX,"主畫面文字");
+        Button homeDiag=new Button(this);homeDiag.setText("查看／複製主畫面字體診斷");root.addView(homeDiag);
+        homeDiag.setOnClickListener(v->{String report=HomeLabelColors.report;new android.app.AlertDialog.Builder(this).setTitle("主畫面字體七彩診斷").setMessage(report).setPositiveButton("複製",(d,x)->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(android.content.ClipData.newPlainText("主畫面字體診斷",report));}).setNegativeButton("關閉",null).show();});
+        root=homeLabelParent;
+
         heading("底部七彩導覽列", 18);
         LinearLayout navGradientParent = beginSettingsSection("三鍵顯示與色彩");
         note("須開啟原本底部三鍵顯示總開關。此處僅改顏色，不會修改已校正的位置。");
