@@ -580,7 +580,7 @@ public class OverlayService extends AccessibilityService {
                 if(walletPortrait321!=null)walletPortrait321.suspend();
                 if(shadeText!=null)shadeText.hide();
                 if(panelLive!=null)panelLive.hide();
-                if(homeLabels322!=null)homeLabels322.hide();
+                if(homeLabels322!=null)homeLabels322.screenOff331();
                 cancelWakeChecks();
                 if (show("navigation_color_enabled", false) && navigationOverlay != null && navigationOverlay.isLaidOut()) {
                     int[] beforeOff = new int[2];
@@ -597,11 +597,11 @@ public class OverlayService extends AccessibilityService {
                 }
             } else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction()) ||
                     Intent.ACTION_USER_PRESENT.equals(intent.getAction())) {
+                if(homeLabels322!=null)homeLabels322.wake331();
                 resumeAfterWake();
                 if(walletPortrait321!=null)walletPortrait321.request();
                 if(shadeText!=null)shadeText.refresh();
                 if(panelLive!=null)panelLive.refresh();
-                if(homeLabels322!=null)homeLabels322.refresh();
             }
         }
     };
