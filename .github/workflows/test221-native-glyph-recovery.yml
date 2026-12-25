@@ -22,6 +22,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+          cache-read-only: false
       - name: Preserve unrelated status bar, resources and flashlight
         run: |
           git diff --exit-code ef4ab0c478b9ec8d139f49277e9eeccb051ec8ef HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java' ':!app/src/main/AndroidManifest.xml' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/WalletPortraitLock.java' ':!app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java'
@@ -877,17 +878,19 @@ jobs:
         run: cat app/build/generated/crystalIconPack/assets/artwork_build_status.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Build slim main APK only
         run: |
-          set -o pipefail
-          if gradle --no-daemon :app:assembleDebug --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"; then
-            exit 0
-          fi
-          if grep -q 'status code 429' "$RUNNER_TEMP/gradle-build.log"; then
-            echo "Maven rate limit; retrying once after cooldown."
-            sleep 30
-            gradle --no-daemon :app:assembleDebug --stacktrace
-          else
-            exit 1
-          fi
+          set -euo pipefail
+          # Use the documented Google Cloud mirror of Maven Central after repeated HTTP 429.
+          # Only change repository routing for this CI step; leave source and dependencies intact.
+          cp settings.gradle "$RUNNER_TEMP/settings.gradle.original"
+          trap 'cp "$RUNNER_TEMP/settings.gradle.original" settings.gradle' EXIT
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('settings.gradle')
+          s = p.read_text()
+          assert s.count('mavenCentral()') == 2
+          p.write_text(s.replace('mavenCentral()', "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }"))
+          PY
+          gradle --no-daemon :app:assembleDebug --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
       - name: Sign and verify slim main APK with existing permanent key
         env:
           STATUSBAR_SIGNING: ${{ secrets.STATUSBAR_SIGNING }}
