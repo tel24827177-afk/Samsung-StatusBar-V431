@@ -214,6 +214,21 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         note("快取七彩配色、跳過隱藏圖標動畫、合併重複的尺寸檢查。原有動畫頻率、秒數、充電動畫及邊框維持原樣；可獨立關閉以比較。");
         addCheckBox("smart_power_stage3", "七彩邊框高效率繪圖", true);
         note("以快取漸層取代逐段繪圖，維持原本40毫秒更新及流動速度。固定色不持續重繪；若色彩或方向不符合原本效果，可關閉此選項切回舊引擎。");
+        heading("Samsung Wallet｜NFC 直向鎖定", 18);
+        addCheckBox(WalletPortraitLock.ENABLE, "Samsung Wallet 自動鎖定直向", false);
+        Button walletPermission321 = new Button(this);
+        walletPermission321.setAllCaps(false);
+        walletPermission321.setText("授權／檢查修改系統設定");
+        root.addView(walletPermission321);
+        walletPermission321.setOnClickListener(v -> {
+            if(Settings.System.canWrite(this)){
+                Toast.makeText(this,"已授權修改系統設定",Toast.LENGTH_SHORT).show();
+                return;
+            }
+            try { startActivity(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:"+getPackageName()))); }
+            catch(Exception e){ Toast.makeText(this,"請至設定 → 應用程式 → 特殊存取 → 修改系統設定授權",Toast.LENGTH_LONG).show(); }
+        });
+        note("開啟 Samsung Wallet 時鎖定直向，離開或熄屏還原原本旋轉設定。首次須授權修改系統設定並啟用狀態列無障礙服務。只辨識前景套件名稱，不讀取卡片、付款或 NFC 內容。若強制停止後旋轉未恢復，可在快速設定手動恢復自動旋轉。部分系統或錢包頁面可能自行指定方向。");
         heading("位置、大小與間距", 18);
         LinearLayout outerMarginParent=beginSettingsSection("外螢幕｜狀態列邊距");
         addStatusMarginSliders("outer");

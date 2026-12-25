@@ -53,6 +53,7 @@ public class OverlayService extends AccessibilityService {
     private static final long RAINBOW_REFRESH_MS = 160L;
 
     private WindowManager wm;
+    private WalletPortraitLock walletPortrait321;
     private LinearLayout overlay;
     private NavigationColorView navigationOverlay;
     private int navigationWidth, navigationHeight, navigationY, navigationDensityDpi;
@@ -572,6 +573,7 @@ public class OverlayService extends AccessibilityService {
         @Override public void onReceive(Context context, Intent intent) {
             if (!connected) return;
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                if(walletPortrait321!=null)walletPortrait321.suspend();
                 if(shadeText!=null)shadeText.hide();
                 if(panelLive!=null)panelLive.hide();
                 cancelWakeChecks();
@@ -591,6 +593,7 @@ public class OverlayService extends AccessibilityService {
             } else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction()) ||
                     Intent.ACTION_USER_PRESENT.equals(intent.getAction())) {
                 resumeAfterWake();
+                if(walletPortrait321!=null)walletPortrait321.request();
                 if(shadeText!=null)shadeText.refresh();
                 if(panelLive!=null)panelLive.refresh();
             }
@@ -647,6 +650,8 @@ public class OverlayService extends AccessibilityService {
     @Override protected void onServiceConnected() {
         super.onServiceConnected();
         connected = true;
+        if(walletPortrait321==null)walletPortrait321=new WalletPortraitLock(this,prefs,handler);
+        walletPortrait321.start();
         if(shadeText==null)shadeText=new ShadeTextGradient(this,prefs);
         if(panelLive==null)panelLive=new PanelLiveColors(this,prefs);
         stage2Enabled = prefs.getBoolean("smart_power_stage2", true);
@@ -669,6 +674,7 @@ public class OverlayService extends AccessibilityService {
 
     // This service does NOT inspect or collect text from other apps.
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
+        if(walletPortrait321!=null&&event!=null&&(event.getEventType()==AccessibilityEvent.TYPE_WINDOWS_CHANGED||event.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED))walletPortrait321.request();
         if(panelLive!=null&&event!=null&&show(PanelLiveColors.ENABLE,false)){
             int type=event.getEventType();
             if(type==AccessibilityEvent.TYPE_WINDOWS_CHANGED||type==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)panelLive.refresh();
@@ -703,10 +709,11 @@ public class OverlayService extends AccessibilityService {
             windowTransition && show("navigation_inner_enabled",false) ? 32L : 200L);
     }
 
-    @Override public void onInterrupt() { if(shadeText!=null)shadeText.hide(); if(panelLive!=null)panelLive.hide(); }
+    @Override public void onInterrupt() { if(walletPortrait321!=null)walletPortrait321.suspend(); if(shadeText!=null)shadeText.hide(); if(panelLive!=null)panelLive.hide(); }
 
     @Override public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
+        if(walletPortrait321!=null)walletPortrait321.request();
         refreshNavigationConfig291();
         if(shadeText!=null)shadeText.configurationChanged();
         if(panelLive!=null)panelLive.geometryChanged();
@@ -766,6 +773,7 @@ public class OverlayService extends AccessibilityService {
 
     private void onSettingsChanged(String key) {
         if (!connected || prefs == null) return;
+        if(WalletPortraitLock.ENABLE.equals(key)){if(walletPortrait321!=null)walletPortrait321.preferenceChanged();return;}
         colorsDirty = true;
         if(key!=null&&key.startsWith(PanelLiveColors.PREFIX)){if(PanelLiveColors.ENABLE.equals(key))configureNativeNavigationProbe();if(panelLive!=null)panelLive.refresh();return;}
         if(key!=null&&(key.startsWith("shade_text_")||key.startsWith(ShadeTextGradient.QUICK)||key.startsWith(ShadeTextGradient.NOTIFY))){
@@ -2973,6 +2981,7 @@ public class OverlayService extends AccessibilityService {
     }
     @Override public void onDestroy() { cleanup(); super.onDestroy(); }
     private void cleanup() {
+        if(walletPortrait321!=null){walletPortrait321.close();walletPortrait321=null;}
         if(shadeText!=null){shadeText.close();shadeText=null;}
         if(panelLive!=null){panelLive.close();panelLive=null;}
         if (powerReceiverRegistered) {
