@@ -381,7 +381,7 @@ public class OverlayService extends AccessibilityService {
         int next = (show("navigation_native_probe", false) || show("navigation_inner_enabled", false) || show("navigation_outer_pixel_align",false) || show(ShadeTextGradient.ENABLE,false) || show(PanelLiveColors.ENABLE,false)||show(HomeLabelColors.ENABLE,false)) ? info.flags | flags : info.flags & ~flags;
         int events=info.eventTypes;
         int newEvents=(show(ShadeTextGradient.ENABLE,false)||show(PanelLiveColors.ENABLE,false)||show(HomeLabelColors.ENABLE,false))?events|AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED:events&~AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED;
-        if(show(PanelLiveColors.ENABLE,false)||show(ShadeTextGradient.ENABLE,false))newEvents|=AccessibilityEvent.TYPE_VIEW_SCROLLED;
+        if(show(PanelLiveColors.ENABLE,false)||show(ShadeTextGradient.ENABLE,false)||show(HomeLabelColors.ENABLE,false))newEvents|=AccessibilityEvent.TYPE_VIEW_SCROLLED;
         if (next != info.flags||newEvents!=events) { info.flags = next;info.eventTypes=newEvents; setServiceInfo(info); }
         nativeNavigationBucket = -2;
         if (!show("navigation_native_probe", false)) nativeNavigationReport = "原廠座標診斷未啟用";

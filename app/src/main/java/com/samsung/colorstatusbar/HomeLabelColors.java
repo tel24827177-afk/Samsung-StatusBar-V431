@@ -141,6 +141,7 @@ final class HomeLabelColors {
   else if(type==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED||type==AccessibilityEvent.TYPE_WINDOWS_CHANGED){
    AccessibilityNodeInfo root=service.getRootInActiveWindow();boolean home=false;try{home=launcher(root);}finally{if(root!=null)root.recycle();}
    if(!home){hide();return;}
+   if(type==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)hide();
    refresh();
   }else if(type==AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED&&LAUNCHER.equals(pkg))refresh();
  }
@@ -155,12 +156,12 @@ final class HomeLabelColors {
   try{scene=current();}catch(Exception ex){hide();return;}
   if(scene==null){hide();return;}
   String identity=scene.identity();
-  if(identity.equals(shown)&&layer!=null)return;
+  if(identity.equals(shown))return;
   if(busy&&identity.equals(pending))return;
   if(!identity.equals(pending)){serial++;busy=false;pending=identity;retries=0;}
   removeLayer();shown="";
   lastCandidates=scene.labels.size();lastExact=scene.exact;
-  if(scene.labels.isEmpty()){updateReport(scene,0,0,"未找到可驗證的名稱位置");return;}
+  if(scene.labels.isEmpty()){shown=identity;updateReport(scene,0,0,"未找到可驗證的名稱位置");return;}
   long now=SystemClock.uptimeMillis();
   if(now-lastCapture<650){h.removeCallbacks(scanTask);h.postDelayed(scanTask,650-(now-lastCapture));return;}
   if(retries>=3){updateReport(scene,0,0,"取樣暫停，等下一次頁面變更");return;}
