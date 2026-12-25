@@ -822,7 +822,7 @@ final class PanelLiveColors {
   }catch(IOException|RuntimeException ignored){}finally{tmp.delete();}
  }
  private void clearDiskInk(){coverRecent307.clear();settledDiskMiss285.clear();File[] entries=diskFolder().listFiles();if(entries!=null)for(File f:entries)f.delete();diskMisses.clear();}
- private void clearInk(){staticCapture335=false;verifiedCaptions314.clear();captionBridge315.clear();captionVeto316.clear();firstSeen304.clear();liveSeen304.clear();pixelSerial++;pixelBusy=false;masks.clear();marqueeProbe276.clear();marqueeStable277.clear();marqueeVelocity280.clear();motionStreak298.clear();stableSince281.clear();liveMaskKeys.clear();}
+ private void clearInk(){verifiedCaptions314.clear();captionBridge315.clear();captionVeto316.clear();firstSeen304.clear();liveSeen304.clear();pixelSerial++;pixelBusy=false;masks.clear();marqueeProbe276.clear();marqueeStable277.clear();marqueeVelocity280.clear();motionStreak298.clear();stableSince281.clear();liveMaskKeys.clear();staticCapture335=false;}
  private Target nativeTarget(String id,Rect r,int icon,boolean only){
   Target t=new Target("",r,null,icon,false);t.maskId=id;t.maskOnly=only;return t;
  }

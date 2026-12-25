@@ -405,7 +405,9 @@ jobs:
           assert 'verifiedCaptions314.keySet().retainAll(liveMaskKeys)' in s
           assert 'private void clearInk(){verifiedCaptions314.clear();' in s
           assert 'private void dropMarquee280(String key){verifiedCaptions314.remove(key);' in s
-          assert 'pixelBusy=false;captionBridge315.clear();verifiedCaptions314.clear();marqueeVelocity280.clear()' in s
+          assert 'else{pixelSerial++;pixelBusy=false;}captionBridge315.clear();verifiedCaptions314.clear();marqueeVelocity280.clear()' in s
+          assert 'if(unlocked335&&pixelBusy&&staticCapture335)staticCaptureKeep335++;else{pixelSerial++;pixelBusy=false;}' in s
+          assert 'if(!freshTargets.contains(identity(t)))' in s
           assert 'captionFresh314(current.at,prior.at,false)&&sameGlyph276(prior.bitmap,current.bitmap)' in s
           assert 't.mask=verified.bitmap;t.maskAt275=verified.at;' in s
           Path('/tmp/Caption314.java').write_text('class Caption314 {\n'+methods+'\n'+tests+'\n}')
