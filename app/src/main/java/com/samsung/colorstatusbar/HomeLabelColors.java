@@ -14,7 +14,7 @@ import java.util.*;
 final class HomeLabelColors {
  static final String PREFIX="home_label_",ENABLE=PREFIX+"enabled";
  private static final String LAUNCHER="com.sec.android.app.launcher";
- static volatile String report="TEST329｜尚未啟用";
+ static volatile String report="TEST330｜尚未啟用";
  private final AccessibilityService service;
  private final SharedPreferences prefs;
  private final Handler h;
@@ -26,9 +26,14 @@ final class HomeLabelColors {
  private boolean busy=false;
  private long lastCapture=0,lastEvent326=0,lastPublish326=0;
  private int cacheHits326=0,cacheBytes326=0;
- private static final int CACHE_LIMIT326=3*1024*1024;
+ private static final int CACHE_LIMIT326=8*1024*1024;
  private final LinkedHashMap<String,Bitmap> cache326=new LinkedHashMap<>(32,.75f,true);
- private String cacheFrame326="";
+ private String cacheFrame326="",profile330="";
+ private final LinkedHashMap<String,Rect> offsets330=new LinkedHashMap<>(64,.75f,true);
+ private int offsetHits330=0,offsetMiss330=0,softPauses330=0,background330=0;
+ private long lastScan330=0,workerMs330=0;
+ private boolean precise330=true;
+ private final java.util.concurrent.ThreadPoolExecutor worker330=new java.util.concurrent.ThreadPoolExecutor(0,1,20,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.ArrayBlockingQueue<Runnable>(1));
  private String shown="", pending="", inkFrame="", lastGeometry="";
  private int kept323=0,replaced323=0,unchanged323=0,scrollClears323=0;
  private int bars324=0,folderChildren324=0,widgetChildren324=0,edgeFallback325=0;
@@ -39,10 +44,11 @@ final class HomeLabelColors {
  private int layerKeeps328=0,fastScans329=0,delayedPreempt329=0;
  private String widgetGeometry329="";
  private static final int MAX_NODES324=1600;
- private Scene blocked324(String reason){gate324=reason;report="TEST329｜主畫面字體七彩\n視窗判斷："+reason+"\n顯示："+geometry323()+"\n僅三星主畫面／解鎖／不記錄名稱。";return null;}
+ private Scene blocked324(String reason){gate324=reason;report="TEST330｜主畫面字體七彩\n視窗判斷："+reason+"\n顯示："+geometry323()+"\n僅三星主畫面／解鎖／不記錄名稱。";return null;}
  private final Runnable scanTask=this::scan;
  private final Runnable retry329=()->refresh();
  private final Runnable motion329=this::motionProbe329;
+ private final Runnable settle330=()->{precise330=true;shown="";refresh();};
  private int motionBudget329=0;
  private long motionUntil329=0;
  private final ArrayList<Ink> ink=new ArrayList<>();
@@ -82,6 +88,7 @@ final class HomeLabelColors {
   final ArrayList<Candidate> labels=new ArrayList<>();
   final LinkedHashMap<String,Integer> structural328=new LinkedHashMap<>();
   String frame(){return window+"|"+rotation+"|"+bounds.toShortString()+"|"+screen.toShortString();}
+  String profile;
   String identity(){StringBuilder b=new StringBuilder(frame());for(Candidate c:labels)b.append('\n').append(c.key());return b.toString();}
  }
  private static final class Ink{
@@ -98,6 +105,7 @@ final class HomeLabelColors {
   try{if(!launcher(active))return null;activeId=active.getWindowId();}finally{active.recycle();}
   Scene scene=new Scene();scene.screen.set(displayBounds323());
   scene.rotation=wm.getDefaultDisplay().getRotation();
+  scene.profile=scene.screen.toShortString()+"|"+scene.rotation+"|"+service.getResources().getConfiguration().densityDpi+"|"+service.getResources().getConfiguration().fontScale;
   scene.inner=Math.min(scene.screen.width(),scene.screen.height())>=dp(600);
   if(!prefs.getBoolean(PREFIX+(scene.inner?"inner":"outer"),true))return blocked324((scene.inner?"內":"外")+"螢幕開關關閉");
   List<AccessibilityWindowInfo> windows=service.getWindows();if(windows==null)return blocked324("視窗清單未就緒");
@@ -133,6 +141,7 @@ final class HomeLabelColors {
    if(win.isActive()||win.isFocused()||(long)b.width()*b.height()>(long)scene.screen.width()*scene.screen.height()/10)return blocked324("上層視窗排除 type="+win.getType()+" bounds="+b.toShortString()+" active="+win.isActive()+" focused="+win.isFocused());
   }
   AccessibilityNodeInfo root=home.getRoot();if(root==null)return null;
+  profile330=scene.profile;
   Arrays.fill(reject327,0);folderChildren324=0;widgetChildren324=0;sibling327=0;
   try{if(!launcher(root))return blocked324("原廠主畫面根節點未確認");walk(root,scene,false,0);resolveSibling327(scene);}finally{root.recycle();}
   gate324="通過｜"+focus327;
@@ -350,6 +359,9 @@ final class HomeLabelColors {
  }
  private Rect characters(AccessibilityNodeInfo n,String value,Rect node){
   if(!value.equals(str(n.getText())))return null;
+  String offsetKey=profile330+"|"+id(n)+"|"+str(n.getClassName())+"|"+value+"|"+node.width()+"x"+node.height();
+  if(!precise330){Rect saved=offsets330.get(offsetKey);if(saved!=null){Rect moved=new Rect(saved);moved.offset(node.left,node.top);if(node.contains(moved)){offsetHits330++;return moved;}}offsetMiss330++;}
+
   String k=AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY;
   try{
    Bundle b=new Bundle();b.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX,0);b.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH,value.length());
@@ -364,7 +376,10 @@ final class HomeLabelColors {
     if(count++==0)union.set(q);else union.union(q);
    }
    if(count==0||union.height()>dp(38))return null;
-   union.inset(-dp(1),-dp(1));if(!union.intersect(node))return null;return union;
+   union.inset(-dp(1),-dp(1));if(!union.intersect(node))return null;
+   Rect relative=new Rect(union);relative.offset(-node.left,-node.top);offsets330.put(offsetKey,relative);
+   while(offsets330.size()>512){Iterator<String> it=offsets330.keySet().iterator();it.next();it.remove();}
+   return union;
   }catch(Exception ex){return null;}
  }
  void event(AccessibilityEvent e){
@@ -373,48 +388,51 @@ final class HomeLabelColors {
   if(type==AccessibilityEvent.TYPE_VIEW_SCROLLED&&LAUNCHER.equals(pkg)){
    lastEvent326=e.getEventTime();
    if(e.getScrollDeltaX()!=0||e.getScrollDeltaY()!=0){
-    motionUntil329=SystemClock.uptimeMillis()+220;motionBudget329=5;
-    h.removeCallbacks(motion329);h.postDelayed(motion329,24);
+    motionUntil329=SystemClock.uptimeMillis()+220;motionBudget329=4;precise330=false;
+    h.removeCallbacks(settle330);h.postDelayed(settle330,240);
+    h.removeCallbacks(motion329);h.postDelayed(motion329,40);
    }
    refresh();
   }
   else if(type==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED||type==AccessibilityEvent.TYPE_WINDOWS_CHANGED){
    AccessibilityNodeInfo root=service.getRootInActiveWindow();boolean home=false;try{home=launcher(root);}finally{if(root!=null)root.recycle();}
-   if(!home){hide();refresh();return;}
+   if(!home){pause330();return;}
    // Launcher can publish redundant state changes without moving labels.
    refresh();
   }else if(type==AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED&&LAUNCHER.equals(pkg)){lastEvent326=e.getEventTime();refresh();}
  }
- void refresh(){if(!allowed()){hide();return;}if(h.hasCallbacks(retry329)){h.removeCallbacks(retry329);delayedPreempt329++;}if(!h.hasCallbacks(scanTask))h.post(scanTask);}
+ void refresh(){if(!allowed()){hide();return;}if(h.hasCallbacks(retry329)){h.removeCallbacks(retry329);delayedPreempt329++;}if(!h.hasCallbacks(scanTask)){long wait=Math.max(0,32-(SystemClock.uptimeMillis()-lastScan330));if(wait==0)h.post(scanTask);else h.postDelayed(scanTask,wait);}}
  private void defer329(long delay){h.removeCallbacks(retry329);h.postDelayed(retry329,Math.max(1,delay));}
- private void motionProbe329(){if(!allowed()||motionBudget329--<=0||SystemClock.uptimeMillis()>motionUntil329)return;refresh();h.postDelayed(motion329,32);}
- void geometryChanged(){String g=geometry323();if(!g.equals(lastGeometry)){lastGeometry=g;hide();}refresh();}
+ private void motionProbe329(){if(!allowed()||motionBudget329--<=0||SystemClock.uptimeMillis()>motionUntil329)return;refresh();h.postDelayed(motion329,48);}
+ void geometryChanged(){String g=geometry323();if(!g.equals(lastGeometry)){lastGeometry=g;pause330();}refresh();}
  void preferenceChanged(){hide();refresh();}
  void colorChanged(){if(layer!=null)layer.invalidate();}
  void hide(){reset326(true);}
- private void reset326(boolean clear){h.removeCallbacks(scanTask);h.removeCallbacks(retry329);h.removeCallbacks(motion329);motionBudget329=0;serial++;busy=false;pending="";shown="";retries=0;removeLayer();if(clear)clearCache326();}
+ private void pause330(){if(!allowed()){hide();return;}softPauses330++;reset326(false);}
+ private void reset326(boolean clear){h.removeCallbacks(scanTask);h.removeCallbacks(retry329);h.removeCallbacks(motion329);h.removeCallbacks(settle330);motionBudget329=0;precise330=true;serial++;busy=false;pending="";shown="";retries=0;removeLayer();if(clear)clearCache326();}
  private void clearMotion328(){
   h.removeCallbacks(scanTask);serial++;busy=false;pending="";shown="";retries=0;
   for(Ink i:ink)i.mask.recycle();ink.clear();
   if(layer!=null){layerKeeps328++;layer.invalidate();}
  }
- private void clearCache326(){for(Bitmap b:cache326.values())b.recycle();cache326.clear();cacheBytes326=0;cacheFrame326="";}
+ private void clearCache326(){for(Bitmap b:cache326.values())b.recycle();cache326.clear();offsets330.clear();cacheBytes326=0;cacheFrame326="";}
  private String shapeKey326(Candidate c){return c.role+"|"+c.name+"|"+c.box.width()+"|"+c.box.height()+"|"+c.exact+"|"+c.compact+(c.exact?"":"|"+c.box.toShortString());}
+ private String profileKey330(Scene s,Candidate c){return s.profile+"|"+shapeKey326(c);}
  private void cacheInk326(Scene scene,Candidate c,Bitmap mask){
   if(!c.exact&&!c.compact)return;
-  if(!scene.frame().equals(cacheFrame326)){clearCache326();cacheFrame326=scene.frame();}
+  cacheFrame326=scene.frame();
   int bytes=mask.getByteCount();if(bytes>CACHE_LIMIT326)return;
-  String k=shapeKey326(c);Bitmap copy=mask.copy(Bitmap.Config.ARGB_8888,false);if(copy==null)return;
+  String k=profileKey330(scene,c);Bitmap copy=mask.copy(Bitmap.Config.ARGB_8888,false);if(copy==null)return;
   Bitmap old=cache326.put(k,copy);if(old!=null){cacheBytes326-=old.getByteCount();old.recycle();}
   cacheBytes326+=copy.getByteCount();
-  while(cacheBytes326>CACHE_LIMIT326||cache326.size()>96){Iterator<Bitmap> it=cache326.values().iterator();Bitmap victim=it.next();cacheBytes326-=victim.getByteCount();it.remove();victim.recycle();}
+  while(cacheBytes326>CACHE_LIMIT326||cache326.size()>256){Iterator<Bitmap> it=cache326.values().iterator();Bitmap victim=it.next();cacheBytes326-=victim.getByteCount();it.remove();victim.recycle();}
  }
  private void reuse326(Scene scene){
-  if(!scene.frame().equals(cacheFrame326)){clearCache326();cacheFrame326=scene.frame();return;}
+  cacheFrame326=scene.frame();
   ArrayList<Ink> found=new ArrayList<>();
   for(Candidate c:scene.labels){
    if((!c.exact&&!c.compact)||ink.stream().anyMatch(i->i.key.equals(c.key())))continue;
-   Bitmap cached=cache326.get(shapeKey326(c));if(cached==null)continue;
+   Bitmap cached=cache326.get(profileKey330(scene,c));if(cached==null)continue;
    Bitmap copy=cached.copy(Bitmap.Config.ARGB_8888,false);if(copy!=null){found.add(new Ink(c,copy));cacheHits326++;}
   }
   if(!found.isEmpty()){publish323(scene,found);lastPublish326=SystemClock.uptimeMillis();if(firstPublish328<0&&scanEvent328>0)firstPublish328=Math.max(0,lastPublish326-scanEvent328);}
@@ -437,11 +455,11 @@ final class HomeLabelColors {
   if(!ink.isEmpty()){if(layer==null)attach();else layer.invalidate();}
  }
  private void scan(){
-  Scene scene;long scanStart=SystemClock.uptimeMillis();fastScans329++;
+  Scene scene;long scanStart=SystemClock.uptimeMillis();lastScan330=scanStart;fastScans329++;
   scanEvent328=lastEvent326;eventQueue328=scanEvent328>0?Math.max(0,scanStart-scanEvent328):-1;
-  try{scene=current();}catch(Exception ex){hide();return;}
+  try{scene=current();}catch(Exception ex){pause330();return;}
   scanMs328=SystemClock.uptimeMillis()-scanStart;
-  if(scene==null){hide();return;}
+  if(scene==null){pause330();return;}
   String identity=scene.identity();
   if(identity.equals(shown)){unchanged323++;return;}
   if(busy&&identity.equals(pending))return;
@@ -452,48 +470,64 @@ final class HomeLabelColors {
   if(!scene.labels.isEmpty()&&ink.size()>=scene.labels.size()){shown=identity;updateReport(scene,ink.size(),0,"已驗證輪廓同步重用");return;}
   if(scene.labels.isEmpty()){shown=identity;updateReport(scene,0,0,"未找到可驗證的名稱位置");return;}
   long now=SystemClock.uptimeMillis();
+  if(now<motionUntil329){updateReport(scene,ink.size(),Math.max(0,lastCandidates-ink.size()),"滑動定位優先／待靜止取樣");defer329(Math.max(16,motionUntil329-now));return;}
   if(now-lastCapture<650){updateReport(scene,ink.size(),Math.max(0,lastCandidates-ink.size()),"有效輪廓已先顯示／等待新輪廓取樣");defer329(650-(now-lastCapture));return;}
   if(retries>=3){shown=identity;updateReport(scene,ink.size(),Math.max(0,lastCandidates-ink.size()),"取樣暫停，保留同位置有效輪廓");return;}
   lastCapture=now;retries++;busy=true;final int token=++serial;
   h.postDelayed(()->{if(serial==token&&busy){busy=false;refresh();}},1600);
   try{service.takeScreenshotOfWindow(scene.window,service.getMainExecutor(),new AccessibilityService.TakeScreenshotCallback(){
-   @Override public void onFailure(int code){if(serial==token){busy=false;updateReport(scene,0,0,"原廠輪廓暫不可用 "+code);if(retries<3){defer329(750);}}}
+   @Override public void onFailure(int code){if(serial==token){busy=false;updateReport(scene,ink.size(),Math.max(0,lastCandidates-ink.size()),"原廠輪廓暫不可用 "+code);if(retries<3)defer329(750);}}
    @Override public void onSuccess(AccessibilityService.ScreenshotResult result){
-    android.hardware.HardwareBuffer buffer=result.getHardwareBuffer();Bitmap hw=null;ArrayList<Ink> found=new ArrayList<>();
+    android.hardware.HardwareBuffer buffer=result.getHardwareBuffer();
+    if(serial!=token||!busy||!allowed()){buffer.close();return;}
     try{
-     if(serial!=token||!busy||!allowed())return;
-     Scene fresh=current();if(fresh==null||!identity.equals(fresh.identity())){refresh();return;}
-     hw=Bitmap.wrapHardwareBuffer(buffer,result.getColorSpace());
-     if(hw==null){updateReport(scene,ink.size(),0,"視窗輪廓不可用");return;}
-     boolean windowSize=hw.getWidth()==scene.bounds.width()&&hw.getHeight()==scene.bounds.height();
-     boolean screenSize=hw.getWidth()==scene.screen.width()&&hw.getHeight()==scene.screen.height();
-     if(!windowSize&&!screenSize){updateReport(scene,ink.size(),0,"視窗尺寸不符 "+hw.getWidth()+"x"+hw.getHeight());return;}
-     int rejected=0;
-     for(Candidate c:scene.labels){
-      if(ink.stream().anyMatch(i->i.key.equals(c.key())))continue;
-      Rect b=new Rect(c.box);if(windowSize)b.offset(-scene.bounds.left,-scene.bounds.top);else b.offset(-scene.screen.left,-scene.screen.top);
-      if(b.left<0||b.top<0||b.right>hw.getWidth()||b.bottom>hw.getHeight())continue;
-      int[] px=new int[b.width()*b.height()];Bitmap region=null,local=null;
-      try{region=Bitmap.createBitmap(hw,b.left,b.top,b.width(),b.height());local=region.copy(Bitmap.Config.ARGB_8888,false);if(local==null)continue;local.getPixels(px,0,b.width(),0,0,b.width(),b.height());}
-      finally{if(local!=null&&local!=region)local.recycle();if(region!=null&&region!=hw)region.recycle();}
-      Paint measure=new Paint(Paint.ANTI_ALIAS_FLAG);measure.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));measure.setTextSize(dp(13));
-      float expected=measure.measureText(c.name);
-      int[] mask=labelInk322(px,b.width(),b.height(),dp(5),dp(24),dp(9),expected,c.exact);
-      if(mask==null){rejected++;continue;}
-      found.add(new Ink(c,Bitmap.createBitmap(mask,b.width(),b.height(),Bitmap.Config.ARGB_8888)));
-     }
-     if(serial!=token||!allowed())return;
-     Scene finalScene=current();if(finalScene==null||!identity.equals(finalScene.identity())){refresh();return;}
-     for(Ink verified:found)for(Candidate c:scene.labels)if(verified.key.equals(c.key())){cacheInk326(scene,c,verified.mask);break;}
-     boolean changed328=!found.isEmpty();publish323(scene,found);lastPublish326=SystemClock.uptimeMillis();
-     if(changed328&&firstPublish328<0&&scanEvent328>0)firstPublish328=Math.max(0,lastPublish326-scanEvent328);
-     if(ink.size()>=scene.labels.size()||retries>=3){shown=identity;retries=0;}
-     else{defer329(750);}
-     updateReport(scene,ink.size(),Math.max(0,scene.labels.size()-ink.size()),"僅本機文字透明輪廓");
-    }catch(Exception ex){if(serial==token)updateReport(scene,0,0,"輪廓辨識中止");}
-    finally{for(Ink i:found)i.mask.recycle();if(hw!=null)hw.recycle();buffer.close();if(serial==token)busy=false;}
+     Scene fresh=current();if(fresh==null||!identity.equals(fresh.identity())){buffer.close();busy=false;refresh();return;}
+     ArrayList<Candidate> missing=new ArrayList<>();
+     for(Candidate c:scene.labels)if(!ink.stream().anyMatch(i->i.key.equals(c.key())))missing.add(c);
+     final int minH=dp(5),maxH=dp(24),tol=dp(9),font=dp(13);
+     worker330.execute(()->{
+      long started=SystemClock.uptimeMillis();Bitmap hw=null;ArrayList<Ink> found=new ArrayList<>();
+      boolean ok=false;
+      try{
+       hw=Bitmap.wrapHardwareBuffer(buffer,result.getColorSpace());
+       if(hw!=null){
+        boolean windowSize=hw.getWidth()==scene.bounds.width()&&hw.getHeight()==scene.bounds.height();
+        boolean screenSize=hw.getWidth()==scene.screen.width()&&hw.getHeight()==scene.screen.height();
+        if(windowSize||screenSize){
+         Paint measure=new Paint(Paint.ANTI_ALIAS_FLAG);measure.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));measure.setTextSize(font);
+         for(Candidate c:missing){
+          Rect b=new Rect(c.box);if(windowSize)b.offset(-scene.bounds.left,-scene.bounds.top);else b.offset(-scene.screen.left,-scene.screen.top);
+          if(b.left<0||b.top<0||b.right>hw.getWidth()||b.bottom>hw.getHeight())continue;
+          int[] px=new int[b.width()*b.height()];Bitmap region=null,local=null;
+          try{region=Bitmap.createBitmap(hw,b.left,b.top,b.width(),b.height());local=region.copy(Bitmap.Config.ARGB_8888,false);if(local==null)continue;local.getPixels(px,0,b.width(),0,0,b.width(),b.height());}
+          finally{if(local!=null&&local!=region)local.recycle();if(region!=null&&region!=hw)region.recycle();}
+          int[] mask=labelInk322(px,b.width(),b.height(),minH,maxH,tol,measure.measureText(c.name),c.exact);
+          if(mask!=null)found.add(new Ink(c,Bitmap.createBitmap(mask,b.width(),b.height(),Bitmap.Config.ARGB_8888)));
+         }
+         ok=true;
+        }
+       }
+      }catch(Exception ignored){}finally{if(hw!=null)hw.recycle();buffer.close();}
+      final boolean valid=ok;final long elapsed=SystemClock.uptimeMillis()-started;
+      if(!h.post(()->finish330(scene,identity,token,found,valid,elapsed)))for(Ink i:found)i.mask.recycle();
+     });
+    }catch(Exception ex){buffer.close();if(serial==token){busy=false;defer329(750);}}
    }
-  });}catch(Exception ex){busy=false;updateReport(scene,0,0,"原廠取樣不可用");}
+  });}catch(Exception ex){busy=false;updateReport(scene,ink.size(),Math.max(0,lastCandidates-ink.size()),"原廠取樣不可用");}
+ }
+ private void finish330(Scene scene,String identity,int token,ArrayList<Ink> found,boolean valid,long elapsed){
+  try{
+   if(serial!=token||!busy||!allowed())return;
+   workerMs330=elapsed;background330++;
+   Scene finalScene=current();if(finalScene==null||!identity.equals(finalScene.identity())){refresh();return;}
+   if(!valid){updateReport(scene,ink.size(),Math.max(0,lastCandidates-ink.size()),"背景輪廓辨識未完成");if(retries<3)defer329(750);return;}
+   for(Ink verified:found)for(Candidate c:scene.labels)if(verified.key.equals(c.key())){cacheInk326(scene,c,verified.mask);break;}
+   boolean changed328=!found.isEmpty();publish323(scene,found);lastPublish326=SystemClock.uptimeMillis();
+   if(changed328&&firstPublish328<0&&scanEvent328>0)firstPublish328=Math.max(0,lastPublish326-scanEvent328);
+   if(ink.size()>=scene.labels.size()||retries>=3){shown=identity;retries=0;}else defer329(750);
+   updateReport(scene,ink.size(),Math.max(0,scene.labels.size()-ink.size()),"背景取樣／本機文字透明輪廓");
+  }catch(Exception ex){if(serial==token){updateReport(scene,ink.size(),Math.max(0,lastCandidates-ink.size()),"背景輪廓辨識中止");if(retries<3)defer329(750);}}
+  finally{for(Ink i:found)i.mask.recycle();if(serial==token)busy=false;}
  }
  // Keep only near-white native foreground pixels. Reject broad/edge-touching or implausible
  // shapes on live wallpaper. No background fill, simulated glyph or guessed fixed screen location.
@@ -528,7 +562,7 @@ final class HomeLabelColors {
   try{layer=new Layer();layer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);wm.addView(layer,lp);}catch(Exception ex){removeLayer();}
  }
  private void updateReport(Scene s,int drawn,int rejected,String status){
-  lastDrawn=drawn;lastRejected=rejected;report="TEST329｜主畫面字體七彩\n"+(s.inner?"內螢幕":"外螢幕")+"｜方向 "+(s.rotation*90)+"°｜候選 "+lastCandidates+"｜精細座標 "+lastExact+"｜成功 "+drawn+"｜拒絕 "+rejected+"\n"+status+"\n分類候選（主頁／清單／資料夾／小工具）："+Arrays.toString(s.roles)+"｜精細："+Arrays.toString(s.exactRoles)+"\n同位置保留／更新／不變略過／滑動清除："+kept323+"/"+replaced323+"/"+unchanged323+"/"+scrollClears323+"\nTEST329 視窗判斷："+gate324+"｜內屏系統工作列排除："+bars324+"｜幾何邊緣備援："+edgeFallback325+"｜資料夾子標題："+folderChildren324+"｜小工具子標題："+widgetChildren324+"｜掃描節點："+s.visited+"\nTEST329 資料夾／小工具錨點："+folderAnchor327+"/"+widgetAnchor327+"｜獨立相鄰標題："+sibling327+"｜座標拒絕："+Arrays.toString(reject327)+"\nTEST329 同步快取命中："+cacheHits326+"｜快取 KB："+(cacheBytes326/1024)+"｜首次輪廓發布 ms："+firstPublish328+"｜事件至掃描 ms："+eventQueue328+"｜掃描耗時 ms："+scanMs328+"｜滑動保留圖層："+layerKeeps328+"\nTEST329 即時掃描："+fastScans329+"｜取樣排程搶先："+delayedPreempt329+"\n小工具標籤座標（不含名稱）："+widgetGeometry329+"\n原廠結構 ID／類別（不含文字）："+s.structural328+"\n顯示／視窗："+s.screen.toShortString()+" / "+s.bounds.toShortString()+"\n僅三星主畫面／解鎖／原廠透明輪廓，不儲存畫面、不記錄名稱。";
+  lastDrawn=drawn;lastRejected=rejected;report="TEST330｜主畫面字體七彩\n"+(s.inner?"內螢幕":"外螢幕")+"｜方向 "+(s.rotation*90)+"°｜候選 "+lastCandidates+"｜精細座標 "+lastExact+"｜成功 "+drawn+"｜拒絕 "+rejected+"\n"+status+"\n分類候選（主頁／清單／資料夾／小工具）："+Arrays.toString(s.roles)+"｜精細："+Arrays.toString(s.exactRoles)+"\n同位置保留／更新／不變略過／滑動清除："+kept323+"/"+replaced323+"/"+unchanged323+"/"+scrollClears323+"\nTEST330 視窗判斷："+gate324+"｜內屏系統工作列排除："+bars324+"｜幾何邊緣備援："+edgeFallback325+"｜資料夾子標題："+folderChildren324+"｜小工具子標題："+widgetChildren324+"｜掃描節點："+s.visited+"\nTEST330 資料夾／小工具錨點："+folderAnchor327+"/"+widgetAnchor327+"｜獨立相鄰標題："+sibling327+"｜座標拒絕："+Arrays.toString(reject327)+"\nTEST330 同步快取命中："+cacheHits326+"｜快取 KB："+(cacheBytes326/1024)+"｜首次輪廓發布 ms："+firstPublish328+"｜事件至掃描 ms："+eventQueue328+"｜掃描耗時 ms："+scanMs328+"｜滑動保留圖層："+layerKeeps328+"\nTEST330 即時掃描："+fastScans329+"｜取樣排程搶先："+delayedPreempt329+"\nTEST330 相對座標命中／未命中："+offsetHits330+"/"+offsetMiss330+"｜暫停保留快取："+softPauses330+"｜背景取樣："+background330+"｜背景耗時 ms："+workerMs330+"｜座標快取項目："+offsets330.size()+"\n小工具標籤座標（不含名稱）："+widgetGeometry329+"\n原廠結構 ID／類別（不含文字）："+s.structural328+"\n顯示／視窗："+s.screen.toShortString()+" / "+s.bounds.toShortString()+"\n僅三星主畫面／解鎖／原廠透明輪廓，不儲存畫面、不記錄名稱。";
  }
  private final class Layer extends View{
   private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
