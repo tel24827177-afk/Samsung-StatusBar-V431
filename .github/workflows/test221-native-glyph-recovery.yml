@@ -1,4 +1,4 @@
-name: V4.31 TEST350 主畫面字體七彩＋七彩注音 TEST47 整合
+name: V4.31 TEST351 主畫面字體七彩＋七彩注音 TEST47 整合
 on:
   push:
     branches: [test335-panel-wallet-isolation, test334-full-neon-silver, test333-neon-rainbow, test332-cover-panel-latency, test331-unlock-first-swipe, test330-launcher-motion-engine, test329-widget-label-motion-sync, test328-launcher-structure-and-layer, test327-launcher-focus-caption-latency, test326-launcher-caption-sync, test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
@@ -791,6 +791,42 @@ jobs:
           replace(p,"colorPreview = new View(this);\n        root.addView(colorPreview, new LinearLayout.LayoutParams(-1, dp(16)));","colorPreview = selectColor;")
           print("TEST262 shared picker installed in keyboard and all six application color entry paths")
           PY
+      - name: TEST351 executable frame transition policy tests
+        run: |
+          git diff --exit-code 95fb4d9b560f1376d639955239c4a0930c666035 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/LauncherFramePolicy351.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          mkdir -p /tmp/frame351
+          cat > /tmp/frame351/FramePolicyTest.java <<'JAVA351'
+          package com.samsung.colorstatusbar;
+          class FramePolicyTest {
+           static void check(boolean b){if(!b)throw new AssertionError();}
+           public static void main(String[] args){
+            check(LauncherFramePolicy351.retainSamePage(true,true,false,48,48,47,false));
+            check(LauncherFramePolicy351.retainSamePage(true,true,false,24,23,23,false));
+            check(!LauncherFramePolicy351.retainSamePage(true,true,false,48,48,20,false));
+            check(!LauncherFramePolicy351.retainSamePage(false,true,false,48,48,48,false));
+            check(!LauncherFramePolicy351.retainSamePage(true,false,false,48,48,48,false));
+            check(!LauncherFramePolicy351.retainSamePage(true,true,true,24,24,24,false));
+            check(!LauncherFramePolicy351.retainSamePage(true,true,false,24,24,24,true));
+            check(!LauncherFramePolicy351.retainSamePage(true,true,false,0,0,0,false));
+            check(LauncherFramePolicy351.retryUnknownFocus(true,100,1));
+            check(!LauncherFramePolicy351.retryUnknownFocus(true,650,1));
+            check(!LauncherFramePolicy351.retryUnknownFocus(true,100,5));
+            check(!LauncherFramePolicy351.retryUnknownFocus(false,100,1));
+            check(LauncherFramePolicy351.knownScroll("applist_fast_recycler_view"));
+            check(!LauncherFramePolicy351.knownScroll("header_clock"));
+           }
+          }
+          JAVA351
+          javac -d /tmp/frame351 app/src/main/java/com/samsung/colorstatusbar/LauncherFramePolicy351.java /tmp/frame351/FramePolicyTest.java
+          java -cp /tmp/frame351 com.samsung.colorstatusbar.FramePolicyTest
+          python3 - <<'PY351'
+          from pathlib import Path
+          s=Path('app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java').read_text()
+          assert 'samePageDelta351(scene)' in s and 'retain323(scene)' in s
+          assert 'if(unknown&&retryFocus351())return;' in s
+          assert 'if(gate324.equals("目前焦點根節點未就緒")&&retryFocus351())return;' in s
+          assert 'WalletQuiet335.active' in s and 'if(scene.partial340){panelCached340' in s
+          PY351
       - name: TEST350 preserve unchanged frames and bounded missing ink repair
         run: |
           git diff --exit-code 70a93076391e762d0ba2a94d4022210375db8656 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
@@ -1474,11 +1510,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-350.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-350.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='753' versionName='4.31-TEST350'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-351.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-351.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='754' versionName='4.31-TEST351'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-350.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-351.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -1493,7 +1529,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-350.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-351.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -1525,6 +1561,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-350
-          path: release/Fold8 Ultr七彩高級設定V431-350.apk
+          name: Fold8 Ultr七彩高級設定V431-351
+          path: release/Fold8 Ultr七彩高級設定V431-351.apk
           if-no-files-found: error
