@@ -1,4 +1,4 @@
-name: V4.31 TEST347 主畫面字體七彩＋七彩注音 TEST47 整合
+name: V4.31 TEST348 主畫面字體七彩＋七彩注音 TEST47 整合
 on:
   push:
     branches: [test335-panel-wallet-isolation, test334-full-neon-silver, test333-neon-rainbow, test332-cover-panel-latency, test331-unlock-first-swipe, test330-launcher-motion-engine, test329-widget-label-motion-sync, test328-launcher-structure-and-layer, test327-launcher-focus-caption-latency, test326-launcher-caption-sync, test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
@@ -791,6 +791,31 @@ jobs:
           replace(p,"colorPreview = new View(this);\n        root.addView(colorPreview, new LinearLayout.LayoutParams(-1, dp(16)));","colorPreview = selectColor;")
           print("TEST262 shared picker installed in keyboard and all six application color entry paths")
           PY
+      - name: TEST348 page movement proof and drawer shade continuity
+        run: |
+          git diff --exit-code 4ecd04e710a743523d216af130854e51a6f39b5d HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          python3 - <<'PY348'
+          from pathlib import Path
+          s=Path('app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java').read_text()
+          assert all(x in s for x in ['PageCheck348','readPage348','watchPage348','transitionGeometry348','scene.page348=readPage348','quickMoves348','drawerPanel348','lastLeft348','lastRight348','lastWhole348','restoreLayer348'])
+          assert 'scene.drawer343=saved.drawer343' in s
+          assert 'if(scene.partial340||scene.labels.isEmpty())return;' in s
+          assert 'keys.contains(i.key)' in s and 'panelHome346.window==root.getWindowId()' in s
+          assert 'if(!scene.partial340&&pageMoving348(scene))' in s and 'setVisibility(View.INVISIBLE)' in s
+          assert 'root.findAccessibilityNodeInfosByViewId(LAUNCHER+":id/"+id)' in s
+          assert 'WalletQuiet335.active' in s and 'if(scene.partial340){panelCached340' in s
+          start=s.index('private static boolean transitionGeometry348(')
+          end=s.index('\n }',start)+3
+          Path('/tmp/PageGeometry348.java').write_text('class PageGeometry348 {\n'+s[start:end]+'''
+          public static void main(String[] args){
+           if(transitionGeometry348(false,1080,1,1000,1000))throw new AssertionError("outer stationary");
+           if(!transitionGeometry348(false,1080,2,350,650))throw new AssertionError("outer motion");
+           if(transitionGeometry348(true,2256,2,1060,1100))throw new AssertionError("inner dual pages");
+           if(!transitionGeometry348(true,2256,3,200,1000))throw new AssertionError("inner motion");
+           if(!transitionGeometry348(true,2256,2,350,1100))throw new AssertionError("inner partial page");
+          }}''')
+          PY348
+          javac /tmp/PageGeometry348.java && java -cp /tmp PageGeometry348
       - name: TEST347 independent notification geometry and pinned verified launcher masks
         run: |
           git diff --exit-code d11c3955fdee7349f24db8866d6ddd9055c0628f HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
@@ -1198,7 +1223,7 @@ jobs:
           assert 'q.top>=hosted.bottom' in h and '!Rect.intersects(q,hosted)' in h
           assert 'if(widgetBody(id,cls))return;' in h
           assert 'h.post(scanTask)' in h and 'postInvalidateOnAnimation()' in h
-          assert 'if((!c.exact&&!c.compact)||ink.stream()' in h and 'profileKey330(scene,c)' in h
+          assert 'if((scene.partial340&&!c.exact&&!c.compact)||ink.stream()' in h and 'profileKey330(scene,c)' in h
           assert 'CACHE_LIMIT326=16*1024*1024' in h and 'clearCache326()' in h
           assert 'identity.equals(finalScene.identity())' in h and '450-(now-lastCapture)' in h
           PY326
@@ -1411,11 +1436,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-347.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-347.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='750' versionName='4.31-TEST347'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-348.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-348.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='751' versionName='4.31-TEST348'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-347.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-348.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -1430,7 +1455,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-347.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-348.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -1462,6 +1487,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-347
-          path: release/Fold8 Ultr七彩高級設定V431-347.apk
+          name: Fold8 Ultr七彩高級設定V431-348
+          path: release/Fold8 Ultr七彩高級設定V431-348.apk
           if-no-files-found: error
