@@ -279,6 +279,53 @@ public class OverlayService extends AccessibilityService {
         return out;
     }
     private final Runnable lineNavigationSettle=this::recheckLineNavigation;
+    // TEST353: bounded cold-entry checks, independent of whether the overlay was created yet.
+    private int lineEntryEpoch353,lineEntryRecovery353;
+    private long lineEntryScheduled353=-10000L;
+    private String lineFreshKey353="";
+    private int[] lineFresh353=new int[9];
+    private int lineEntryChecks353;
+    private boolean lineOptions353(){
+        return connected&&isScreenInteractive()&&canRender()&&show("navigation_color_enabled",false)
+            &&show("navigation_inner_enabled",false)&&show("navigation_inner_manual",false)
+            &&show("navigation_inner_pixel_align",false)&&show("navigation_inner_pixel_apps",false)
+            &&!WalletQuiet335.active&&Build.VERSION.SDK_INT>=30;
+    }
+    private void scheduleLineEntry353(boolean freshVisit){
+        if(!lineOptions353())return;
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(!freshVisit&&now-lineEntryScheduled353<8500L)return;
+        lineEntryScheduled353=now;
+        final int generation=++lineEntryEpoch353;
+        final int wake=navigationWakeSequence;
+        for(long delay:new long[]{250L,800L,1500L,2800L,4500L,6500L,8000L}){
+            handler.postDelayed(()->{
+                if(generation!=lineEntryEpoch353||wake!=navigationWakeSequence||!lineOptions353())return;
+                try{
+                    android.app.KeyguardManager kg=(android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);
+                    if(kg==null||kg.isKeyguardLocked())return;
+                    android.view.WindowMetrics m=wm.getCurrentWindowMetrics();
+                    Rect b=m.getBounds();
+                    if(Math.min(b.width(),b.height())<dp(600)||b.width()>=b.height()
+                       ||m.getWindowInsets().isVisible(android.view.WindowInsets.Type.ime())
+                       ||(overlay!=null&&overlay.getRootWindowInsets()!=null&&overlay.getRootWindowInsets().isVisible(android.view.WindowInsets.Type.ime())))return;
+                    String scene=innerNavigationScene(b);
+                    if(!lineScene()||!"一般APP".equals(scene)||innerPopupPresent)return;
+                    String key=pixelSceneKey(scene,b);
+                    if(key==null)return;
+                    lineEntryChecks353++;
+                    if(!pixelBusy&&pixelPendingView==null&&key.equals(pixelAttemptKey)
+                        &&pixelAttemptCount>=3&&lineFresh353[8]!=7&&lineEntryRecovery353<1){
+                        lineEntryRecovery353++;
+                        pixelAttemptKey=null;pixelAttemptView=null;pixelAttemptCount=0;
+                        pixelRetryNeeded=false;linePriorMatch294=null;linePendingDeferrals294=0;
+                        traceNavigation("#"+navigationWakeSequence+" TEST353 LINE首次進入｜有限補驗");
+                    }
+                    syncNavigationOverlay();
+                }catch(RuntimeException ignored){}
+            },delay);
+        }
+    }
     private void recheckLineNavigation(){
         if(!connected||!isScreenInteractive()||!canRender()||!navigationOverlayInner
                 ||navigationOverlay==null||!show("navigation_inner_pixel_align",false)
@@ -748,6 +795,9 @@ public class OverlayService extends AccessibilityService {
             else if(type==AccessibilityEvent.TYPE_VIEW_SCROLLED&&"com.android.systemui".contentEquals(event.getPackageName()==null?"":event.getPackageName()))panelLive.onScroll();
             else if(type==AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED&&"com.android.systemui".contentEquals(event.getPackageName()==null?"":event.getPackageName()))panelLive.refresh();
         }
+        if(event!=null&&LINE_PACKAGE.contentEquals(event.getPackageName()==null?"":event.getPackageName())
+                &&(event.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                    ||event.getEventType()==AccessibilityEvent.TYPE_WINDOWS_CHANGED))scheduleLineEntry353(false);
         // TEST187: a LINE page transition is not a display rotation. Recheck
         // the final layout after the transition, coalescing rapid events.
         // Only package and event type are used; no LINE text or content.
@@ -1876,6 +1926,7 @@ public class OverlayService extends AccessibilityService {
 
     private void queuePixelAlignment(NavigationColorView v,String scene,Rect bounds) {
         if (!show("navigation_inner_pixel_align",false)) {
+            v.setLinePending353(false);
             pixelCurrentKey=null;
             v.setPixelCorrection(0,0);
             pixelNavigationReport="原廠圖案像素對位未啟用";
@@ -1891,6 +1942,9 @@ public class OverlayService extends AccessibilityService {
             visit=("分割／多視窗APP".equals(scene) ? "split:" : "app:")+lastInnerAppIdentity;
         if (visit!=null && !visit.equals(pixelVisitIdentity)) {
             pixelVisitIdentity=visit;
+            lineFreshKey353="";lineFresh353=new int[9];lineEntryRecovery353=0;
+            if(linePortrait294(bounds))scheduleLineEntry353(true);
+            else{lineEntryEpoch353++;lineEntryScheduled353=-10000L;}
             pixelVerifiedCacheKey=null; pixelLastRestoreTrace=null; innerPopupFallbackTrace=null;
             pixelVisitGeneration++;
             pixelAttemptKey=null; pixelAttemptView=null;
@@ -1901,6 +1955,7 @@ public class OverlayService extends AccessibilityService {
         String key=pixelSceneKey(scene,bounds);
         pixelCurrentKey=key;
         if (key==null) {
+            v.setLinePending353(false);
             // TEST123: a locked/unlocked freeform window recreates the overlay
             // but screenshot sampling is intentionally excluded here. Restore
             // the last verified correction for the same base layout instead.
@@ -1924,6 +1979,14 @@ public class OverlayService extends AccessibilityService {
         }
         boolean sameAttempt=v==pixelAttemptView && key.equals(pixelAttemptKey);
         final boolean linePortrait=linePortrait294(bounds);
+        if(linePortrait){
+            String freshKey=key+"|"+pixelCacheKey(scene,bounds);
+            if(!freshKey.equals(lineFreshKey353)){
+                lineFreshKey353=freshKey;lineFresh353=new int[9];lineEntryRecovery353=0;
+                linePriorMatch294=null;
+            }
+            v.setLinePending353(lineFresh353[8]!=7);
+        }else v.setLinePending353(false);
         if (sameAttempt && (!pixelRetryNeeded || pixelAttemptCount>=(linePortrait?3:2))) return;
         if (v==pixelPendingView && key.equals(pixelPendingKey)) return;
         if (pixelBusy) return;
@@ -1939,7 +2002,7 @@ public class OverlayService extends AccessibilityService {
         final Rect expected=new Rect(bounds);
         long now=android.os.SystemClock.elapsedRealtime();
         long wakeDelay=navigationWakeAt<0 ? 0 : 1800-(now-navigationWakeAt);
-        long delay=Math.max(linePortrait?650L:250L,Math.max(wakeDelay,1600L-(now-pixelLastAttemptAt)));
+        long delay=Math.max(linePortrait?450L:250L,Math.max(wakeDelay,1600L-(now-pixelLastAttemptAt)));
         if (sameAttempt) delay=Math.max(delay,pixelRetryAt-now);
         handler.postDelayed(() -> {
             if (v!=pixelPendingView || !key.equals(pixelPendingKey)) return;
@@ -1961,7 +2024,7 @@ public class OverlayService extends AccessibilityService {
             // may finish laying out its taskbar several seconds after unlock.
             pixelRetryNeeded=linePortrait?pixelAttemptCount<3:pixelAttemptCount==1 && ("home".equals(pixelVisitIdentity)
                 && navigationWakeAt>=0 && pixelLastAttemptAt-navigationWakeAt<5000L || lineScene());
-            pixelRetryAt=Math.max(pixelLastAttemptAt+(linePortrait?2200L:2000L),navigationWakeAt+4800L);
+            pixelRetryAt=linePortrait?Math.max(pixelLastAttemptAt+1600L,navigationWakeAt+1800L):Math.max(pixelLastAttemptAt+2000L,navigationWakeAt+4800L);
             if(lineScene())lineLastRecheck=pixelLastAttemptAt;
             beginPixelAlignment(v,key,expected);
         },delay);
@@ -2367,14 +2430,22 @@ public class OverlayService extends AccessibilityService {
                                     String cacheKey=pixelCacheKey(lastInnerBaseScene,bounds);
                                     int[] old=cacheKey==null?null:pixelCorrectionCache.get(cacheKey);
                                     int[] merged=mergeLine297(old,confirmed);
-                                    if(confirmed[8]!=0&&pixelStillValid(v,key,bounds)){
-                                        v.setIndependentPixelCorrection(merged);
-                                        rememberPixelCorrection(cacheKey,merged);
-                                        pixelVerifiedCacheKey=cacheKey;
+                                    if(pixelStillValid(v,key,bounds)){
+                                        // Never display a partially confirmed LINE overlay on cold entry.
+                                        // The latest two measurements must agree on all three glyphs.
+                                        if(confirmed[8]==7){
+                                            lineFresh353=confirmed.clone();
+                                            v.setIndependentPixelCorrection(lineFresh353);
+                                            rememberPixelCorrection(cacheKey,lineFresh353);
+                                            pixelVerifiedCacheKey=cacheKey;
+                                            v.setLinePending353(false);
+                                        }else if(lineFresh353[8]!=7){
+                                            v.setLinePending353(true);
+                                        }
                                     }
                                     pixelRetryNeeded=pixelAttemptCount<3&&confirmed[8]!=7;
                                     if(!pixelRetryNeeded){pixelPendingView=null;pixelPendingKey=null;}
-                                    report="TEST297 LINE三鍵獨立第"+pixelAttemptCount+"/3輪｜實測="+measured[8]+"｜雙輪確認="+confirmed[8]+"｜保留已確認="+merged[8]+"｜各鍵XY="+java.util.Arrays.toString(java.util.Arrays.copyOfRange(measured,2,8))+"｜拒絕原因="+java.util.Arrays.toString(reasons);
+                                    report="TEST353 LINE三鍵獨立第"+pixelAttemptCount+"/3輪｜首次複查="+lineEntryChecks353+"｜補驗="+lineEntryRecovery353+"｜實測="+measured[8]+"｜雙輪確認="+confirmed[8]+"｜本次可顯示="+lineFresh353[8]+"｜歷史合併="+merged[8]+"｜各鍵XY="+java.util.Arrays.toString(java.util.Arrays.copyOfRange(measured,2,8))+"｜拒絕原因="+java.util.Arrays.toString(reasons);
                                     return;
                                 }
                                 int[] match=NativeNavigationMatcher.match(crops,side,density);
@@ -2550,6 +2621,7 @@ public class OverlayService extends AccessibilityService {
                 }
             }
         }else {if(!shadeNavGeometry.isEmpty())resetShadeNav();v.setShadeTransitionHidden(false);}
+        if(buttons!=null)v.setLinePending353(false);
         boolean previouslyNative=v.setPopupNativeCenters(buttons);
         if(buttons!=null) {
             // Invalidate queued captures from the preceding normal scene. No new capture
@@ -3023,6 +3095,7 @@ public class OverlayService extends AccessibilityService {
         removeNavigationOverlay();
         handler.removeCallbacks(deferredGeometryCheck);
         handler.removeCallbacks(lineNavigationSettle);
+        lineEntryEpoch353++;lineEntryScheduled353=-10000L;lineFreshKey353="";lineFresh353=new int[9];
         geometryCheckPending = false;
         handler.removeCallbacks(statusTask);
         handler.removeCallbacks(rainbowTask);

@@ -36,7 +36,8 @@ final class NavigationColorView extends View {
     // TEST153: transient native node centers for a confirmed floating-window scene.
     // Absolute display positions; never persisted or mixed with manual calibration.
     private float[] popupNativeCenters;
-    private boolean shadeTransitionHidden;
+    private boolean shadeTransitionHidden,linePending353;
+    void setLinePending353(boolean hidden){if(linePending353!=hidden){linePending353=hidden;invalidate();}}
     void setShadeTransitionHidden(boolean hidden){if(shadeTransitionHidden!=hidden){shadeTransitionHidden=hidden;invalidate();}}
     boolean setPopupNativeCenters(android.graphics.Rect[] buttons) {
         float[] next=null;
@@ -210,7 +211,7 @@ final class NavigationColorView extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if(shadeTransitionHidden)return;
+        if(shadeTransitionHidden||linePending353)return;
         updateInnerOrigin();
         float y = recentCenterY();
         float recentX = recentCenterX();
