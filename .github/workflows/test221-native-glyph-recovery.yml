@@ -1,4 +1,4 @@
-name: V4.31 TEST355 LINE同版面穩定＋七彩注音 TEST47 整合
+name: V4.31 TEST356 LINE直向旋轉恢復＋七彩注音 TEST47 整合
 on:
   push:
     branches: [test335-panel-wallet-isolation, test334-full-neon-silver, test333-neon-rainbow, test332-cover-panel-latency, test331-unlock-first-swipe, test330-launcher-motion-engine, test329-widget-label-motion-sync, test328-launcher-structure-and-layer, test327-launcher-focus-caption-latency, test326-launcher-caption-sync, test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
@@ -150,6 +150,45 @@ jobs:
           python3 keyboard-source/tools/build_zhuyin.py "$RUNNER_TEMP/mcbopomofo" keyboard-source/app/src/main/assets
       - name: Verify TEST262 scope against TEST261
         run: git diff --exit-code 0365849164434dc6363742c3ab5f5963205e28fc HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java' ':!app/src/main/AndroidManifest.xml' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/WalletPortraitLock.java' ':!app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/RainbowGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/LockClockArtwork.java' ':!app/src/main/java/com/samsung/colorstatusbar/LockClockSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/EdgeStripView.java' ':!app/src/main/java/com/samsung/colorstatusbar/NeonRainbow.java' ':!keyboard/src/main/java/tw/rainbow/zhuyin/RainbowUi.java' ':!keyboard/src/main/java/tw/rainbow/zhuyin/RainbowPreset334.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/EdgeAccessibilityService.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/EdgeService.java' ':!app/src/main/java/com/samsung/colorstatusbar/WalletQuiet335.java' ':!app/src/main/java/com/samsung/colorstatusbar/LauncherFramePolicy351.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowBackupActivity.java'
+      - name: TEST356 portrait profile isolation and contrast corroboration
+        run: |
+          git diff --exit-code 310208e4e0c3f18f743b2bd624f6dc51e5773a12 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          python3 - <<'PY356'
+          from pathlib import Path
+          s=Path('app/src/main/java/com/samsung/colorstatusbar/OverlayService.java').read_text()
+          def method(sig):
+              start=s.index(sig)
+              op=s.index('{',start)
+              depth=1
+              i=op+1
+              while depth:
+                  depth+=(s[i]=='{')-(s[i]=='}')
+                  i+=1
+              return s[start:i]
+          body='\n'.join(method(x) for x in ['private static boolean lineBaseSame355(','private static boolean lineProfileMatches356(','private static boolean lineContrastAgrees356('])
+          test='''
+          public static void main(String[] args){
+           int[] a={0,0,-19,1,-19,-1,-17,1,7};
+           float[] p={1,2,3,4,5,6},q=p.clone();
+           if(!lineProfileMatches356(7,7,p,q,a))throw new AssertionError("same profile");
+           if(lineProfileMatches356(7,8,p,q,a))throw new AssertionError("other wake");
+           q[1]+=2;if(lineProfileMatches356(7,7,p,q,a))throw new AssertionError("changed base");
+           if(!lineContrastAgrees356(a,new int[]{-19,0,331}))throw new AssertionError("corroborates");
+           if(lineContrastAgrees356(a,new int[]{-25,-1,331}))throw new AssertionError("different shift");
+           if(lineContrastAgrees356(a,new int[]{-19,0,80}))throw new AssertionError("weak");
+           a[8]=3;if(lineContrastAgrees356(a,new int[]{-19,0,331}))throw new AssertionError("partial");
+          }
+          '''
+          Path('/tmp/Line356.java').write_text('class Line356 {\n'+body+test+'\n}')
+          assert 'lineProfileMatches356(p.wake,navigationWakeSequence,p.base,v.baseCentersOnScreen(),p.correction)' in s
+          assert 'java.util.Arrays.equals(p.correction,stored)' in s
+          assert 'lineProfiles356.clear();pixelCorrectionCache.clear()' in s
+          assert 'lineProfiles356.remove(cacheKey);pixelCorrectionCache.remove(cacheKey)' in s
+          assert 'v.getWidth()!=bounds.width()||v.getHeight()!=navigationHeight' in s
+          assert 'lineContrastAgrees356(old,contrast356)' in s and 'showVerifiedLine354(v,old,cacheKey,true)' in s
+          assert 'lineScene()?":rotation"+wm.getDefaultDisplay().getRotation()' in s
+          PY356
+          javac /tmp/Line356.java && java -cp /tmp Line356
       - name: TEST355 same visit LINE continuity and conflicting evidence regression
         run: |
           git diff --exit-code 6046a71c632ffb3fe6aea61a84d34f6f160efa07 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
@@ -1205,11 +1244,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-355.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-355.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='758' versionName='4.31-TEST355'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-356.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-356.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='759' versionName='4.31-TEST356'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-355.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-356.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -1224,7 +1263,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-355.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-356.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -1256,6 +1295,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-355
-          path: release/Fold8 Ultr七彩高級設定V431-355.apk
+          name: Fold8 Ultr七彩高級設定V431-356
+          path: release/Fold8 Ultr七彩高級設定V431-356.apk
           if-no-files-found: error
