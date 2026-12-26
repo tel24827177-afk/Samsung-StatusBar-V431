@@ -216,7 +216,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         note("以快取漸層取代逐段繪圖，維持原本40毫秒更新及流動速度。固定色不持續重繪；若色彩或方向不符合原本效果，可關閉此選項切回舊引擎。");
         heading("Samsung Wallet｜NFC 直向鎖定", 18);
         addCheckBox(WalletQuiet335.ENABLE, "Samsung Wallet 防干擾模式（建議開啟）", true);
-        note("僅解鎖且確認 Samsung Wallet 位於前景時，暫停本 APK 七彩懸浮、畫面取樣及直向鎖定。熄屏、鎖屏或離開錢包即解除暫停。不讀取卡片或支付資料。此模式優先於自動鎖定直向。");
+        note("僅解鎖且確認 Samsung Wallet 位於前景時，暫停本 APK 七彩懸浮及畫面取樣。熄屏、鎖屏或離開錢包即解除暫停。不讀取卡片或支付資料。與下方自動鎖定直向獨立運作，可同時開啟。");
         addCheckBox(WalletPortraitLock.ENABLE, "Samsung Wallet 自動鎖定直向", false);
         Button walletPermission321 = new Button(this);
         walletPermission321.setAllCaps(false);
@@ -450,7 +450,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         root=headerAlignParent;
         Button shadeDiag=new Button(this);shadeDiag.setText("查看／複製下拉面板診斷");root.addView(shadeDiag);
         shadeDiag.setOnClickListener(v->{
-            final String record="4.31-TEST336\n"+WalletQuiet335.report336()+"\n"+ShadeTextGradient.report;
+            final String record="4.31-TEST337\n"+WalletQuiet335.report337()+"\n"+ShadeTextGradient.report;
             android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
                 .setTitle("下拉面板診斷").setMessage(record)
                 .setNegativeButton("關閉",null).setPositiveButton("複製完整報告",null).create();
@@ -480,7 +480,7 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
         LinearLayout liveIconParent=beginSettingsSection("快速設定圖標");
         addLiveColors(PanelLiveColors.ICON,"圖標");root=liveIconParent;
         Button liveDiag=new Button(this);liveDiag.setText("查看／複製七彩面板辨識診斷");root.addView(liveDiag);
-        liveDiag.setOnClickListener(v->{String report=WalletQuiet335.report336()+"\n"+PanelLiveColors.report;new android.app.AlertDialog.Builder(this).setTitle("七彩面板辨識診斷").setMessage(report).setPositiveButton("複製",(d,w)->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(android.content.ClipData.newPlainText("七彩面板診斷",report));}).setNegativeButton("關閉",null).show();});
+        liveDiag.setOnClickListener(v->{String report=WalletQuiet335.report337()+"\n"+PanelLiveColors.report;new android.app.AlertDialog.Builder(this).setTitle("七彩面板辨識診斷").setMessage(report).setPositiveButton("複製",(d,w)->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(android.content.ClipData.newPlainText("七彩面板診斷",report));}).setNegativeButton("關閉",null).show();});
         root=liveParent;
 
         heading("主畫面字體七彩",18);

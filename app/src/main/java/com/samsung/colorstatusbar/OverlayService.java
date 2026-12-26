@@ -705,12 +705,10 @@ public class OverlayService extends AccessibilityService {
             if(WalletQuiet335.active)WalletQuiet335.lockReset336++;
             setWalletQuiet335(false);return;
         }
-        android.view.accessibility.AccessibilityNodeInfo root=null;String pkg="";
-        try{root=getRootInActiveWindow();if(root!=null&&root.getPackageName()!=null)pkg=root.getPackageName().toString();}
-        catch(RuntimeException ignored){}finally{if(root!=null)root.recycle();}
+        String pkg=WalletQuiet335.foregroundPackage337(this);
         // Never enter from a stale event; an unverified foreground fails open.
         setWalletQuiet335(WalletQuiet335.shouldSuppress336(true,true,false,pkg));
-        if(WalletQuiet335.active)queueWallet336(350L);
+        if(WalletQuiet335.active){if(walletPortrait321!=null)walletPortrait321.request();queueWallet336(350L);}
     }
     private void setWalletQuiet335(boolean active){
         active=active&&WalletQuiet335.eligible336(this);
@@ -720,7 +718,6 @@ public class OverlayService extends AccessibilityService {
         sendBroadcast(new Intent(WalletQuiet335.REFRESH).setPackage(getPackageName()));
         if(active){
             handler.removeCallbacks(rebuildTask);cancelWakeChecks();
-            if(walletPortrait321!=null)walletPortrait321.suspend();
             if(homeLabels322!=null)homeLabels322.hide();
             if(shadeText!=null)shadeText.hide();
             if(panelLive!=null)panelLive.hide();
@@ -740,14 +737,16 @@ public class OverlayService extends AccessibilityService {
         }
         if(event!=null&&(event.getEventType()==AccessibilityEvent.TYPE_WINDOWS_CHANGED||event.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)){
             String pkg=event.getPackageName()==null?"":event.getPackageName().toString();
+            if(walletPortrait321!=null)walletPortrait321.request();
             if(WalletQuiet335.active||WalletQuiet335.isWallet(pkg)){
                 checkWallet335();
                 if(WalletQuiet335.isWallet(pkg)&&WalletQuiet335.eligible336(this)&&prefs.getBoolean(WalletQuiet335.ENABLE,true))queueWallet336(120L);
+            }else if(prefs.getBoolean(WalletQuiet335.ENABLE,true)&&WalletQuiet335.eligible336(this)){
+                queueWallet336(120L);
             }
         }
         if(WalletQuiet335.suppress336(this))return;
         if(homeLabels322!=null&&event!=null)homeLabels322.event(event);
-        if(walletPortrait321!=null&&event!=null&&(event.getEventType()==AccessibilityEvent.TYPE_WINDOWS_CHANGED||event.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED))walletPortrait321.request();
         if(panelLive!=null&&event!=null&&show(PanelLiveColors.ENABLE,false)){
             int type=event.getEventType();
             if(type==AccessibilityEvent.TYPE_WINDOWS_CHANGED||type==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)panelLive.refresh();

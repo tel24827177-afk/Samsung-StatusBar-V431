@@ -23,11 +23,11 @@ final class WalletPortraitLock {
         this.service=service;this.prefs=prefs;this.handler=handler;
         journal=service.getSharedPreferences("wallet_rotation_restore_321",Context.MODE_PRIVATE);
     }
-    static boolean isWallet321(String pkg){return WALLET.equals(pkg);}
+    static boolean isWallet321(String pkg){return WALLET.equals(pkg)||WalletQuiet335.isWallet(pkg);}
     static boolean shouldRestore321(int current,int imposed,int previous){return current==imposed&&current!=previous;}
     void start(){closed=false;release();request();}
     void request(){
-        if(closed||WalletQuiet335.active)return;
+        if(closed)return;
         if(!prefs.getBoolean(ENABLE,false)&&!journal.getBoolean("pending",false))return;
         if(!pending){pending=true;handler.postDelayed(checkTask,120L);}
     }
@@ -38,17 +38,9 @@ final class WalletPortraitLock {
         PowerManager p=(PowerManager)service.getSystemService(Context.POWER_SERVICE);
         return p!=null&&p.isInteractive();
     }
-    private String activePackage(){
-        AccessibilityNodeInfo root=null;
-        try{
-            root=service.getRootInActiveWindow();
-            CharSequence pkg=root==null?null:root.getPackageName();
-            return pkg==null?"":pkg.toString();
-        }catch(RuntimeException e){return "";}
-        finally{if(root!=null)root.recycle();}
-    }
+    private String activePackage(){return WalletQuiet335.foregroundPackage337(service);}
     private void check(){
-        if(closed||WalletQuiet335.active||!prefs.getBoolean(ENABLE,false)||!interactive()||!Settings.System.canWrite(service)||!isWallet321(activePackage())){
+        if(closed||!prefs.getBoolean(ENABLE,false)||!interactive()||!WalletQuiet335.eligible336(service)||!Settings.System.canWrite(service)||!isWallet321(activePackage())){
             release();return;
         }
         if(active)return;
@@ -60,13 +52,13 @@ final class WalletPortraitLock {
         try{
             int auto=read(Settings.System.ACCELEROMETER_ROTATION);
             int rot=read(Settings.System.USER_ROTATION);
-            if(auto==0&&rot==Surface.ROTATION_0){active=true;return;}
+            if(auto==0&&rot==Surface.ROTATION_0){active=true;WalletQuiet335.rotation337="已鎖定直向";return;}
             if(!journal.edit().putInt("auto",auto).putInt("rot",rot).putBoolean("pending",true).commit())return;
             // Journal is committed before any system setting is changed.
             if(!write(Settings.System.ACCELEROMETER_ROTATION,0)||!write(Settings.System.USER_ROTATION,Surface.ROTATION_0)){
                 release();return;
             }
-            active=true;
+            active=true;WalletQuiet335.rotation337="已鎖定直向";
         }catch(Exception e){release();}
     }
     private int read(String key) throws Settings.SettingNotFoundException {
@@ -76,7 +68,7 @@ final class WalletPortraitLock {
         return read(key)==value||Settings.System.putInt(service.getContentResolver(),key,value);
     }
     private void release(){
-        active=false;
+        active=false;WalletQuiet335.rotation337="未鎖定／恢復原設定";
         if(!journal.getBoolean("pending",false)||!Settings.System.canWrite(service))return;
         try{
             int previousAuto=journal.getInt("auto",0),previousRot=journal.getInt("rot",Surface.ROTATION_0);

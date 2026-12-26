@@ -1,4 +1,4 @@
-name: V4.31 TEST336 主畫面字體七彩＋七彩注音 TEST47 整合
+name: V4.31 TEST337 主畫面字體七彩＋七彩注音 TEST47 整合
 on:
   push:
     branches: [test335-panel-wallet-isolation, test334-full-neon-silver, test333-neon-rainbow, test332-cover-panel-latency, test331-unlock-first-swipe, test330-launcher-motion-engine, test329-widget-label-motion-sync, test328-launcher-structure-and-layer, test327-launcher-focus-caption-latency, test326-launcher-caption-sync, test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
@@ -791,9 +791,31 @@ jobs:
           replace(p,"colorPreview = new View(this);\n        root.addView(colorPreview, new LinearLayout.LayoutParams(-1, dp(16)));","colorPreview = selectColor;")
           print("TEST262 shared picker installed in keyboard and all six application color entry paths")
           PY
+      - name: TEST337 independent Wallet visual and rotation policy
+        run: |
+          git diff --exit-code e5bc345b44fa8f98c7fb96d32135ac8c2b28221f HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/WalletQuiet335.java' ':!app/src/main/java/com/samsung/colorstatusbar/WalletPortraitLock.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          python3 - <<'PY337'
+          from pathlib import Path
+          d=Path('app/src/main/java/com/samsung/colorstatusbar/')
+          q=(d/'WalletQuiet335.java').read_text()
+          o=(d/'OverlayService.java').read_text()
+          l=(d/'WalletPortraitLock.java').read_text()
+          u=(d/'StatusBarSettingsActivity.java').read_text()
+          assert 'WalletQuiet335.active' not in l
+          assert 'WalletQuiet335.eligible336(service)' in l and 'Settings.System.canWrite(service)' in l
+          assert 'WalletQuiet335.foregroundPackage337(service)' in l and 'WalletQuiet335.foregroundPackage337(this)' in o
+          assert 'TYPE_APPLICATION' in q and 'win.isActive()||win.isFocused()' in q and 'getDisplayId()' in q
+          body=o[o.index('private void setWalletQuiet335(boolean active)'):o.index('// This service does NOT inspect or collect text from other apps.')]
+          assert 'walletPortrait321.suspend()' not in body
+          event=o[o.index('public void onAccessibilityEvent(AccessibilityEvent event)'):]
+          assert event.index('walletPortrait321.request()')<event.index('if(WalletQuiet335.suppress336(this))return;')
+          assert 'resetWalletAtSleep336();' in o and 'walletPortrait321.suspend()' in o
+          assert '獨立運作，可同時開啟' in u and 'WalletQuiet335.report337()' in u
+          assert all(x not in q for x in ('getText(', 'getChild(', 'takeScreenshot(', 'android.nfc'))
+          PY337
       - name: TEST336 wallet foreground and lock lifecycle regression
         run: |
-          git diff --exit-code 2678b65ecf7db213f804511d4cd75734b9849a4a HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/WalletQuiet335.java' ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/EdgeAccessibilityService.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/EdgeService.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          git diff --exit-code 2678b65ecf7db213f804511d4cd75734b9849a4a HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/WalletQuiet335.java' ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/EdgeAccessibilityService.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/EdgeService.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/WalletPortraitLock.java'
           python3 - <<'PY336'
           from pathlib import Path
           d=Path('app/src/main/java/com/samsung/colorstatusbar/')
@@ -837,7 +859,7 @@ jobs:
           assert 'staticCapture335=wanted.stream().noneMatch' in p and 'motionUntil335' in p
           assert p.index('layer.targets=targets;layer.invalidate();',p.index('private void check()'))<p.index('String profile=',p.index('private void check()'))
           assert 'coverSave335' in s and 'coverReject335' in s and 'coverCooldown335' in s
-          assert all('WalletQuiet335.suppress336' in x for x in (p,s,o)) and all('WalletQuiet335.active' in x for x in (h,l))
+          assert all('WalletQuiet335.suppress336' in x for x in (p,s,o)) and 'WalletQuiet335.active' in h and 'WalletQuiet335.active' not in l
           assert 'walletPortrait321.suspend()' in o and 'setWalletQuiet335(false)' in o
           assert 'android.nfc' not in q and 'getText(' not in q
           PY335
@@ -1098,7 +1120,8 @@ jobs:
           a=(base/'StatusBarSettingsActivity.java').read_text()
           m=Path('app/src/main/AndroidManifest.xml').read_text()
           assert 'com.samsung.android.spay' in s and 'return WALLET.equals(pkg)' in s
-          assert 'getRootInActiveWindow()' in s and 'root.getPackageName()' in s
+          q=(base/'WalletQuiet335.java').read_text()
+          assert 'WalletQuiet335.foregroundPackage337(service)' in s and 'getRootInActiveWindow()' in q and 'root.getPackageName()' in q
           assert not any(x in s for x in ('getText(', 'getChild(', 'takeScreenshot(', 'dispatchGesture(', 'NfcAdapter'))
           assert 'Settings.System.canWrite(service)' in s and 'Surface.ROTATION_0' in s
           assert s.index('putBoolean("pending",true).commit()') < s.index('write(Settings.System.ACCELEROMETER_ROTATION,0)')
@@ -1206,11 +1229,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-336.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-336.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='739' versionName='4.31-TEST336'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-337.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-337.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='740' versionName='4.31-TEST337'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-336.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-337.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -1225,7 +1248,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-336.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-337.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -1257,6 +1280,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-336
-          path: release/Fold8 Ultr七彩高級設定V431-336.apk
+          name: Fold8 Ultr七彩高級設定V431-337
+          path: release/Fold8 Ultr七彩高級設定V431-337.apk
           if-no-files-found: error
