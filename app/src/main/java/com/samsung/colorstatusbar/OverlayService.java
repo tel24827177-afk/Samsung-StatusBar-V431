@@ -287,6 +287,27 @@ public class OverlayService extends AccessibilityService {
     private int lineEntryChecks353;
     private long lineEntryAt354=-1,lineFirstVisible354=-1;
     private int lineCacheFast354,lineFreshFast354;
+    private int linePageKeep355,lineNoEvidence355,lineConflict355;
+    private float[] lineVerifiedBase355;
+    private static boolean lineEvidenceConflicts355(int[] verified,int[] measured){
+        if(verified==null||verified.length!=9||verified[8]!=7||measured==null||measured.length!=9)return false;
+        for(int k=0;k<3;k++){
+            int i=2+2*k;
+            if((measured[8]&(1<<k))!=0&&(Math.abs(verified[i]-measured[i])>2||Math.abs(verified[i+1]-measured[i+1])>2))return true;
+        }
+        return false;
+    }
+    private static boolean lineBaseSame355(float[] old,float[] current){
+        if(old==null||current==null||old.length!=6||current.length!=6)return false;
+        for(int i=0;i<6;i++)if(!Float.isFinite(old[i])||!Float.isFinite(current[i])||Math.abs(old[i]-current[i])>1f)return false;
+        return true;
+    }
+    private boolean lineVerifiedVisit355(NavigationColorView v,String key,String scene,Rect bounds){
+        String cache=pixelCacheKey(scene,bounds);
+        return v!=null&&v.isLaidOut()&&cache!=null&&lineFresh353[8]==7
+            &&(key+"|"+cache).equals(lineFreshKey353)
+            &&lineBaseSame355(lineVerifiedBase355,v.baseCentersOnScreen());
+    }
     private static final long LINE_FIRST354=250L,LINE_CAPTURE_GAP354=750L;
     private static boolean lineFullMatch354(int[] reference,int[] measured){
         return reference!=null&&reference.length==9&&reference[8]==7
@@ -296,6 +317,7 @@ public class OverlayService extends AccessibilityService {
     private void showVerifiedLine354(NavigationColorView v,int[] confirmed,String cacheKey,boolean cached){
         lineFresh353=confirmed.clone();
         v.setIndependentPixelCorrection(lineFresh353);
+        lineVerifiedBase355=v.baseCentersOnScreen().clone();
         rememberPixelCorrection(cacheKey,lineFresh353);
         pixelVerifiedCacheKey=cacheKey;
         v.setLinePending353(false);
@@ -361,6 +383,13 @@ public class OverlayService extends AccessibilityService {
             String scene=innerNavigationScene(bounds);
             String currentLineKey=pixelSceneKey(scene,bounds);
             if(!lineScene()||currentLineKey==null)return;
+            if(linePortrait294(bounds)&&lineVerifiedVisit355(navigationOverlay,currentLineKey,scene,bounds)){
+                // A contact/chat switch in the same verified full-screen layout is
+                // not a new taskbar. Keep the current three glyphs and avoid a new capture.
+                linePageKeep355++;
+                if(!pixelBusy){navigationOverlay.setIndependentPixelCorrection(lineFresh353);navigationOverlay.setLinePending353(false);}
+                return;
+            }
             if(linePortrait294(bounds)&&navigationOverlay==pixelAttemptView&&currentLineKey.equals(pixelAttemptKey)&&pixelRetryNeeded){syncNavigationOverlay();return;}
             if(pixelBusy||pixelPendingView!=null)return; // existing guarded attempt owns this pass
             long now=android.os.SystemClock.elapsedRealtime();
@@ -1961,7 +1990,7 @@ public class OverlayService extends AccessibilityService {
             visit=("分割／多視窗APP".equals(scene) ? "split:" : "app:")+lastInnerAppIdentity;
         if (visit!=null && !visit.equals(pixelVisitIdentity)) {
             pixelVisitIdentity=visit;
-            lineFreshKey353="";lineFresh353=new int[9];lineEntryRecovery353=0;
+            lineFreshKey353="";lineFresh353=new int[9];lineVerifiedBase355=null;lineEntryRecovery353=0;
             if(linePortrait294(bounds))scheduleLineEntry353(true);
             else{lineEntryEpoch353++;lineEntryScheduled353=-10000L;}
             pixelVerifiedCacheKey=null; pixelLastRestoreTrace=null; innerPopupFallbackTrace=null;
@@ -2001,11 +2030,17 @@ public class OverlayService extends AccessibilityService {
         if(linePortrait){
             String freshKey=key+"|"+pixelCacheKey(scene,bounds);
             if(!freshKey.equals(lineFreshKey353)){
-                lineFreshKey353=freshKey;lineFresh353=new int[9];lineEntryRecovery353=0;
+                lineFreshKey353=freshKey;lineFresh353=new int[9];lineVerifiedBase355=null;lineEntryRecovery353=0;
                 lineEntryAt354=android.os.SystemClock.elapsedRealtime();lineFirstVisible354=-1;
                 linePriorMatch294=null;
             }
-            if(lineFresh353[8]==7)v.setIndependentPixelCorrection(lineFresh353);
+            if(lineFresh353[8]==7){
+                if(v.isLaidOut()&&!lineBaseSame355(lineVerifiedBase355,v.baseCentersOnScreen())){
+                    lineFresh353=new int[9];lineVerifiedBase355=null;linePriorMatch294=null;
+                    pixelAttemptKey=null;pixelAttemptView=null;pixelAttemptCount=0;pixelRetryNeeded=false;
+                    sameAttempt=false;
+                }else v.setIndependentPixelCorrection(lineFresh353);
+            }
             v.setLinePending353(lineFresh353[8]!=7);
         }else v.setLinePending353(false);
         if (sameAttempt && (!pixelRetryNeeded || pixelAttemptCount>=(linePortrait?3:2))) return;
@@ -2463,15 +2498,22 @@ public class OverlayService extends AccessibilityService {
                                             // previously verified three-key correction. Display now,
                                             // but continue the normal second live confirmation.
                                             showVerifiedLine354(v,measured,cacheKey,true);
-                                        }else if(lineFresh353[8]!=7||!lineFullMatch354(lineFresh353,measured)){
-                                            // Do not keep drawing a known conflicting measurement.
-                                            lineFresh353=new int[9];
+                                        }else if(lineVerifiedVisit355(v,key,lastInnerBaseScene,bounds)
+                                                &&!lineEvidenceConflicts355(lineFresh353,measured)){
+                                            // Rejected or partial pixels are not proof that the
+                                            // already verified coordinates moved.
+                                            lineNoEvidence355++;
+                                            v.setIndependentPixelCorrection(lineFresh353);
+                                            v.setLinePending353(false);
+                                        }else{
+                                            if(lineEvidenceConflicts355(lineFresh353,measured))lineConflict355++;
+                                            lineFresh353=new int[9];lineVerifiedBase355=null;
                                             v.setLinePending353(true);
                                         }
                                     }
-                                    pixelRetryNeeded=pixelAttemptCount<3&&confirmed[8]!=7;
+                                    pixelRetryNeeded=pixelAttemptCount<3&&confirmed[8]!=7&&(lineFresh353[8]!=7||measured[8]==7);
                                     if(!pixelRetryNeeded){pixelPendingView=null;pixelPendingKey=null;}
-                                    report="TEST354 LINE三鍵獨立第"+pixelAttemptCount+"/3輪｜首次顯示ms="+lineFirstVisible354+"｜歷史相符快速顯示="+lineCacheFast354+"｜雙輪顯示="+lineFreshFast354+"｜首次複查="+lineEntryChecks353+"｜補驗="+lineEntryRecovery353+"｜實測="+measured[8]+"｜雙輪確認="+confirmed[8]+"｜本次可顯示="+lineFresh353[8]+"｜歷史合併="+merged[8]+"｜各鍵XY="+java.util.Arrays.toString(java.util.Arrays.copyOfRange(measured,2,8))+"｜拒絕原因="+java.util.Arrays.toString(reasons);
+                                    report="TEST355 LINE三鍵獨立第"+pixelAttemptCount+"/3輪｜同版面保留="+linePageKeep355+"｜無有效新證據保留="+lineNoEvidence355+"｜實測衝突="+lineConflict355+"｜首次顯示ms="+lineFirstVisible354+"｜歷史相符快速顯示="+lineCacheFast354+"｜雙輪顯示="+lineFreshFast354+"｜首次複查="+lineEntryChecks353+"｜補驗="+lineEntryRecovery353+"｜實測="+measured[8]+"｜雙輪確認="+confirmed[8]+"｜本次可顯示="+lineFresh353[8]+"｜歷史合併="+merged[8]+"｜各鍵XY="+java.util.Arrays.toString(java.util.Arrays.copyOfRange(measured,2,8))+"｜拒絕原因="+java.util.Arrays.toString(reasons);
                                     return;
                                 }
                                 int[] match=NativeNavigationMatcher.match(crops,side,density);
@@ -3121,7 +3163,7 @@ public class OverlayService extends AccessibilityService {
         removeNavigationOverlay();
         handler.removeCallbacks(deferredGeometryCheck);
         handler.removeCallbacks(lineNavigationSettle);
-        lineEntryEpoch353++;lineEntryScheduled353=-10000L;lineFreshKey353="";lineFresh353=new int[9];lineEntryAt354=-1;lineFirstVisible354=-1;
+        lineEntryEpoch353++;lineEntryScheduled353=-10000L;lineFreshKey353="";lineFresh353=new int[9];lineVerifiedBase355=null;lineEntryAt354=-1;lineFirstVisible354=-1;
         geometryCheckPending = false;
         handler.removeCallbacks(statusTask);
         handler.removeCallbacks(rainbowTask);
