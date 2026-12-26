@@ -1060,7 +1060,7 @@ jobs:
           assert 'identity.equals(finalScene.identity())' in h and 'buffer.close()' in h
           assert 'h.postDelayed(settle330,240)' in h and 'now<motionUntil329' in h
           assert 'CACHE_LIMIT326=8*1024*1024' in h and 'offsets330.size()>512' in h
-          assert 'if(!homeActive340&&!systemUi340(active))return null' in h and '(!scene.partial340||!activePanel340)' in h and 'if(widgetBody(id,cls))return;' in h
+          assert 'if(!homeActive340&&!systemUi340(active))return blocked324("目前焦點非三星主畫面／SystemUI")' in h and '(!scene.partial340||!activePanel340)' in h and 'if(widgetBody(id,cls))return;' in h
           PY330
       - name: TEST329 launcher widget label and independent retry queue
         run: |
@@ -1104,7 +1104,7 @@ jobs:
           from pathlib import Path
           h=Path('app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java').read_text()
           o=Path('app/src/main/java/com/samsung/colorstatusbar/OverlayService.java').read_text()
-          assert 'if(!homeActive340&&!systemUi340(active))return null' in h and '(!scene.partial340||!activePanel340)' in h and '其他應用程式或鍵盤持有焦點' in h
+          assert 'if(!homeActive340&&!systemUi340(active))return blocked324("目前焦點非三星主畫面／SystemUI")' in h and '(!scene.partial340||!activePanel340)' in h and '其他應用程式或鍵盤持有焦點' in h
           assert 'resolveSibling327(scene)' in h and 's.widgetAnchors327' in h and 's.folderAnchors327' in h
           assert 'if(Rect.intersects(a,c.box))' in h and 'identity.equals(finalScene.identity())' in h
           assert 'show(HomeLabelColors.ENABLE,false)?16L:100L' in o and 'info.notificationTimeout=timeout327' in o
@@ -1157,7 +1157,7 @@ jobs:
           assert 'scene.inner&&win.getType()==AccessibilityWindowInfo.TYPE_SYSTEM&&edgeBar324' in h
           assert 'com.android.systemui' in h and 'barId324(id(child))' in h
           assert 's.barExclusions.stream().anyMatch' in h
-          assert 'if(!homeActive340&&!systemUi340(active))return null' in h and '(!scene.partial340||!activePanel340)' in h
+          assert 'if(!homeActive340&&!systemUi340(active))return blocked324("目前焦點非三星主畫面／SystemUI")' in h and '(!scene.partial340||!activePanel340)' in h
           assert 'hasHost&&genericTitle324(cid)' in h and 'q.top>=hosted.bottom' in h
           assert 'if(widgetBody(id,cls))return;' in h
           assert 'semanticFolder324' in h and 'folderChildren324' in h
@@ -1174,7 +1174,7 @@ jobs:
           assert 'if(widgetBody(id,cls))return;' in h
           assert 'widgetTitle(id(child))' in h and 'launcher(child)' in h
           assert 'scene.frame().equals(inkFrame)' in h and 'valid.contains(i.key)' in h
-          assert 'publish323(scene,found)' in h and 'if(layer==null)attach();else layer.invalidate();' in h
+          assert 'publish323(scene,found)' in h and 'if(layer==null)attach();else {layer.setVisibility(View.VISIBLE);layer.invalidate();}' in h
           assert 'if(identity.equals(shown)){unchanged323++;' in h and 'panelDirty340=false' in h
           assert 'postInvalidateOnAnimation()' in h and 'SystemClock.uptimeMillis()' in h
           assert 'windowSize' in h and 'screenSize' in h and 'takeScreenshotOfWindow(scene.window' in h
