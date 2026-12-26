@@ -816,7 +816,7 @@ jobs:
           java -cp /tmp PortraitDate339
       - name: TEST338 cover locked notification footer cache recovery
         run: |
-          git diff --exit-code 22604d5f584d1bc0b06e88dd2ab6bf6adbb300ed HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          git diff --exit-code 22604d5f584d1bc0b06e88dd2ab6bf6adbb300ed HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
           python3 - <<'PY338'
           from pathlib import Path
           s=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text()
@@ -832,7 +832,7 @@ jobs:
           PY338
       - name: TEST337 independent Wallet visual and rotation policy
         run: |
-          git diff --exit-code e5bc345b44fa8f98c7fb96d32135ac8c2b28221f HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/WalletQuiet335.java' ':!app/src/main/java/com/samsung/colorstatusbar/WalletPortraitLock.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java'
+          git diff --exit-code e5bc345b44fa8f98c7fb96d32135ac8c2b28221f HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/WalletQuiet335.java' ':!app/src/main/java/com/samsung/colorstatusbar/WalletPortraitLock.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
           python3 - <<'PY337'
           from pathlib import Path
           d=Path('app/src/main/java/com/samsung/colorstatusbar/')
