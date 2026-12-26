@@ -1,4 +1,4 @@
-name: V4.31 TEST348 主畫面字體七彩＋七彩注音 TEST47 整合
+name: V4.31 TEST349 主畫面字體七彩＋七彩注音 TEST47 整合
 on:
   push:
     branches: [test335-panel-wallet-isolation, test334-full-neon-silver, test333-neon-rainbow, test332-cover-panel-latency, test331-unlock-first-swipe, test330-launcher-motion-engine, test329-widget-label-motion-sync, test328-launcher-structure-and-layer, test327-launcher-focus-caption-latency, test326-launcher-caption-sync, test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
@@ -791,6 +791,29 @@ jobs:
           replace(p,"colorPreview = new View(this);\n        root.addView(colorPreview, new LinearLayout.LayoutParams(-1, dp(16)));","colorPreview = selectColor;")
           print("TEST262 shared picker installed in keyboard and all six application color entry paths")
           PY
+      - name: TEST349 bounded geometry fallback and empty probe backoff
+        run: |
+          git diff --exit-code 432d23a2da9089e2468853920fad78f41241153f HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          python3 - <<'PY349'
+          from pathlib import Path
+          s=Path('app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java').read_text()
+          assert all(x in s for x in ['collectPageTree349','watchInterval349','new int[]{200}','budget[0]--<=0','container349','emptyBackoff349','geometryRecovered349','lastGeometryEmpty349'])
+          assert 'if(widgetBody(key,cls))return;' in s
+          assert 'now-lastPageCheck348>=(key.isEmpty()?1600:1200)' in s
+          assert 'scene.drawer343=saved.drawer343' in s and 'if(scene.partial340){panelCached340' in s
+          assert 'WalletQuiet335.active' in s
+          start=s.index('private static long watchInterval349(')
+          end=s.index('\n }',start)+3
+          Path('/tmp/WatchInterval349.java').write_text('class WatchInterval349 {\n'+s[start:end]+'''
+          public static void main(String[] args){
+           if(watchInterval349(true,true,true)!=240)throw new AssertionError("panel");
+           if(watchInterval349(false,true,true)!=360)throw new AssertionError("empty drawer");
+           if(watchInterval349(false,false,true)!=360)throw new AssertionError("empty home");
+           if(watchInterval349(false,true,false)!=160)throw new AssertionError("drawer");
+           if(watchInterval349(false,false,false)!=200)throw new AssertionError("home");
+          }}''')
+          PY349
+          javac /tmp/WatchInterval349.java && java -cp /tmp WatchInterval349
       - name: TEST348 page movement proof and drawer shade continuity
         run: |
           git diff --exit-code 4ecd04e710a743523d216af130854e51a6f39b5d HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
@@ -1436,11 +1459,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-348.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-348.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='751' versionName='4.31-TEST348'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-349.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-349.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='752' versionName='4.31-TEST349'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-348.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-349.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -1455,7 +1478,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-348.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-349.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -1487,6 +1510,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-348
-          path: release/Fold8 Ultr七彩高級設定V431-348.apk
+          name: Fold8 Ultr七彩高級設定V431-349
+          path: release/Fold8 Ultr七彩高級設定V431-349.apk
           if-no-files-found: error
