@@ -49,15 +49,33 @@ final class HomeLabelColors {
  private int partialScenes340=0,panelReject340=0,panelCached340=0;
  private int panelEvents341=0,panelCandidates341=0,panelFallback341=0,motionHidden341=0;
  private long lastUiProbe341=0;
+ private boolean settling342=false;
+ private String settleIdentity342="";
+ private long settleAt342=0;
+ private int stableChecks342=0,workspaceEvents342=0,panelWindows342=0,panelRoots342=0,panelMarkers342=0;
+ private String panelGate342="",panelIds342="";
+ private void startMotion342(long eventAt){
+  lastEvent326=eventAt;
+  if(wakeAt331>=0&&firstSwipe331<0)firstSwipe331=eventAt;
+  if(!ink.isEmpty()||busy){clearMotion328();scrollClears323++;motionHidden341++;}
+  settling342=true;settleIdentity342="";settleAt342=0;
+  motionUntil329=SystemClock.uptimeMillis()+280;motionBudget329=0;precise330=false;
+  if(layer!=null){layer.setVisibility(View.INVISIBLE);layer.invalidate();}
+  h.removeCallbacks(motion329);h.removeCallbacks(settle330);h.removeCallbacks(retry329);
+  h.postDelayed(settle330,280);
+ }
+ private static boolean workspaceMotion342(String key){
+  return key.equals("workspace_fast_recycler_view")||key.equals("workspace_pot_view")||key.equals("wscelllayoutcontainer")||key.equals("apps_paged_view")||key.equals("page_indicator_container")||key.equals("workspace_page_indicator");
+ }
  private String panelLast341="尚未辨識";
- private String panelReport341(){return "局部面板／拒絕／快取繪製："+partialScenes340+"/"+panelReject340+"/"+panelCached340+"\nTEST341 面板事件／候選／保守側區／滑動撤下："+panelEvents341+"/"+panelCandidates341+"/"+panelFallback341+"/"+motionHidden341+"\n最近面板："+panelLast341;}
+ private String panelReport341(){return "局部面板／拒絕／快取繪製："+partialScenes340+"/"+panelReject340+"/"+panelCached340+"\nTEST341 面板事件／候選／保守側區／滑動撤下："+panelEvents341+"/"+panelCandidates341+"/"+panelFallback341+"/"+motionHidden341+"\n最近面板："+panelLast341+"\nTEST342 視窗探測／根節點／標記／工作區事件／穩定驗證："+panelWindows342+"/"+panelRoots342+"/"+panelMarkers342+"/"+workspaceEvents342+"/"+stableChecks342+"\n面板探測原因："+panelGate342+"｜結構："+panelIds342;}
  private int sibling327=0,folderAnchor327=0,widgetAnchor327=0;
  private final int[] reject327=new int[4];
  private long scanMs328=0,eventQueue328=-1,firstPublish328=-1,scanEvent328=0;
  private int layerKeeps328=0,fastScans329=0,delayedPreempt329=0;
  private String widgetGeometry329="";
  private static final int MAX_NODES324=1600;
- private Scene blocked324(String reason){gate324=reason;report="TEST341｜主畫面字體七彩\n"+panelReport341()+"\n視窗判斷："+reason+"\n顯示："+geometry323()+"\n僅三星主畫面／解鎖／不記錄名稱。";return null;}
+ private Scene blocked324(String reason){gate324=reason;if(SystemClock.uptimeMillis()<panelProbeUntil340)panelGate342=reason;report="TEST342｜主畫面字體七彩\n"+panelReport341()+"\n視窗判斷："+reason+"\n顯示："+geometry323()+"\n僅三星主畫面／解鎖／不記錄名稱。";return null;}
  private final Runnable scanTask=this::scan;
  private final Runnable retry329=()->refresh();
  private final Runnable motion329=this::motionProbe329;
@@ -113,9 +131,9 @@ final class HomeLabelColors {
  private Scene current(){
   if(!allowed()||wm==null)return null;
   AccessibilityNodeInfo active=service.getRootInActiveWindow();
-  if(active==null)return null;
+  if(active==null)return blocked324("目前焦點根節點未就緒");
   int activeId;boolean homeActive340;
-  try{homeActive340=launcher(active);if(!homeActive340&&!systemUi340(active))return null;activeId=active.getWindowId();}finally{active.recycle();}
+  try{homeActive340=launcher(active);if(!homeActive340&&!systemUi340(active))return blocked324("目前焦點非三星主畫面／SystemUI");activeId=active.getWindowId();}finally{active.recycle();}
   Scene scene=new Scene();scene.screen.set(displayBounds323());
   scene.rotation=wm.getDefaultDisplay().getRotation();
   scene.profile=scene.screen.toShortString()+"|"+scene.rotation+"|"+service.getResources().getConfiguration().densityDpi+"|"+service.getResources().getConfiguration().fontScale;
@@ -156,7 +174,8 @@ final class HomeLabelColors {
   if(scene.bounds.isEmpty()||!scene.screen.contains(scene.bounds))return blocked324("主畫面視窗幾何未就緒 "+scene.screen.toShortString()+" / "+scene.bounds.toShortString());
   boolean activePanel340=false;ArrayList<Rect> smallUpper340=new ArrayList<>();
   for(AccessibilityWindowInfo win:windows){
-   if(win.getLayer()<=home.getLayer()||win.getType()==AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY||win.getDisplayId()!=Display.DEFAULT_DISPLAY)continue;
+   boolean focusedUiCandidate342=scene.inner&&!homeActive340&&win.getId()==activeId&&(win.isActive()||win.isFocused());
+    if(win.getId()==home.getId()||(!focusedUiCandidate342&&win.getLayer()<=home.getLayer())||win.getType()==AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY||win.getDisplayId()!=Display.DEFAULT_DISPLAY)continue;
    if(win.getType()!=AccessibilityWindowInfo.TYPE_APPLICATION&&win.getType()!=AccessibilityWindowInfo.TYPE_SYSTEM&&win.getType()!=AccessibilityWindowInfo.TYPE_INPUT_METHOD)continue;
    Rect b=new Rect();win.getBoundsInScreen(b);
    if(!Rect.intersects(b,scene.bounds))continue;
@@ -165,7 +184,7 @@ final class HomeLabelColors {
     if(verified||inactiveEdge325(b,scene.screen)){scene.barExclusions.add(new Rect(b));bars324++;if(!verified)edgeFallback325++;continue;}
    }
    if(scene.inner&&(win.getType()==AccessibilityWindowInfo.TYPE_SYSTEM||win.getType()==AccessibilityWindowInfo.TYPE_APPLICATION)&&(b.height()>=scene.screen.height()*.20f||win.getId()==activeId||win.isActive()||win.isFocused())){
-    Rect panel=panelBounds340(win,scene.screen);
+    panelWindows342++;Rect panel=panelBounds340(win,scene.screen);
     if(panel!=null){scene.partial340=true;scene.barExclusions.add(panel);activePanel340|=win.getId()==activeId||win.isActive()||win.isFocused();continue;}
    }
    if(!homeActive340&&win.getType()==AccessibilityWindowInfo.TYPE_APPLICATION)return blocked324("主畫面上方另有應用程式");
@@ -197,23 +216,23 @@ final class HomeLabelColors {
   return bw>=w*.22f&&bw<=w*.82f&&bh>=h*.20f&&(l<=edge||r>=w-edge);
  }
  private boolean panelGeometry340(Rect q,Rect screen){return panelGeometry340(screen.width(),screen.height(),q.left-screen.left,q.top-screen.top,q.right-screen.left,q.bottom-screen.top,dp(80));}
- private static boolean shadeContainer340(String v){return v.equals("notification_panel")||v.equals("notification_container_parent")||v.equals("notification_stack_scroller")||v.equals("qs_frame")||v.equals("quick_settings_container")||v.equals("quick_settings_panel")||v.equals("notification_shelf_text_area")||v.equals("empty_shade_view")||v.equals("qs_container");}
- private static boolean shadeAnchor340(String v){return v.equals("header_clock")||v.equals("header_date")||v.equals("noti_setting")||v.equals("clear_all")||v.equals("edit_button")||v.equals("power_button")||v.equals("settings_button")||v.equals("no_notifications");}
+ private static boolean shadeContainer340(String v){return v.equals("split_shade_status_bar")||v.equals("sec_qs_container")||v.equals("sec_quick_panel_compose_root")||v.equals("qs_panel")||v.equals("sec_qs_panel")||v.equals("qs_container_impl")||v.equals("notification_panel_view")||v.equals("notification_container")||v.equals("notification_list")||v.equals("notification_panel")||v.equals("notification_container_parent")||v.equals("notification_stack_scroller")||v.equals("qs_frame")||v.equals("quick_settings_container")||v.equals("quick_settings_panel")||v.equals("notification_shelf_text_area")||v.equals("empty_shade_view")||v.equals("qs_container");}
+ private static boolean shadeAnchor340(String v){return v.equals("notification_settings_text")||v.equals("notification_settings_button")||v.equals("manage_notifications")||v.equals("no_notifications_text")||v.equals("empty_shade_text")||v.equals("qs_header")||v.equals("quick_status_bar_header")||v.equals("header_clock")||v.equals("header_date")||v.equals("noti_setting")||v.equals("clear_all")||v.equals("edit_button")||v.equals("power_button")||v.equals("settings_button")||v.equals("no_notifications");}
  private static final class PanelBounds340{
-  final Rect body=new Rect(),anchors=new Rect();boolean marker=false,header=false,control=false;int count;
+  final Rect body=new Rect(),anchors=new Rect(),headerBounds=new Rect();boolean marker=false,header=false,control=false;int count;final LinkedHashSet<String> ids=new LinkedHashSet<>();
  }
  private void panelNodes340(AccessibilityNodeInfo n,Rect screen,PanelBounds340 out,int depth){
-  if(n==null||depth>12||out.count++>=140||!systemUi340(n)||!n.isVisibleToUser())return;
+  if(n==null||depth>16||out.count++>=320||!systemUi340(n)||!n.isVisibleToUser())return;
   String v=id(n);Rect b=new Rect();n.getBoundsInScreen(b);
-  if(shadeContainer340(v)){out.marker=true;if(panelGeometry340(b,screen))out.body.union(b);}
-  if(shadeAnchor340(v)&&!b.isEmpty()&&screen.contains(b))panelAnchor341(out,v,b);
+  if(shadeContainer340(v)){out.marker=true;out.ids.add(v);if(!v.equals("split_shade_status_bar")&&panelGeometry340(b,screen))out.body.union(b);}
+  if(shadeAnchor340(v)&&!b.isEmpty()&&screen.contains(b)){out.ids.add(v);panelAnchor341(out,v,b);}
   // Never descend into notification cards, private text, credentials or quick-tile contents.
-  if(v.equals("notification_stack_scroller")||v.equals("notification_shelf_text_area")||v.equals("sec_quick_panel_compose_root")||v.equals("keyguard_root_view")||v.equals("keyguard_message_area_container")||v.equals("keyguard_bottom_shortcut_area"))return;
-  for(int j=0;j<Math.min(n.getChildCount(),32)&&out.count<140;j++){AccessibilityNodeInfo child=n.getChild(j);if(child==null)continue;try{panelNodes340(child,screen,out,depth+1);}finally{child.recycle();}}
+  if(v.equals("notification_stack_scroller")||v.equals("notification_shelf_text_area")||v.equals("notification_list")||v.equals("notification_container")||v.equals("keyguard_root_view")||v.equals("keyguard_message_area_container")||v.equals("keyguard_bottom_shortcut_area"))return;
+  for(int j=0;j<Math.min(n.getChildCount(),32)&&out.count<320;j++){AccessibilityNodeInfo child=n.getChild(j);if(child==null)continue;try{panelNodes340(child,screen,out,depth+1);}finally{child.recycle();}}
  }
  private void panelAnchor341(PanelBounds340 out,String id,Rect b){
   out.anchors.union(b);
-  if(id.equals("header_clock")||id.equals("header_date"))out.header=true;else out.control=true;
+  if(id.equals("header_clock")||id.equals("header_date")){out.header=true;out.headerBounds.union(b);}else out.control=true;
  }
  // Conservative fallback: only when public header and controls agree on one side.
  static int panelSide341(int w,int l,int r,boolean header,boolean control){
@@ -223,19 +242,22 @@ final class HomeLabelColors {
   return 0;
  }
  private Rect panelBounds340(AccessibilityWindowInfo win,Rect screen){
-  AccessibilityNodeInfo root=win.getRoot();if(root==null)return null;
+  AccessibilityNodeInfo root=win.getRoot();if(root==null){panelGate342="面板根節點不存在";return null;}
   PanelBounds340 out=new PanelBounds340();
   try{
-   if(!systemUi340(root))return null;panelNodes340(root,screen,out,0);
+   if(!systemUi340(root))return null;panelRoots342++;panelNodes340(root,screen,out,0);
    // Query only exact public control IDs, never enumerate notification-card contents.
-   for(String key:new String[]{"notification_panel","notification_container_parent","notification_stack_scroller","notification_shelf_text_area","empty_shade_view","qs_frame","qs_container","quick_settings_container","quick_settings_panel","header_clock","header_date","noti_setting","clear_all","edit_button","power_button","settings_button","no_notifications"}){
+   for(String key:new String[]{"split_shade_status_bar","sec_qs_container","sec_quick_panel_compose_root","qs_panel","sec_qs_panel","qs_container_impl","notification_panel_view","notification_container","notification_list","notification_settings_text","notification_settings_button","manage_notifications","no_notifications_text","empty_shade_text","qs_header","quick_status_bar_header","notification_panel","notification_container_parent","notification_stack_scroller","notification_shelf_text_area","empty_shade_view","qs_frame","qs_container","quick_settings_container","quick_settings_panel","header_clock","header_date","noti_setting","clear_all","edit_button","power_button","settings_button","no_notifications"}){
     List<AccessibilityNodeInfo> matches=root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/"+key);
     if(matches==null)continue;
-    for(AccessibilityNodeInfo item:matches)try{if(systemUi340(item)&&item.isVisibleToUser()){Rect b=new Rect();item.getBoundsInScreen(b);if(!b.isEmpty()&&screen.contains(b)){if(shadeContainer340(key)){out.marker=true;if(panelGeometry340(b,screen))out.body.union(b);}else if(shadeAnchor340(key))panelAnchor341(out,key,b);}}}finally{if(item!=null)item.recycle();}
+    for(AccessibilityNodeInfo item:matches)try{if(systemUi340(item)&&item.isVisibleToUser()){Rect b=new Rect();item.getBoundsInScreen(b);if(!b.isEmpty()&&screen.contains(b)){if(shadeContainer340(key)){out.marker=true;out.ids.add(key);if(!key.equals("split_shade_status_bar")&&panelGeometry340(b,screen))out.body.union(b);}else if(shadeAnchor340(key)){out.ids.add(key);panelAnchor341(out,key,b);}}}}finally{if(item!=null)item.recycle();}
    }
   }finally{root.recycle();}
-  if(!out.marker||out.anchors.isEmpty())return null;
-   panelCandidates341++;
+  panelIds342=out.ids.toString();
+  if(!out.marker){panelGate342="SystemUI 無已知面板標記";return null;}
+  panelMarkers342++;
+  if(out.anchors.isEmpty()&&out.body.isEmpty()){panelGate342="面板標記有／可用幾何無";return null;}
+  panelCandidates341++;
   Rect b=new Rect();win.getBoundsInScreen(b);
   if(!panelGeometry340(b,screen)){
    Region touch=new Region();win.getRegionInScreen(touch);b=touch.getBounds();
@@ -246,13 +268,17 @@ final class HomeLabelColors {
   }else b.union(out.anchors);
   if(!panelGeometry340(b,screen)){
    int side=panelSide341(screen.width(),out.anchors.left-screen.left,out.anchors.right-screen.left,out.header,out.control);
+   if(side==0&&out.header&&!out.headerBounds.isEmpty()&&out.marker&&(win.isActive()||win.isFocused())){
+    side=panelSide341(screen.width(),out.headerBounds.left-screen.left,out.headerBounds.right-screen.left,true,true);
+    if(side!=0&&!out.anchors.isEmpty()&&(side<0?out.anchors.right>screen.left+screen.width()*.56f:out.anchors.left<screen.left+screen.width()*.44f))side=0;
+   }
    if(side==0){panelReject340++;panelLast341="原廠標頭／控制項無單側一致範圍 "+out.anchors.toShortString();return null;}
    int reserve=Math.round(screen.width()*.56f);
    b.set(side<0?screen.left:screen.right-reserve,screen.top,side<0?screen.left+reserve:screen.right,screen.bottom);
    panelFallback341++;
   }
   b.inset(-dp(16),-dp(16));if(!b.intersect(screen))return null;
-  panelLast341="驗證 "+b.toShortString();
+  panelLast341="驗證 "+b.toShortString();panelGate342="局部面板已確認";
   return b;
  }
  // Only a narrow, verified SystemUI navigation/taskbar window may be ignored.
@@ -495,25 +521,22 @@ final class HomeLabelColors {
   if(suspended331)resume331();
   int type=e.getEventType();String pkg=str(e.getPackageName());
   if(type==AccessibilityEvent.TYPE_VIEW_SCROLLED&&LAUNCHER.equals(pkg)){
-   lastEvent326=e.getEventTime();
-   {
-    // Zero-delta Samsung workspace scroll events also invalidate old absolute coordinates.
-    if(wakeAt331>=0&&firstSwipe331<0)firstSwipe331=e.getEventTime();
-    if(!ink.isEmpty()||busy){clearMotion328();scrollClears323++;motionHidden341++;}
-    motionUntil329=SystemClock.uptimeMillis()+100;motionBudget329=4;precise330=false;
-    h.removeCallbacks(settle330);h.postDelayed(settle330,240);
-    h.removeCallbacks(motion329);h.postDelayed(motion329,40);
+    startMotion342(e.getEventTime());refresh();
    }
-   refresh();
-  }
-  else if(type==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED||type==AccessibilityEvent.TYPE_WINDOWS_CHANGED){
+   else if(type==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED||type==AccessibilityEvent.TYPE_WINDOWS_CHANGED){
    AccessibilityNodeInfo root=service.getRootInActiveWindow();boolean home=false,ui340=false;try{home=launcher(root);ui340=systemUi340(root);}finally{if(root!=null)root.recycle();}
    if(!home&&!ui340){panelProbeUntil340=0;pause330();return;}
    if(ui340||partialShown340||"com.android.systemui".equals(pkg)){panelEvents341++;panelProbeUntil340=SystemClock.uptimeMillis()+1200;panelDirty340=true;if(layer!=null)layer.invalidate();}
    // Revalidate panel geometry before rendering the next partial frame.
    // Launcher can publish redundant state changes without moving labels.
    refresh();
-  }else if(type==AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED&&LAUNCHER.equals(pkg)){lastEvent326=e.getEventTime();refresh();}
+  }else if(type==AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED&&LAUNCHER.equals(pkg)){
+    lastEvent326=e.getEventTime();
+    AccessibilityNodeInfo source=e.getSource();boolean workspace=false;
+    try{workspace=launcher(source)&&workspaceMotion342(id(source))&&(e.getContentChangeTypes()&AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE)!=0;}finally{if(source!=null)source.recycle();}
+    if(workspace&&!partialShown340){workspaceEvents342++;startMotion342(e.getEventTime());}
+    refresh();
+   }
   else if((type==AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED||type==AccessibilityEvent.TYPE_VIEW_SCROLLED)&&"com.android.systemui".equals(pkg)){
     long now=SystemClock.uptimeMillis();
     if(partialShown340||now<panelProbeUntil340){refresh();}
@@ -574,7 +597,7 @@ final class HomeLabelColors {
  }
  void hide(){panelProbeUntil340=0;h.removeCallbacks(wakeProbe331);h.removeCallbacks(expire331);suspended331=false;lockedAt331=-1;wakeAt331=-1;warmUntil331=0;reset326(true);}
  private void pause330(){if(!allowed()){suspend331();return;}softPauses330++;reset326(false);}
- private void reset326(boolean clear){partialShown340=false;panelDirty340=false;h.removeCallbacks(scanTask);h.removeCallbacks(retry329);h.removeCallbacks(motion329);h.removeCallbacks(settle330);motionBudget329=0;motionUntil329=0;precise330=true;serial++;busy=false;pending="";shown="";retries=0;removeLayer();if(clear)clearCache326();}
+ private void reset326(boolean clear){settling342=false;settleIdentity342="";settleAt342=0;partialShown340=false;panelDirty340=false;h.removeCallbacks(scanTask);h.removeCallbacks(retry329);h.removeCallbacks(motion329);h.removeCallbacks(settle330);motionBudget329=0;motionUntil329=0;precise330=true;serial++;busy=false;pending="";shown="";retries=0;removeLayer();if(clear)clearCache326();}
  private void clearMotion328(){
   h.removeCallbacks(scanTask);serial++;busy=false;pending="";shown="";retries=0;
   for(Ink i:ink)i.mask.recycle();ink.clear();
@@ -617,7 +640,7 @@ final class HomeLabelColors {
    ink.add(fresh);replaced323++;
   }
   boolean newlyPublished331=!found.isEmpty();found.clear();
-  if(!ink.isEmpty()){if(layer==null)attach();else layer.invalidate();}
+  if(!ink.isEmpty()){if(layer==null)attach();else {layer.setVisibility(View.VISIBLE);layer.invalidate();}}
   if(newlyPublished331&&layer!=null){long at=SystemClock.uptimeMillis();if(wakeAt331>=0&&wakePublish331<0)wakePublish331=Math.max(0,at-wakeAt331);if(firstSwipe331>=0&&swipePublish331<0)swipePublish331=Math.max(0,at-firstSwipe331);}
  }
  private void scan(){
@@ -629,7 +652,13 @@ final class HomeLabelColors {
   scanMs328=SystemClock.uptimeMillis()-scanStart;
   if(scene==null){pause330();if(SystemClock.uptimeMillis()<panelProbeUntil340)defer329(110);return;}
   String identity=scene.identity();
-  if(identity.equals(shown)){unchanged323++;if(panelDirty340){panelDirty340=false;if(layer!=null)layer.invalidate();}return;}
+   if(settling342&&!scene.partial340){
+    long at=SystemClock.uptimeMillis();
+    if(!identity.equals(settleIdentity342)){settleIdentity342=identity;settleAt342=at;defer329(65);return;}
+    if(at-settleAt342<65){defer329(65-(at-settleAt342));return;}
+    settling342=false;settleIdentity342="";stableChecks342++;
+   }else if(scene.partial340){settling342=false;settleIdentity342="";}
+   if(identity.equals(shown)){unchanged323++;if(panelDirty340){panelDirty340=false;if(layer!=null)layer.invalidate();}return;}
   if(busy&&identity.equals(pending))return;
   if(!identity.equals(pending)){serial++;busy=false;pending=identity;retries=0;firstPublish328=-1;}
   retain323(scene);partialShown340=scene.partial340;panelDirty340=false;shown="";lastGeometry=geometry323();
@@ -689,7 +718,7 @@ final class HomeLabelColors {
  }
  private void finish330(Scene scene,String identity,int token,ArrayList<Ink> found,boolean valid,long elapsed){
   try{
-   if(serial!=token||!busy||!allowed())return;
+   if(serial!=token||!busy||!allowed()||settling342||panelDirty340)return;
    workerMs330=elapsed;background330++;
    Scene finalScene=current();if(finalScene==null||!identity.equals(finalScene.identity())){refresh();return;}
    if(!valid){updateReport(scene,ink.size(),Math.max(0,lastCandidates-ink.size()),"背景輪廓辨識未完成");if(retries<3)defer329(750);return;}
@@ -734,14 +763,14 @@ final class HomeLabelColors {
   try{layer=new Layer();layer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);wm.addView(layer,lp);}catch(Exception ex){removeLayer();}
  }
  private void updateReport(Scene s,int drawn,int rejected,String status){
-  lastDrawn=drawn;lastRejected=rejected;report="TEST341｜主畫面字體七彩\n"+panelReport341()+"\n"+(s.inner?"內螢幕":"外螢幕")+"｜方向 "+(s.rotation*90)+"°｜候選 "+lastCandidates+"｜精細座標 "+lastExact+"｜成功 "+drawn+"｜拒絕 "+rejected+"\n"+status+"\n分類候選（主頁／清單／資料夾／小工具）："+Arrays.toString(s.roles)+"｜精細："+Arrays.toString(s.exactRoles)+"\n同位置保留／更新／不變略過／滑動清除："+kept323+"/"+replaced323+"/"+unchanged323+"/"+scrollClears323+"\nTEST331 視窗判斷："+gate324+"｜內屏系統工作列排除："+bars324+"｜幾何邊緣備援："+edgeFallback325+"｜資料夾子標題："+folderChildren324+"｜小工具子標題："+widgetChildren324+"｜掃描節點："+s.visited+"\nTEST331 資料夾／小工具錨點："+folderAnchor327+"/"+widgetAnchor327+"｜獨立相鄰標題："+sibling327+"｜座標拒絕："+Arrays.toString(reject327)+"\nTEST331 同步快取命中："+cacheHits326+"｜快取 KB："+(cacheBytes326/1024)+"｜首次輪廓發布 ms："+firstPublish328+"｜事件至掃描 ms："+eventQueue328+"｜掃描耗時 ms："+scanMs328+"｜滑動保留圖層："+layerKeeps328+"\nTEST331 即時掃描："+fastScans329+"｜取樣排程搶先："+delayedPreempt329+"\nTEST331 相對座標命中／未命中："+offsetHits330+"/"+offsetMiss330+"｜暫停保留快取："+softPauses330+"｜背景取樣："+background330+"｜背景耗時 ms："+workerMs330+"｜座標快取項目："+offsets330.size()+"\nTEST331 鎖屏保留 KB／座標："+lockCacheKB331+"/"+lockOffsetCount331+"｜解鎖次數："+unlockCount331+"｜預熱次數："+warmAttempts331+"｜快取逾期："+expired331+"｜解鎖至首輪廓 ms："+wakePublish331+"｜首次滑動至發布 ms："+swipePublish331+"\n小工具標籤座標（不含名稱）："+widgetGeometry329+"\n原廠結構 ID／類別（不含文字）："+s.structural328+"\n顯示／視窗："+s.screen.toShortString()+" / "+s.bounds.toShortString()+"\n僅三星主畫面／解鎖／原廠透明輪廓，不儲存畫面、不記錄名稱。";
+  lastDrawn=drawn;lastRejected=rejected;report="TEST342｜主畫面字體七彩\n"+panelReport341()+"\n"+(s.inner?"內螢幕":"外螢幕")+"｜方向 "+(s.rotation*90)+"°｜候選 "+lastCandidates+"｜精細座標 "+lastExact+"｜成功 "+drawn+"｜拒絕 "+rejected+"\n"+status+"\n分類候選（主頁／清單／資料夾／小工具）："+Arrays.toString(s.roles)+"｜精細："+Arrays.toString(s.exactRoles)+"\n同位置保留／更新／不變略過／滑動清除："+kept323+"/"+replaced323+"/"+unchanged323+"/"+scrollClears323+"\nTEST331 視窗判斷："+gate324+"｜內屏系統工作列排除："+bars324+"｜幾何邊緣備援："+edgeFallback325+"｜資料夾子標題："+folderChildren324+"｜小工具子標題："+widgetChildren324+"｜掃描節點："+s.visited+"\nTEST331 資料夾／小工具錨點："+folderAnchor327+"/"+widgetAnchor327+"｜獨立相鄰標題："+sibling327+"｜座標拒絕："+Arrays.toString(reject327)+"\nTEST331 同步快取命中："+cacheHits326+"｜快取 KB："+(cacheBytes326/1024)+"｜首次輪廓發布 ms："+firstPublish328+"｜事件至掃描 ms："+eventQueue328+"｜掃描耗時 ms："+scanMs328+"｜滑動保留圖層："+layerKeeps328+"\nTEST331 即時掃描："+fastScans329+"｜取樣排程搶先："+delayedPreempt329+"\nTEST331 相對座標命中／未命中："+offsetHits330+"/"+offsetMiss330+"｜暫停保留快取："+softPauses330+"｜背景取樣："+background330+"｜背景耗時 ms："+workerMs330+"｜座標快取項目："+offsets330.size()+"\nTEST331 鎖屏保留 KB／座標："+lockCacheKB331+"/"+lockOffsetCount331+"｜解鎖次數："+unlockCount331+"｜預熱次數："+warmAttempts331+"｜快取逾期："+expired331+"｜解鎖至首輪廓 ms："+wakePublish331+"｜首次滑動至發布 ms："+swipePublish331+"\n小工具標籤座標（不含名稱）："+widgetGeometry329+"\n原廠結構 ID／類別（不含文字）："+s.structural328+"\n顯示／視窗："+s.screen.toShortString()+" / "+s.bounds.toShortString()+"\n僅三星主畫面／解鎖／原廠透明輪廓，不儲存畫面、不記錄名稱。";
  }
  private final class Layer extends View{
   private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
   private final int[] loc=new int[2];
   Layer(){super(service);}
   @Override protected void onDraw(Canvas c){
-   if(!allowed()||panelDirty340||SystemClock.uptimeMillis()<motionUntil329)return;
+   if(!allowed()||panelDirty340||SystemClock.uptimeMillis()<motionUntil329||settling342)return;
    PanelLiveColors.Style style=style();if(style.mode==0||style.opacity==0)return;
    getLocationOnScreen(loc);c.save();c.translate(-loc[0],-loc[1]);
    long now=SystemClock.uptimeMillis();
