@@ -55,6 +55,32 @@ final class HomeLabelColors {
  private boolean landscape345=false,unsafeGlyph345=false;
  private Scene panelHome346=null;
  private boolean contentDirty347=false;
+ private int quietUpdates350=0,actualDraw350=0,actualFrames350=0,repairRounds350=0,repairLabels350=0,repairSuppressed350=0,windowSelf350=0;
+ private long repairAt350=0;
+ private String repairIdentity350="",lastActual350="";
+ private boolean drawComplete350=false;
+ private static boolean pageSignal350(String key){
+  return key.equals("applist_page_indicator")||key.equals("workspace_page_indicator")||key.equals("page_indicator_container")||key.equals("page_indicator")||key.equals("apps_page_indicator");
+ }
+ private boolean overlayEvent350(AccessibilityEvent e){
+  if(e.getEventType()!=AccessibilityEvent.TYPE_WINDOWS_CHANGED)return false;
+  int id=e.getWindowId();if(id<0)return false;
+  List<AccessibilityWindowInfo> windows=service.getWindows();if(windows==null)return false;
+  for(AccessibilityWindowInfo win:windows)if(win.getId()==id)return win.getType()==AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY;
+  return false;
+ }
+ private void scheduleRepair350(Scene scene,String identity){
+  if(scene.partial340||scene.labels.isEmpty()||ink.size()>=scene.labels.size())return;
+  if(!identity.equals(repairIdentity350)){repairIdentity350=identity;repairRounds350=0;}
+  if(repairRounds350>=2){repairSuppressed350++;return;}
+  repairAt350=SystemClock.uptimeMillis()+1800L;
+  defer329(1800);
+ }
+ private void checkRepair350(Scene scene,String identity){
+  if(scene.partial340||!identity.equals(repairIdentity350)||repairAt350<=0||SystemClock.uptimeMillis()<repairAt350||repairRounds350>=2)return;
+  repairAt350=0;repairRounds350++;repairLabels350+=Math.max(0,scene.labels.size()-ink.size());
+  shown="";retries=0;
+ }
  private String stablePage348="",movingPage348="",lastPage348="",lastLeft348="",lastRight348="";
  private long movingAt348=0,lastPageCheck348=0,lastFirst348=-1,lastWhole348=-1;
  private int quickChecks348=0,quickMoves348=0,transitionWait348=0,drawerPanel348=0,localCache348=0;
@@ -313,9 +339,8 @@ final class HomeLabelColors {
  }
  private void contentMotion344(long eventAt){
   if(settling342){coalesced344++;return;}
-  // Verify ordinary subtree updates without discarding a still-correct page.
-  lastEvent326=eventAt;contentDirty347=true;
-  if(layer!=null){layer.setVisibility(View.INVISIBLE);layer.invalidate();}
+  // A subtree update is not itself a swipe. Compare the next live scene before clearing.
+  lastEvent326=eventAt;quietUpdates350++;
  }
  private Scene lastHome343=null;
  private boolean drawerVisible343=false;
@@ -360,7 +385,7 @@ final class HomeLabelColors {
  private int stableChecks342=0,workspaceEvents342=0,panelWindows342=0,panelRoots342=0,panelMarkers342=0;
  private String panelGate342="",panelIds342="";
  private void startMotion342(long eventAt){
-  contentDirty347=false;stablePage348="";invalidatePanelHome346();lastEvent326=eventAt;lastHome343=null;motionEvent344=SystemClock.uptimeMillis();restoreMs344=-1;fullRestoreMs345=-1;
+  contentDirty347=false;repairAt350=0;repairIdentity350="";repairRounds350=0;drawComplete350=false;stablePage348="";invalidatePanelHome346();lastEvent326=eventAt;lastHome343=null;motionEvent344=SystemClock.uptimeMillis();restoreMs344=-1;fullRestoreMs345=-1;
   if(wakeAt331>=0&&firstSwipe331<0)firstSwipe331=eventAt;
   if(!ink.isEmpty()||busy){clearMotion328();scrollClears323++;motionHidden341++;}
   settling342=true;settleIdentity342="";settleAt342=0;
@@ -373,14 +398,14 @@ final class HomeLabelColors {
   return drawerId343(key)||key.equals("workspace_fast_recycler_view")||key.equals("workspace_pot_view")||key.equals("wscelllayoutcontainer")||key.equals("apps_paged_view")||key.equals("page_indicator_container")||key.equals("workspace_page_indicator");
  }
  private String panelLast341="尚未辨識";
- private String panelReport341(){return "局部面板／拒絕／快取繪製："+partialScenes340+"/"+panelReject340+"/"+panelCached340+"\nTEST341 面板事件／候選／保守側區／滑動撤下："+panelEvents341+"/"+panelCandidates341+"/"+panelFallback341+"/"+motionHidden341+"\n最近面板："+panelLast341+"\nTEST342 視窗探測／根節點／標記／工作區事件／穩定驗證："+panelWindows342+"/"+panelRoots342+"/"+panelMarkers342+"/"+workspaceEvents342+"/"+stableChecks342+"\n面板探測原因："+panelGate342+"｜結構："+panelIds342+"\nTEST343 清單事件／頁面變更／輪詢／面板維持／重試／桌面快取補位："+drawerEvents343+"/"+drawerChanges343+"/"+drawerPoll343+"/"+panelKeep343+"/"+panelRetry343+"/"+panelSnapshot343+"\n最近有效面板："+lastPartial343+"\n最近清單："+lastDrawerReport343+"\nTEST344 合併更新／熱快取驗證／冷快取驗證／恢復次數："+coalesced344+"/"+hotChecks344+"/"+coldChecks344+"/"+restored344+"\n滑動事件至首個七彩輪廓 ms："+restoreMs344+"\nTEST345 橫向即時字元／不穩座標拒絕／缺字輪廓拒絕／方向防護："+landExact345+"/"+landRejected345+"/"+incomplete345.get()+"/"+landGuard345+"\n整頁七彩恢復次數／最近耗時 ms："+fullRestores345+"/"+fullRestoreMs345+"\n最近橫向："+landLast345+"｜輪廓快取 KB："+(cacheBytes326/1024)+"\nTEST346 橫向備援／面板根探測／桌面快照使用／拒絕："+landFallback346+"/"+panelRootProbe346+"/"+panelSnapshotUsed346+"/"+panelSnapshotDenied346+"\n面板獨立引擎："+panelDetail346+"\nTEST347 左／右面板／專用輪廓命中／專用 KB："+leftPanel347+"/"+rightPanel347+"/"+pinnedHits347+"/"+(pinnedBytes347/1024)+"\n內容不變／頁面變更／輪廓補邊／嚴重缺字拒絕："+unchangedContent347+"/"+changedContent347+"/"+expanded347.get()+"/"+partialGlyph347.get()+"\nTEST348 輕量頁面探測／移動撤下／過渡等待／清單面板／同頁備援："+quickChecks348+"/"+quickMoves348+"/"+transitionWait348+"/"+drawerPanel348+"/"+localCache348+"\n最近左側："+lastLeft348+"\n最近右側："+lastRight348+"\n最近有效恢復（首／整頁）ms："+lastFirst348+"/"+lastWhole348+"\n原廠頁面幾何："+lastPage348+"\nTEST349 樹狀幾何備援／空座標／空座標降頻／恢復："+treeFallback349+"/"+emptyGeometry349+"/"+emptyBackoff349+"/"+geometryRecovered349;}
+ private String panelReport341(){return "局部面板／拒絕／快取繪製："+partialScenes340+"/"+panelReject340+"/"+panelCached340+"\nTEST341 面板事件／候選／保守側區／滑動撤下："+panelEvents341+"/"+panelCandidates341+"/"+panelFallback341+"/"+motionHidden341+"\n最近面板："+panelLast341+"\nTEST342 視窗探測／根節點／標記／工作區事件／穩定驗證："+panelWindows342+"/"+panelRoots342+"/"+panelMarkers342+"/"+workspaceEvents342+"/"+stableChecks342+"\n面板探測原因："+panelGate342+"｜結構："+panelIds342+"\nTEST343 清單事件／頁面變更／輪詢／面板維持／重試／桌面快取補位："+drawerEvents343+"/"+drawerChanges343+"/"+drawerPoll343+"/"+panelKeep343+"/"+panelRetry343+"/"+panelSnapshot343+"\n最近有效面板："+lastPartial343+"\n最近清單："+lastDrawerReport343+"\nTEST344 合併更新／熱快取驗證／冷快取驗證／恢復次數："+coalesced344+"/"+hotChecks344+"/"+coldChecks344+"/"+restored344+"\n滑動事件至首個七彩輪廓 ms："+restoreMs344+"\nTEST345 橫向即時字元／不穩座標拒絕／缺字輪廓拒絕／方向防護："+landExact345+"/"+landRejected345+"/"+incomplete345.get()+"/"+landGuard345+"\n整頁七彩恢復次數／最近耗時 ms："+fullRestores345+"/"+fullRestoreMs345+"\n最近橫向："+landLast345+"｜輪廓快取 KB："+(cacheBytes326/1024)+"\nTEST346 橫向備援／面板根探測／桌面快照使用／拒絕："+landFallback346+"/"+panelRootProbe346+"/"+panelSnapshotUsed346+"/"+panelSnapshotDenied346+"\n面板獨立引擎："+panelDetail346+"\nTEST347 左／右面板／專用輪廓命中／專用 KB："+leftPanel347+"/"+rightPanel347+"/"+pinnedHits347+"/"+(pinnedBytes347/1024)+"\n內容不變／頁面變更／輪廓補邊／嚴重缺字拒絕："+unchangedContent347+"/"+changedContent347+"/"+expanded347.get()+"/"+partialGlyph347.get()+"\nTEST348 輕量頁面探測／移動撤下／過渡等待／清單面板／同頁備援："+quickChecks348+"/"+quickMoves348+"/"+transitionWait348+"/"+drawerPanel348+"/"+localCache348+"\n最近左側："+lastLeft348+"\n最近右側："+lastRight348+"\n最近有效恢復（首／整頁）ms："+lastFirst348+"/"+lastWhole348+"\n原廠頁面幾何："+lastPage348+"\nTEST349 樹狀幾何備援／空座標／空座標降頻／恢復："+treeFallback349+"/"+emptyGeometry349+"/"+emptyBackoff349+"/"+geometryRecovered349+"\nTEST350 普通更新保留／自身圖層事件略過／補色輪次／待補名稱／補色上限："+quietUpdates350+"/"+windowSelf350+"/"+repairRounds350+"/"+repairLabels350+"/"+repairSuppressed350+"\n實際繪製幀數："+actualFrames350+"｜最近送繪："+lastActual350;}
  private int sibling327=0,folderAnchor327=0,widgetAnchor327=0;
  private final int[] reject327=new int[4];
  private long scanMs328=0,eventQueue328=-1,firstPublish328=-1,scanEvent328=0;
  private int layerKeeps328=0,fastScans329=0,delayedPreempt329=0;
  private String widgetGeometry329="";
  private static final int MAX_NODES324=1600;
- private Scene blocked324(String reason){gate324=reason;if(SystemClock.uptimeMillis()<panelProbeUntil340)panelGate342=reason;report="TEST349｜主畫面字體七彩\n"+panelReport341()+"\n視窗判斷："+reason+"\n顯示："+geometry323()+"\n僅三星主畫面／解鎖／不記錄名稱。";return null;}
+ private Scene blocked324(String reason){gate324=reason;if(SystemClock.uptimeMillis()<panelProbeUntil340)panelGate342=reason;report="TEST350｜主畫面字體七彩\n"+panelReport341()+"\n視窗判斷："+reason+"\n顯示："+geometry323()+"\n僅三星主畫面／解鎖／不記錄名稱。";return null;}
  private final Runnable scanTask=this::scan;
  private final Runnable retry329=()->refresh();
  private final Runnable motion329=this::motionProbe329;
@@ -847,6 +872,7 @@ final class HomeLabelColors {
   if(!allowed()){suspend331();return;}
   if(suspended331)resume331();
   int type=e.getEventType();String pkg=str(e.getPackageName());
+  if(overlayEvent350(e)){windowSelf350++;return;}
   if(type==AccessibilityEvent.TYPE_VIEW_SCROLLED&&LAUNCHER.equals(pkg)){
     invalidatePanelHome346();if(drawerVisible343)drawerEvents343++;
     startMotion342(e.getEventTime());refresh();
@@ -866,9 +892,12 @@ final class HomeLabelColors {
    refresh();
   }else if(type==AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED&&LAUNCHER.equals(pkg)){
     lastEvent326=e.getEventTime();
-    AccessibilityNodeInfo source=e.getSource();boolean workspace=false,drawerEvent=false;
-    try{workspace=launcher(source)&&workspaceMotion342(id(source))&&(e.getContentChangeTypes()&AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE)!=0;drawerEvent=drawerEvent343(source,e);}finally{if(source!=null)source.recycle();}
-    if((workspace||drawerEvent)&&!partialShown340){if(drawerEvent)drawerEvents343++;if(workspace)workspaceEvents342++;contentMotion344(e.getEventTime());}
+    AccessibilityNodeInfo source=e.getSource();boolean workspace=false,drawerEvent=false,pageSignal=false;
+    try{workspace=launcher(source)&&workspaceMotion342(id(source))&&(e.getContentChangeTypes()&AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE)!=0;drawerEvent=drawerEvent343(source,e);pageSignal=launcher(source)&&pageSignal350(id(source));}finally{if(source!=null)source.recycle();}
+    if((workspace||drawerEvent||pageSignal)&&!partialShown340){if(drawerEvent)drawerEvents343++;if(workspace)workspaceEvents342++;
+     if(pageSignal&&!settling342){contentDirty347=true;if(layer!=null){layer.setVisibility(View.INVISIBLE);layer.invalidate();}}
+     contentMotion344(e.getEventTime());
+    }
     refresh();
    }
   else if((type==AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED||type==AccessibilityEvent.TYPE_VIEW_SCROLLED)&&"com.android.systemui".equals(pkg)){
@@ -931,7 +960,7 @@ final class HomeLabelColors {
  }
  void hide(){invalidatePanelHome346();lastHome343=null;panelProbeUntil340=0;h.removeCallbacks(wakeProbe331);h.removeCallbacks(expire331);suspended331=false;lockedAt331=-1;wakeAt331=-1;warmUntil331=0;reset326(true);}
  private void pause330(){if(!allowed()){suspend331();return;}softPauses330++;reset326(false);}
- private void reset326(boolean clear){lastGeometryEmpty349=false;stablePage348="";movingPage348="";movingAt348=0;contentDirty347=false;motionEvent344=0;h.removeCallbacks(watch343);drawerVisible343=false;stableIdentity343="";panelWindow343=-1;if(clear)lastHome343=null;settling342=false;settleIdentity342="";settleAt342=0;partialShown340=false;panelDirty340=false;h.removeCallbacks(scanTask);h.removeCallbacks(retry329);h.removeCallbacks(motion329);h.removeCallbacks(settle330);motionBudget329=0;motionUntil329=0;precise330=true;serial++;busy=false;pending="";shown="";retries=0;removeLayer();if(clear)clearCache326();}
+ private void reset326(boolean clear){repairAt350=0;repairIdentity350="";repairRounds350=0;drawComplete350=false;lastGeometryEmpty349=false;stablePage348="";movingPage348="";movingAt348=0;contentDirty347=false;motionEvent344=0;h.removeCallbacks(watch343);drawerVisible343=false;stableIdentity343="";panelWindow343=-1;if(clear)lastHome343=null;settling342=false;settleIdentity342="";settleAt342=0;partialShown340=false;panelDirty340=false;h.removeCallbacks(scanTask);h.removeCallbacks(retry329);h.removeCallbacks(motion329);h.removeCallbacks(settle330);motionBudget329=0;motionUntil329=0;precise330=true;serial++;busy=false;pending="";shown="";retries=0;removeLayer();if(clear)clearCache326();}
  private void clearMotion328(){
   h.removeCallbacks(scanTask);serial++;busy=false;pending="";shown="";retries=0;
   for(Ink i:ink)i.mask.recycle();ink.clear();
@@ -1019,6 +1048,7 @@ final class HomeLabelColors {
     stablePage348=scene.page348==null?"":scene.page348.key();lastGeometryEmpty349=stablePage348.isEmpty();lastPage348=stablePage348;lastPageCheck348=SystemClock.uptimeMillis();rememberPanelHome346(scene);
     if(drawerVisible343)lastDrawerReport343=(scene.inner?"內螢幕":"外螢幕")+"／候選 "+scene.labels.size()+"／結構 "+scene.structural328;
    }else{panelProbeUntil340=SystemClock.uptimeMillis()+1600;}
+   checkRepair350(scene,identity);
    if(identity.equals(shown)){unchanged323++;if(panelDirty340){panelDirty340=false;if(layer!=null)layer.invalidate();}restoreLayer348();watchAgain343();return;}
   if(busy&&identity.equals(pending)){restoreLayer348();watchAgain343();return;}
   if(!identity.equals(pending)){serial++;busy=false;pending=identity;retries=0;firstPublish328=-1;}
@@ -1027,12 +1057,12 @@ final class HomeLabelColors {
   reuse326(scene);restoreLayer348();
   // During a panel visit, reuse only validated local launcher masks; never capture the shade.
   if(scene.partial340){panelCached340+=ink.size();shown=identity;lastPartial343=panelLast341+"／實際輪廓 "+ink.size()+"／候選 "+scene.labels.size()+"／"+(scene.drawer343?"應用程式清單":"桌面");if(panelLast341.startsWith("左")||(!scene.barExclusions.isEmpty()&&scene.barExclusions.get(0).centerX()<scene.screen.centerX()))lastLeft348=lastPartial343;else lastRight348=lastPartial343;updateReport(scene,ink.size(),Math.max(0,scene.labels.size()-ink.size()),"TEST343 局部遮擋／僅保留已驗證桌面輪廓");return;}
-  if(!scene.labels.isEmpty()&&ink.size()>=scene.labels.size()){shown=identity;updateReport(scene,ink.size(),0,"已驗證輪廓同步重用");return;}
+  if(!scene.labels.isEmpty()&&ink.size()>=scene.labels.size()){repairAt350=0;shown=identity;updateReport(scene,ink.size(),0,"已驗證輪廓同步重用");return;}
   if(scene.labels.isEmpty()){shown=identity;updateReport(scene,0,0,"未找到可驗證的名稱位置");return;}
   long now=SystemClock.uptimeMillis();
   if(now<motionUntil329){updateReport(scene,ink.size(),Math.max(0,lastCandidates-ink.size()),"滑動定位優先／待靜止取樣");defer329(Math.max(16,motionUntil329-now));return;}
   if(now-lastCapture<450){updateReport(scene,ink.size(),Math.max(0,lastCandidates-ink.size()),"有效輪廓已先顯示／等待新輪廓取樣");defer329(450-(now-lastCapture));return;}
-  if(retries>=3){shown=identity;updateReport(scene,ink.size(),Math.max(0,lastCandidates-ink.size()),"取樣暫停，保留同位置有效輪廓");return;}
+  if(retries>=3){shown=identity;updateReport(scene,ink.size(),Math.max(0,lastCandidates-ink.size()),"取樣暫停，保留同位置有效輪廓");scheduleRepair350(scene,identity);return;}
   lastCapture=now;retries++;busy=true;final int token=++serial;
   h.postDelayed(()->{if(serial==token&&busy){busy=false;refresh();}},1600);
   try{service.takeScreenshotOfWindow(scene.window,service.getMainExecutor(),new AccessibilityService.TakeScreenshotCallback(){
@@ -1095,7 +1125,7 @@ final class HomeLabelColors {
    for(Ink verified:found)for(Candidate c:scene.labels)if(verified.key.equals(c.key())){cacheInk326(scene,c,verified.mask);break;}
    boolean changed328=!found.isEmpty();publish323(scene,found);lastPublish326=SystemClock.uptimeMillis();
    if(changed328&&firstPublish328<0&&scanEvent328>0)firstPublish328=Math.max(0,lastPublish326-scanEvent328);
-   if(ink.size()>=scene.labels.size()||retries>=3){shown=identity;retries=0;}else defer329(750);
+   if(ink.size()>=scene.labels.size()||retries>=3){shown=identity;retries=0;if(ink.size()<scene.labels.size())scheduleRepair350(scene,identity);}else defer329(750);
    updateReport(scene,ink.size(),Math.max(0,scene.labels.size()-ink.size()),"背景取樣／本機文字透明輪廓");
   }catch(Exception ex){if(serial==token){updateReport(scene,ink.size(),Math.max(0,lastCandidates-ink.size()),"背景輪廓辨識中止");if(retries<3)defer329(750);}}
   finally{for(Ink i:found)i.mask.recycle();if(serial==token)busy=false;}
@@ -1133,11 +1163,12 @@ final class HomeLabelColors {
   try{layer=new Layer();layer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);wm.addView(layer,lp);}catch(Exception ex){removeLayer();}
  }
  private void updateReport(Scene s,int drawn,int rejected,String status){
+  drawComplete350=!s.labels.isEmpty()&&drawn>=s.labels.size();
   if(!s.partial340&&motionEvent344>0&&fullRestoreMs345<0&&!s.labels.isEmpty()&&drawn>=s.labels.size()){
    fullRestoreMs345=Math.max(0,SystemClock.uptimeMillis()-motionEvent344);lastWhole348=fullRestoreMs345;fullRestores345++;
   }
   if(landscapeScene345(s))landLast345=(s.inner?"內":"外")+"屏 "+(s.rotation*90)+"°／候選 "+s.labels.size()+"／繪製 "+drawn;
-  lastDrawn=drawn;lastRejected=rejected;report="TEST349｜主畫面字體七彩\n"+panelReport341()+"\n"+(s.inner?"內螢幕":"外螢幕")+"｜方向 "+(s.rotation*90)+"°｜候選 "+lastCandidates+"｜精細座標 "+lastExact+"｜成功 "+drawn+"｜拒絕 "+rejected+"\n"+status+"\n分類候選（主頁／清單／資料夾／小工具）："+Arrays.toString(s.roles)+"｜精細："+Arrays.toString(s.exactRoles)+"\n同位置保留／更新／不變略過／滑動清除："+kept323+"/"+replaced323+"/"+unchanged323+"/"+scrollClears323+"\nTEST331 視窗判斷："+gate324+"｜內屏系統工作列排除："+bars324+"｜幾何邊緣備援："+edgeFallback325+"｜資料夾子標題："+folderChildren324+"｜小工具子標題："+widgetChildren324+"｜掃描節點："+s.visited+"\nTEST331 資料夾／小工具錨點："+folderAnchor327+"/"+widgetAnchor327+"｜獨立相鄰標題："+sibling327+"｜座標拒絕："+Arrays.toString(reject327)+"\nTEST331 同步快取命中："+cacheHits326+"｜快取 KB："+(cacheBytes326/1024)+"｜首次輪廓發布 ms："+firstPublish328+"｜事件至掃描 ms："+eventQueue328+"｜掃描耗時 ms："+scanMs328+"｜滑動保留圖層："+layerKeeps328+"\nTEST331 即時掃描："+fastScans329+"｜取樣排程搶先："+delayedPreempt329+"\nTEST331 相對座標命中／未命中："+offsetHits330+"/"+offsetMiss330+"｜暫停保留快取："+softPauses330+"｜背景取樣："+background330+"｜背景耗時 ms："+workerMs330+"｜座標快取項目："+offsets330.size()+"\nTEST331 鎖屏保留 KB／座標："+lockCacheKB331+"/"+lockOffsetCount331+"｜解鎖次數："+unlockCount331+"｜預熱次數："+warmAttempts331+"｜快取逾期："+expired331+"｜解鎖至首輪廓 ms："+wakePublish331+"｜首次滑動至發布 ms："+swipePublish331+"\n小工具標籤座標（不含名稱）："+widgetGeometry329+"\n原廠結構 ID／類別（不含文字）："+s.structural328+"\n顯示／視窗："+s.screen.toShortString()+" / "+s.bounds.toShortString()+"\n僅三星主畫面／解鎖／原廠透明輪廓，不儲存畫面、不記錄名稱。";
+  lastDrawn=drawn;lastRejected=rejected;report="TEST350｜主畫面字體七彩\n"+panelReport341()+"\n"+(s.inner?"內螢幕":"外螢幕")+"｜方向 "+(s.rotation*90)+"°｜候選 "+lastCandidates+"｜精細座標 "+lastExact+"｜成功 "+drawn+"｜拒絕 "+rejected+"\n"+status+"\n分類候選（主頁／清單／資料夾／小工具）："+Arrays.toString(s.roles)+"｜精細："+Arrays.toString(s.exactRoles)+"\n同位置保留／更新／不變略過／滑動清除："+kept323+"/"+replaced323+"/"+unchanged323+"/"+scrollClears323+"\nTEST331 視窗判斷："+gate324+"｜內屏系統工作列排除："+bars324+"｜幾何邊緣備援："+edgeFallback325+"｜資料夾子標題："+folderChildren324+"｜小工具子標題："+widgetChildren324+"｜掃描節點："+s.visited+"\nTEST331 資料夾／小工具錨點："+folderAnchor327+"/"+widgetAnchor327+"｜獨立相鄰標題："+sibling327+"｜座標拒絕："+Arrays.toString(reject327)+"\nTEST331 同步快取命中："+cacheHits326+"｜快取 KB："+(cacheBytes326/1024)+"｜首次輪廓發布 ms："+firstPublish328+"｜事件至掃描 ms："+eventQueue328+"｜掃描耗時 ms："+scanMs328+"｜滑動保留圖層："+layerKeeps328+"\nTEST331 即時掃描："+fastScans329+"｜取樣排程搶先："+delayedPreempt329+"\nTEST331 相對座標命中／未命中："+offsetHits330+"/"+offsetMiss330+"｜暫停保留快取："+softPauses330+"｜背景取樣："+background330+"｜背景耗時 ms："+workerMs330+"｜座標快取項目："+offsets330.size()+"\nTEST331 鎖屏保留 KB／座標："+lockCacheKB331+"/"+lockOffsetCount331+"｜解鎖次數："+unlockCount331+"｜預熱次數："+warmAttempts331+"｜快取逾期："+expired331+"｜解鎖至首輪廓 ms："+wakePublish331+"｜首次滑動至發布 ms："+swipePublish331+"\n小工具標籤座標（不含名稱）："+widgetGeometry329+"\n原廠結構 ID／類別（不含文字）："+s.structural328+"\n顯示／視窗："+s.screen.toShortString()+" / "+s.bounds.toShortString()+"\n僅三星主畫面／解鎖／原廠透明輪廓，不儲存畫面、不記錄名稱。";
  }
  private final class Layer extends View{
   private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1151,7 +1182,10 @@ final class HomeLabelColors {
    getLocationOnScreen(loc);c.save();c.translate(-loc[0],-loc[1]);
    long now=SystemClock.uptimeMillis();
    for(Ink i:ink){RectF b=new RectF(i.box);int save=c.saveLayer(b,null);p.setShader(null);p.setColor(Color.WHITE);p.setAlpha(255);p.setXfermode(null);c.drawBitmap(i.mask,null,b,p);style.paint(p,b,now);p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));c.drawRect(b,p);p.setXfermode(null);c.restoreToCount(save);}
-   c.restore();if(style.animated()&&!ink.isEmpty())postInvalidateOnAnimation();
+   c.restore();
+   actualDraw350=ink.size();actualFrames350++;
+   lastActual350=(partialShown340?"面板":drawerVisible343?"清單":"桌面")+"／方向 "+(renderRotation345*90)+"°／實際送繪 "+actualDraw350+"／"+(drawComplete350?"完整候選":"待驗證");
+   if(style.animated()&&!ink.isEmpty())postInvalidateOnAnimation();
   }
  }
 }
