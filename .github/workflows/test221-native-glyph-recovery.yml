@@ -1,4 +1,4 @@
-name: V4.31 TEST344 主畫面字體七彩＋七彩注音 TEST47 整合
+name: V4.31 TEST345 主畫面字體七彩＋七彩注音 TEST47 整合
 on:
   push:
     branches: [test335-panel-wallet-isolation, test334-full-neon-silver, test333-neon-rainbow, test332-cover-panel-latency, test331-unlock-first-swipe, test330-launcher-motion-engine, test329-widget-label-motion-sync, test328-launcher-structure-and-layer, test327-launcher-focus-caption-latency, test326-launcher-caption-sync, test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
@@ -791,13 +791,25 @@ jobs:
           replace(p,"colorPreview = new View(this);\n        root.addView(colorPreview, new LinearLayout.LayoutParams(-1, dp(16)));","colorPreview = selectColor;")
           print("TEST262 shared picker installed in keyboard and all six application color entry paths")
           PY
+      - name: TEST345 landscape exact glyphs and independent restore timing
+        run: |
+          git diff --exit-code 0c8985ff0af06e8abcdd111c1714999a7bf65868 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          python3 - <<'PY345'
+          from pathlib import Path
+          s=Path('app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java').read_text()
+          assert all(x in s for x in ['LAND_HOME345=100L','LAND_DRAWER345=115L','LAND_HOT345=42L','LAND_COLD345=65L','if(!precise330&&!landscape345)','!node.equals(live)','completeGlyphs345','candidate345.glyphs345=glyphs','actual.getRotation()!=renderRotation345','fullRestoreMs345','cache326.size()>512'])
+          assert 'if(landscape345&&unsafeGlyph345)' in s
+          assert 'completeGlyphs345(mask,b.width(),b.height(),c.glyphs345)' in s
+          assert 'identity.equals(finalScene.identity())' in s and 'WalletQuiet335.active' in s
+          assert 'if(scene.partial340){panelCached340' in s
+          PY345
       - name: TEST344 adaptive launcher restore and event coalescing
         run: |
           git diff --exit-code 73d5f06e9d2502be7816a0b95f3d0bc72e151946 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
           python3 - <<'PY344'
           from pathlib import Path
           s=Path('app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java').read_text()
-          assert all(x in s for x in ['MOTION_HOME344=90L','MOTION_DRAWER344=110L','STABLE_HOT344=32L','STABLE_COLD344=65L','hotScene344','ready==scene.labels.size()','contentMotion344','coalesced344','applist_fast_recycler_view','applist_page_indicator','restoreMs344'])
+          assert all(x in s for x in ['MOTION_HOME344=65L','MOTION_DRAWER344=80L','STABLE_HOT344=24L','STABLE_COLD344=48L','hotScene344','ready==scene.labels.size()','contentMotion344','coalesced344','applist_fast_recycler_view','applist_page_indicator','restoreMs344'])
           assert 'if(settling342){coalesced344++;return;}' in s
           assert 'if(!identity.equals(settleIdentity342))' in s and 'at-settleAt342<settleGap344' in s
           assert 'startMotion342(e.getEventTime());refresh();' in s
@@ -1086,7 +1098,7 @@ jobs:
           assert 'worker330.execute' in h and 'h.post(()->finish330' in h
           assert 'identity.equals(finalScene.identity())' in h and 'buffer.close()' in h
           assert 'h.postDelayed(settle330,240)' in h and 'now<motionUntil329' in h
-          assert 'CACHE_LIMIT326=8*1024*1024' in h and 'offsets330.size()>512' in h
+          assert 'CACHE_LIMIT326=16*1024*1024' in h and 'offsets330.size()>512' in h
           assert 'if(!homeActive340&&!systemUi340(active))return blocked324("目前焦點非三星主畫面／SystemUI")' in h and '(!scene.partial340||!activePanel340)' in h and 'if(widgetBody(id,cls))return;' in h
           PY330
       - name: TEST329 launcher widget label and independent retry queue
@@ -1122,7 +1134,7 @@ jobs:
           assert 'clearMotion328()' in h and 'layerKeeps328++' in h
           assert 's.structural328' in h and 'firstPublish328' in h and 'scanMs328' in h
           assert 'e.getEventTime()' in h and 'if(widgetBody(id,cls))return;' in h
-          assert 'identity.equals(finalScene.identity())' in h and '650-(now-lastCapture)' in h
+          assert 'identity.equals(finalScene.identity())' in h and '450-(now-lastCapture)' in h
           PY328
       - name: TEST327 launcher focus recovery and event latency
         run: |
@@ -1148,8 +1160,8 @@ jobs:
           assert 'if(widgetBody(id,cls))return;' in h
           assert 'h.post(scanTask)' in h and 'postInvalidateOnAnimation()' in h
           assert 'if((!c.exact&&!c.compact)||ink.stream()' in h and 'profileKey330(scene,c)' in h
-          assert 'CACHE_LIMIT326=8*1024*1024' in h and 'clearCache326()' in h
-          assert 'identity.equals(finalScene.identity())' in h and '650-(now-lastCapture)' in h
+          assert 'CACHE_LIMIT326=16*1024*1024' in h and 'clearCache326()' in h
+          assert 'identity.equals(finalScene.identity())' in h and '450-(now-lastCapture)' in h
           PY326
       - name: TEST325 inactive edge taskbar and merged shade title
         run: |
@@ -1360,11 +1372,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-344.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-344.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='747' versionName='4.31-TEST344'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-345.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-345.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='748' versionName='4.31-TEST345'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-344.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-345.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -1379,7 +1391,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-344.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-345.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -1411,6 +1423,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-344
-          path: release/Fold8 Ultr七彩高級設定V431-344.apk
+          name: Fold8 Ultr七彩高級設定V431-345
+          path: release/Fold8 Ultr七彩高級設定V431-345.apk
           if-no-files-found: error
