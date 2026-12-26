@@ -625,7 +625,7 @@ final class PanelLiveColors {
  }
  private static final Set<String> FIXED_ICONS=new HashSet<>(Arrays.asList("Wifi","Bluetooth","ScreenCapture","ScreenRecorder","AirplaneMode","MobileData","Flashlight","QRScanner","Hotspot","BatteryMode","RotationLock","Location","Translator","SecureFolder","Nfc","ShareLive","MultiControl","UiModeNight","SoundMode","AllShareCast","LifestyleMode","Aux_Brightness","Aux_Volume","Aux_PlayMusicNote","Aux_MediaOutput","Aux_NearbyDevices","Aux_DeviceControl"));
  private static final Set<String> FIXED_GRID=new HashSet<>(Arrays.asList("ScreenCapture","ScreenRecorder","AirplaneMode","MobileData","Flashlight","QRScanner","Hotspot","BatteryMode","Location","Translator","SecureFolder","Nfc","MultiControl"));
- private static final Set<String> STATIC_GRID_270=new HashSet<>(Arrays.asList("ScreenCapture","AirplaneMode","QRScanner","Location","Translator","SecureFolder","Nfc","MultiControl","WindowsLink","custom(com.openai.chatgpt/com.openai.feature.voice.impl.quicktile.QuickTileService)","custom(com.samsung.android.voc/.diagnosis.service.DiagnosticsTileService)"));
+ private static final Set<String> STATIC_GRID_270=new HashSet<>(Arrays.asList("ScreenCapture","AirplaneMode","QRScanner","Hotspot","BatteryMode","Location","Translator","SecureFolder","Nfc","MultiControl","WindowsLink","custom(com.openai.chatgpt/com.openai.feature.voice.impl.quicktile.QuickTileService)","custom(com.samsung.android.voc/.diagnosis.service.DiagnosticsTileService)"));
  private static boolean staticGrid270(String id){return id.startsWith("grid:TileIcon: ")&&STATIC_GRID_270.contains(id.substring(15));}
  private static boolean diskGrid270(String id){return staticGrid270(id)||id.equals("grid:TileIcon: DesktopMode")||id.equals("grid:TileIcon: RotationLock")||id.equals("grid:TileIcon: ShareLive")||id.equals("grid:TileIcon: Flashlight")||id.equals("grid:TileIcon: custom(tw.rainbow.crystaltorch/.RainbowTorchTileService)");}
  private static boolean fixedShape(String id){return Arrays.asList("TileIcon: BatteryMode","TileIcon: AllShareCast","TileIcon: LifestyleMode","TileIcon: Aux_NearbyDevices","TileIcon: Aux_DeviceControl").contains(id);}
@@ -890,8 +890,47 @@ final class PanelLiveColors {
   }
   if(p!=null)p.recycle();return "";
  }
+ private int fixedLabelRestore358,fixedLabelMiss358,batteryClipRestore358;
+ private static boolean fixedTile358(String id){return "TileIcon: Hotspot".equals(id)||"TileIcon: BatteryMode".equals(id);}
+ private static String fixedTileDescription358(String id,String desc){
+  if(fixedTile358(id))return id;
+  if("行動無線基地台".equals(desc)||"Mobile Hotspot".equals(desc)||"Mobile hotspot".equals(desc))return "TileIcon: Hotspot";
+  if("省電模式".equals(desc)||"Power saving".equals(desc)||"Power saving mode".equals(desc))return "TileIcon: BatteryMode";
+  return "";
+ }
+ private String fixedGridChild358(AccessibilityNodeInfo node,Rect label,int depth){
+  if(depth>2||!sys(node)||node.isPassword()||privateBranch(id(node),String.valueOf(node.getClassName())))return "";
+  String role=id(node);
+  if(fixedTile358(role)){
+   Rect b=new Rect();node.getBoundsInScreen(b);
+   if(b.width()>=dp(12)&&Math.abs(b.centerX()-label.centerX())<=dp(14)&&label.top>=b.bottom-dp(2)&&label.top<=b.bottom+dp(28))
+    return "fixed358:"+role+":"+(node.isChecked()?"1":"0")+(node.isSelected()?"1":"0")+(node.isEnabled()?"1":"0");
+  }
+  String found="";
+  for(int i=0;i<Math.min(node.getChildCount(),12);i++){
+   AccessibilityNodeInfo child=node.getChild(i);if(child==null)continue;
+   try{String v=fixedGridChild358(child,label,depth+1);if(!v.isEmpty()){if(!found.isEmpty()&&!found.equals(v))return "";found=v;}}finally{child.recycle();}
+  }
+  return found;
+ }
+ private String fixedGridParent358(AccessibilityNodeInfo node,Rect label){
+  AccessibilityNodeInfo p=node.getParent();
+  for(int depth=0;depth<3&&p!=null;depth++){
+   AccessibilityNodeInfo next=null;
+   try{
+    Rect b=new Rect();p.getBoundsInScreen(b);
+    if(!sys(p)||p.isPassword()||privateBranch(id(p),String.valueOf(p.getClassName()))||!b.contains(label)||b.width()>dp(110)||b.height()>dp(150))return "";
+    String role=fixedTileDescription358(id(p),String.valueOf(p.getContentDescription()));
+    if(!role.isEmpty())return "fixed358:"+role+":"+(p.isChecked()?"1":"0")+(p.isSelected()?"1":"0")+(p.isEnabled()?"1":"0");
+    String child=fixedGridChild358(p,label,0);if(!child.isEmpty())return child;
+    next=p.getParent();
+   }finally{p.recycle();}p=next;
+  }
+  if(p!=null)p.recycle();return "";
+ }
  private String gridParent277(AccessibilityNodeInfo node,Rect label){
-  String secure=secureParent271(node,label);return secure.isEmpty()?translatorParent277(node,label):secure;
+  String secure=secureParent271(node,label);if(!secure.isEmpty())return secure;
+  String translator=translatorParent277(node,label);return translator.isEmpty()?fixedGridParent358(node,label):translator;
  }
  private void resolveGridLabels(Scan s){
   for(Slot label:s.gridLabels){
@@ -903,13 +942,32 @@ final class PanelLiveColors {
     if(Arrays.asList("TileIcon: Wifi","TileIcon: Bluetooth","TileIcon: UiModeNight","TileIcon: SoundMode","TileIcon: AllShareCast","TileIcon: LifestyleMode").contains(tile.id))continue;
     int d=dx+Math.abs(gap);if(d<distance){distance=d;best=tile;}
    }
+   boolean fixedParent358=label.state.startsWith("fixed358:");
+   if(fixedParent358){
+    String info=label.state.substring("fixed358:".length());int split=info.lastIndexOf(':');
+    String role=split>0?info.substring(0,split):"";
+    if(!fixedTile358(role)||best!=null&&!best.id.equals(role))continue;
+    if(best==null||best.bounds.height()<best.bounds.width()*.82f){
+     Target probe=nativeTarget("grid:"+role,r,0,true);
+     probe.tileKey=nativeKey("grid:"+role+":"+info.substring(split+1)+":"+label.id,r);
+     Ink ink=nativeDisplayEnabled()?cachedInk(probe):null;
+     // Only a complete, same-size previously verified label. No new samples
+     // when the icon is no longer a reliable full anchor.
+     if(ink==null){fixedLabelMiss358++;continue;}
+     if(s.headerBottom>0&&r.top<s.headerBottom||s.privateBounds.stream().anyMatch(b->Rect.intersects(b,r)))continue;
+     if(s.tileIcons.stream().anyMatch(b->Rect.intersects(b.bounds,r))||s.targets.stream().anyMatch(t->t.icon==0&&Rect.intersects(t.box,r)))continue;
+     if(s.targets.size()>=96)continue;
+     probe.mask=ink.bitmap;s.targets.add(probe);s.candidates++;fixedLabelRestore358++;
+     decision(s,label.id,"View",r,"TEST358 同快捷鍵完整文字備援 "+role);continue;
+    }
+   }
    boolean translator=label.state.startsWith("translator:");
     if(translator){
      Target probe=nativeTarget("grid:TileIcon: Translator",r,0,true);probe.tileKey=nativeKey("grid:TileIcon: Translator:"+label.state.substring(11)+":"+label.id,r);
      Ink verified=cachedInk(probe);if(verified!=null){best=new Slot("TileIcon: Translator","",r,label.state.substring(11));translatorRecovered277++;}
      else if(best==null||!best.id.equals("TileIcon: Translator")){best=new Slot("TileIcon: Translator","",r,label.state.substring(11));translatorRecovered277++;}
     }
-    boolean recoveredParent=!translator&&!label.state.isEmpty()&&label.id.equals("label_group")&&(best==null||best.id.equals("TileIcon: SecureFolder")&&best.bounds.height()<best.bounds.width()*.82f);
+    boolean recoveredParent=!fixedParent358&&!translator&&!label.state.isEmpty()&&label.id.equals("label_group")&&(best==null||best.id.equals("TileIcon: SecureFolder")&&best.bounds.height()<best.bounds.width()*.82f);
    if(recoveredParent)secureClip274++;
    if(recoveredParent){
     // Use verified semantic association only; no inferred icon placement or tile index.
@@ -1978,6 +2036,23 @@ final class PanelLiveColors {
   if(maxX-minX<3||maxY-minY<3||icon&&(Math.abs((minX+maxX)*.5f-w*.5f)>w*.25f||Math.abs((minY+maxY)*.5f-h*.5f)>h*.25f))return null;
   return Bitmap.createBitmap(out,w,h,Bitmap.Config.ARGB_8888);
  }
+ private boolean batteryClip358(Scan s,Slot slot,boolean top,boolean bottom){
+  if(!"TileIcon: BatteryMode".equals(slot.id)||top==bottom)return false;
+  Rect b=slot.bounds;int width=b.width();
+  if(width<dp(34)||b.height()<width*.45f||b.height()>=width*.82f)return false;
+  // The visible edge must be a known panel/header edge. A second current
+  // tile in the same row must corroborate the original square's anchor.
+  if(top&&(s.headerBottom<=0||Math.abs(b.top-s.headerBottom)>dp(8)))return false;
+  if(bottom&&Math.abs(b.bottom-s.panelBottom275)>dp(12))return false;
+  for(Slot other:s.tileIcons){
+   if(other==slot||!other.id.startsWith("TileIcon: ")||other.id.startsWith("TileIcon: Aux_"))continue;
+   Rect q=other.bounds;int dx=Math.abs(q.centerX()-b.centerX());
+   if(dx<width||dx>width*4||Math.abs(q.width()-width)>2)continue;
+   if(top&&Math.abs(q.bottom-b.bottom)<=2&&(Math.abs(q.top-b.top)<=2||Math.abs(q.height()-width)<=2))return true;
+   if(bottom&&Math.abs(q.top-b.top)<=2&&(Math.abs(q.bottom-b.bottom)<=2||Math.abs(q.height()-width)<=2))return true;
+  }
+  return false;
+ }
  private void addNativeIcons(Scan s){
    if(!nativeDisplayEnabled()||!s.quick||prefs.getInt(ICON+"mode",0)==0)return;
    for(Slot slot:s.tileIcons){
@@ -1987,7 +2062,8 @@ final class PanelLiveColors {
     boolean partial=slot.id.startsWith("TileIcon: ")&&!slot.id.startsWith("TileIcon: Aux_")&&raw.height()>=raw.width()*.28f&&raw.height()<raw.width()*.82f;
     boolean recover=partial&&(s.headerBottom>0&&raw.top<=s.headerBottom+dp(8)||s.headerBottom==0&&raw.top<=s.panelTop275+dp(40));
     boolean recoverBottom=partial&&!recover&&raw.bottom>=s.panelBottom275-dp(12);
-      if(recover||recoverBottom){partialIcon290++;continue;} // no guessed full icon geometry during clipping
+      boolean batterySafe358=batteryClip358(s,slot,recover,recoverBottom);
+      if(recover||recoverBottom){if(!batterySafe358){partialIcon290++;continue;}} // no guessed full icon geometry during clipping
      if(!recover&&!recoverBottom&&(raw.width()<raw.height()*.82f||raw.height()<raw.width()*.82f)){clippedRejected++;continue;}
     Slot source=slot;if(recover||recoverBottom){Rect full=new Rect(raw);if(recover)full.top=full.bottom-full.width();else full.bottom=full.top+full.width();source=new Slot(slot.id,slot.caption,full,slot.state);}
      Rect inkBox=tileInkBounds(source);
@@ -2009,6 +2085,14 @@ final class PanelLiveColors {
        }
        decision(s,slot.id,"View",inkBox,t.bundled?"內建原廠完整輪廓":"原廠全輪廓優先");
       }else{Ink cached=cachedInk(t);if(cached!=null)t.mask=cached.bitmap;}
+     if(batterySafe358){
+      if(t.mask==null)continue;
+      // Clip to the observed visible portion. Never paint above the header or
+      // below the actual tile. No cropped frame is eligible for learning.
+      t.clipTop=Math.max(raw.top,t.clipTop);t.clipBottom=Math.min(raw.bottom,t.clipBottom);
+      if(Math.max(t.clipTop,t.box.top)>=Math.min(t.clipBottom,t.box.bottom))continue;
+      batteryClipRestore358++;
+     }
      s.targets.add(t);s.iconCandidates++;if(customTile(slot.id))s.customIcons++;
    }
  }
@@ -2135,7 +2219,7 @@ final class PanelLiveColors {
      history.remove(profile);history.put(profile,record);historyScores.put(profile,score);
      while(history.size()>24){String first=history.keySet().iterator().next();history.remove(first);historyScores.remove(first);}
     }
-    mediaDrawn274+=(int)targets.stream().filter(t->(t.maskId.startsWith("media274:")||t.maskId.startsWith("media275:"))&&t.mask!=null).count();modeDrawn272+=(int)targets.stream().filter(t->modeRole271(t.maskId)&&t.mask!=null).count();long bundledNow=targets.stream().filter(t->t.bundled).count();bundledDraws+=bundledNow;StringBuilder combined=new StringBuilder("TEST320｜最近掃描（不含通知內容）\n鎖屏跑馬燈：限定三組2秒完整穩定／其餘6秒／緊邊完整輪廓／已確認移動保留原廠；解鎖輪廓 520/650/780/1050ms／驗證靜止1500ms／跑馬燈掃描175ms／取樣間隔350ms／位移上限32px\n第三方圖標候選：").append(customIcons).append("｜第三方文字候選：").append(customLabels).append("\n內建完整圖標：").append(bundledNow).append("｜累計繪製：").append(bundledDraws).append("\n本機輪廓還原：").append(diskHits).append("｜本機輪廓保存：").append(diskWrites).append("｜跨屏相容輪廓：").append(sharedHits).append("\n通知輪廓命中：").append(footerHits).append("｜通知局部取樣：").append(footerSaved).append("｜TEST318 底部兩鍵輪廓增益：").append(footerEnhanced318).append("｜TEST320 內屏及解鎖外屏方向獨立輪廓／舊輪廓暫用／新取樣：").append(footerExactHits319).append("/").append(footerLegacyHits319).append("/").append(footerFresh319).append("｜手電筒跑馬燈保守退回：").append(marqueeDeferred).append("｜跑馬燈現場字元：").append(marqueeLive271).append("｜安全資料夾輪廓命中：").append(secureRecovered271).append("｜模式獨立輪廓候選：").append(modeNative271).append("｜模式舊輪廓還原：").append(modeRestored272).append("｜模式新取樣：").append(modeSampled272).append("｜模式有效繪製：").append(modeDrawn272).append("｜跑馬燈可見片段：").append(marqueePartial272).append("\n方向／鎖屏重建：").append(rebuilt273).append("｜顯示設定重建：").append(configurationResets291).append("｜顯示設定：").append(appearance291).append("｜方向相容輪廓：").append(directionHits273).append("｜混合面板安全候選掃描：").append(mixedSamples273).append("｜裁切輪廓復用：").append(recoveredClips).append("\n半截輪廓拒絕：").append(partialRejected).append("｜滑動裁切：").append(clippedRejected).append("｜過期座標拒絕：").append(movedRejected).append("\nTEST285 橫向無通知候選：").append(wideFooter274).append("｜安全資料夾裁切復用候選：").append(secureClip274).append("｜媒體按鍵候選：").append(mediaCandidates274).append("｜媒體有效繪製：").append(mediaDrawn274).append("｜跑馬燈補查：").append(movingRetry274).append("\n跑馬燈即時定位（手電筒／Smart View／SmartThings）：").append(Arrays.toString(movingLive274)).append("／候選：").append(Arrays.toString(movingSeen274)).append("\nTEST285 即時跑馬像素：").append(marqueePixels275).append("｜拒絕：").append(marqueeReject275).append("｜穩定雙幀：").append(stableMarquee276).append("｜移動保留原廠：").append(movingDeferred276).append("｜移動追蹤命中：").append(movingAccepted280).append("｜移動輪廓未確認：").append(movingUnverified280).append("｜鎖屏無字元座標：").append(lockedNoCoordinates280).append("｜分項即時繪製：").append(Arrays.toString(liveDraw281)).append("｜分項定格學習：").append(Arrays.toString(learned281)).append("｜分項不完整定格拒絕：").append(Arrays.toString(learnReject292)).append("｜取樣間隔限制：").append(captureInterval292).append("｜其他取樣失敗：").append(captureOther292).append("｜TEST298 分項新幀：").append(Arrays.toString(freshRole298)).append("｜超過前幀有效時間：").append(Arrays.toString(gapRole298)).append("｜最長取樣間隔ms：").append(Arrays.toString(maxGap298)).append("｜連續同向確認：").append(Arrays.toString(consistentRole298)).append("｜系統間隔退避：").append(intervalBackoff298).append("｜TEST299 學習拒絕（輪廓／邊緣／字寬）：").append(Arrays.toString(learnFitReason299)).append("｜已確認移動不套定格：").append(Arrays.toString(movingFamilyRejected299)).append("｜TEST300 完整字寬抽查：").append(Arrays.toString(fitChecked300)).append("｜完整符合：").append(Arrays.toString(fitPassed300)).append("｜抽查拒絕原因（輪廓／邊緣／字寬）：").append(Arrays.toString(fitFailed300)).append("｜位移比對次數／最長ms：").append(matchCount300).append("/").append(matchMaxMs300).append("｜TEST301 字寬可容納：").append(Arrays.toString(fitAdvance301)).append("｜輪廓寬吻合：").append(Arrays.toString(fitOutline301)).append("｜實際碰邊：").append(Arrays.toString(fitEdge301)).append("｜分項實測：").append(Arrays.toString(fitDetail301)).append("｜TEST302 分項最長穩定ms：").append(Arrays.toString(stableLongest302)).append("｜緊邊完整學習：").append(Arrays.toString(tightFit302)).append("｜副標同屏同尺寸跨方向命中：").append(subtitleDirection302).append("｜TEST303 手電筒快速鎖屏／快速取樣：").append(torchFastLock303).append('/').append(torchFastSample303).append("｜內屏灰色副標成功／拒絕：").append(subtitleGray303).append('/').append(subtitleGrayReject303).append("｜TEST304 首幀快取（解鎖／鎖屏）：").append(Arrays.toString(firstUnlocked304)).append("/").append(Arrays.toString(firstLocked304)).append("｜TEST305 解鎖磁碟首幀／首掃未命中：").append(Arrays.toString(firstDisk305)).append("/").append(Arrays.toString(firstMiss305)).append("｜TEST306 內屏滑動首幀快取：").append(Arrays.toString(scrollBridge306)).append("｜80ms事件排程：").append(fastScroll306).append("｜TEST307 外屏橫向首幀／短期學習：").append(Arrays.toString(coverBridge307)).append("/").append(Arrays.toString(coverLearn307)).append("｜外屏橫向80ms事件：").append(coverFast307).append("｜TEST308 三組提早完整學習／連續保留：").append(Arrays.toString(earlyLearn308)).append("/").append(Arrays.toString(smoothHold308)).append("｜TEST309 大字移動／暫停連續繪製：").append(Arrays.toString(movingHold309)).append("/").append(Arrays.toString(pauseHold309)).append("｜鎖屏移動無可靠座標保留原廠：").append(Arrays.toString(lockMovingWhite309)).append("｜通知取樣讓位／使用：").append(footerDeferred301).append("/").append(footerSlots301).append("｜取樣期限排程：").append(deadlineScheduled301).append("｜分項鎖屏定格估計：").append(Arrays.toString(lockRestored281)).append("｜定格快取：").append(settled281.size()).append("｜鎖屏分項候選：").append(Arrays.toString(lockCandidates282)).append("｜鎖屏分項無定格快取：").append(Arrays.toString(lockMiss282)).append("｜SmartThings裁切補救：").append(edgeAccepted282[2]).append("｜新鮮首幀：").append(freshFirst283).append("｜新鮮未配對：").append(freshUnmatched283).append("｜同屏同尺寸備援：").append(lockFamily283).append("｜鎖屏等待或過期：").append(lockWaiting283).append("｜鎖屏完整字形拒絕：").append(lockFitRejected288).append("｜鎖屏拒絕原因（輪廓／邊緣／字寬）：").append(Arrays.toString(lockFitReason290)).append("｜快捷鍵殘片拒絕：").append(gridFragment290).append("｜圖文交疊拒絕：").append(gridOverlap290).append("｜滑動暫停文字：").append(gridScroll290).append("｜裁切圖標保留原廠：").append(partialIcon290).append("｜鎖屏等待未滿：").append(lockWaitOnly284).append("｜快取過期：").append(lockExpired284).append("｜分項最長連續等待ms：").append(Arrays.toString(lockLongest284)).append("｜等待中斷重算：").append(lockTimerRestart284).append("｜捲動重新核對：").append(scrollRechecks284).append("｜分項本機定格保存：").append(Arrays.toString(diskSettledSaved285)).append("｜分項本機定格還原：").append(Arrays.toString(diskSettledRestored285)).append("｜分項學習尺寸：").append(Arrays.toString(learnedSize285)).append("｜分項鎖屏尺寸：").append(Arrays.toString(lockedSize285)).append("｜通知媒體繪製：").append(mediaNotice277).append("｜固定副標籤候選：").append(cardCaption278).append("｜媒體卡片候選：").append(cardMedia278).append("｜通知無媒體節點：").append(noticeWithoutMedia278).append("｜翻譯標籤語意還原：").append(translatorRecovered277).append("｜媒體現場輪廓：").append(mediaPixel275).append("｜安全資料夾行備援：").append(secureLine275).append("｜底部裁切候選：").append(bottomClip275).append("\nTEST310 獨立標題命中／拒絕：").append(Arrays.toString(independentDraw310)).append("/").append(Arrays.toString(independentReject310)).append("｜旋轉圖標狀態穩定等待：").append(rotationDeferred310).append("｜TEST312 原廠完整透明輪廓／獨立透明標題：").append(Arrays.toString(nativeCaption312)).append("/").append(Arrays.toString(transparentCaption312)).append("｜TEST313 驗證輪廓／保留原廠：").append(Arrays.toString(nativeOnly313)).append("/").append(Arrays.toString(originalOnly313)).append("｜TEST314 解鎖1500ms保留／同形續接／拒絕：").append(Arrays.toString(captionHold314)).append("/").append(Arrays.toString(captionRenew314)).append("/").append(Arrays.toString(captionDrop314)).append("｜TEST315 首幀原廠快取／現場同形／不相符或過期：").append(Arrays.toString(captionFirst315)).append("/").append(Arrays.toString(captionMatch315)).append("/").append(Arrays.toString(captionMismatch315)).append("｜TEST316 同步首幀／滑動重新定位／未命中／不符禁止：").append(Arrays.toString(captionFirst316)).append("/").append(Arrays.toString(captionScroll316)).append("/").append(Arrays.toString(captionMiss316)).append("/").append(Arrays.toString(captionVetoCount316)).append("｜無矩形底色／無自繪標題／鎖屏不取樣").append('\n').append(record);
+    mediaDrawn274+=(int)targets.stream().filter(t->(t.maskId.startsWith("media274:")||t.maskId.startsWith("media275:"))&&t.mask!=null).count();modeDrawn272+=(int)targets.stream().filter(t->modeRole271(t.maskId)&&t.mask!=null).count();long bundledNow=targets.stream().filter(t->t.bundled).count();bundledDraws+=bundledNow;StringBuilder combined=new StringBuilder("TEST358｜基地台／省電模式獨立輪廓｜文字恢復／缺少完整輪廓／省電裁切恢復：").append(fixedLabelRestore358).append("/").append(fixedLabelMiss358).append("/").append(batteryClipRestore358).append("\nTEST320｜最近掃描（不含通知內容）\n鎖屏跑馬燈：限定三組2秒完整穩定／其餘6秒／緊邊完整輪廓／已確認移動保留原廠；解鎖輪廓 520/650/780/1050ms／驗證靜止1500ms／跑馬燈掃描175ms／取樣間隔350ms／位移上限32px\n第三方圖標候選：").append(customIcons).append("｜第三方文字候選：").append(customLabels).append("\n內建完整圖標：").append(bundledNow).append("｜累計繪製：").append(bundledDraws).append("\n本機輪廓還原：").append(diskHits).append("｜本機輪廓保存：").append(diskWrites).append("｜跨屏相容輪廓：").append(sharedHits).append("\n通知輪廓命中：").append(footerHits).append("｜通知局部取樣：").append(footerSaved).append("｜TEST318 底部兩鍵輪廓增益：").append(footerEnhanced318).append("｜TEST320 內屏及解鎖外屏方向獨立輪廓／舊輪廓暫用／新取樣：").append(footerExactHits319).append("/").append(footerLegacyHits319).append("/").append(footerFresh319).append("｜手電筒跑馬燈保守退回：").append(marqueeDeferred).append("｜跑馬燈現場字元：").append(marqueeLive271).append("｜安全資料夾輪廓命中：").append(secureRecovered271).append("｜模式獨立輪廓候選：").append(modeNative271).append("｜模式舊輪廓還原：").append(modeRestored272).append("｜模式新取樣：").append(modeSampled272).append("｜模式有效繪製：").append(modeDrawn272).append("｜跑馬燈可見片段：").append(marqueePartial272).append("\n方向／鎖屏重建：").append(rebuilt273).append("｜顯示設定重建：").append(configurationResets291).append("｜顯示設定：").append(appearance291).append("｜方向相容輪廓：").append(directionHits273).append("｜混合面板安全候選掃描：").append(mixedSamples273).append("｜裁切輪廓復用：").append(recoveredClips).append("\n半截輪廓拒絕：").append(partialRejected).append("｜滑動裁切：").append(clippedRejected).append("｜過期座標拒絕：").append(movedRejected).append("\nTEST285 橫向無通知候選：").append(wideFooter274).append("｜安全資料夾裁切復用候選：").append(secureClip274).append("｜媒體按鍵候選：").append(mediaCandidates274).append("｜媒體有效繪製：").append(mediaDrawn274).append("｜跑馬燈補查：").append(movingRetry274).append("\n跑馬燈即時定位（手電筒／Smart View／SmartThings）：").append(Arrays.toString(movingLive274)).append("／候選：").append(Arrays.toString(movingSeen274)).append("\nTEST285 即時跑馬像素：").append(marqueePixels275).append("｜拒絕：").append(marqueeReject275).append("｜穩定雙幀：").append(stableMarquee276).append("｜移動保留原廠：").append(movingDeferred276).append("｜移動追蹤命中：").append(movingAccepted280).append("｜移動輪廓未確認：").append(movingUnverified280).append("｜鎖屏無字元座標：").append(lockedNoCoordinates280).append("｜分項即時繪製：").append(Arrays.toString(liveDraw281)).append("｜分項定格學習：").append(Arrays.toString(learned281)).append("｜分項不完整定格拒絕：").append(Arrays.toString(learnReject292)).append("｜取樣間隔限制：").append(captureInterval292).append("｜其他取樣失敗：").append(captureOther292).append("｜TEST298 分項新幀：").append(Arrays.toString(freshRole298)).append("｜超過前幀有效時間：").append(Arrays.toString(gapRole298)).append("｜最長取樣間隔ms：").append(Arrays.toString(maxGap298)).append("｜連續同向確認：").append(Arrays.toString(consistentRole298)).append("｜系統間隔退避：").append(intervalBackoff298).append("｜TEST299 學習拒絕（輪廓／邊緣／字寬）：").append(Arrays.toString(learnFitReason299)).append("｜已確認移動不套定格：").append(Arrays.toString(movingFamilyRejected299)).append("｜TEST300 完整字寬抽查：").append(Arrays.toString(fitChecked300)).append("｜完整符合：").append(Arrays.toString(fitPassed300)).append("｜抽查拒絕原因（輪廓／邊緣／字寬）：").append(Arrays.toString(fitFailed300)).append("｜位移比對次數／最長ms：").append(matchCount300).append("/").append(matchMaxMs300).append("｜TEST301 字寬可容納：").append(Arrays.toString(fitAdvance301)).append("｜輪廓寬吻合：").append(Arrays.toString(fitOutline301)).append("｜實際碰邊：").append(Arrays.toString(fitEdge301)).append("｜分項實測：").append(Arrays.toString(fitDetail301)).append("｜TEST302 分項最長穩定ms：").append(Arrays.toString(stableLongest302)).append("｜緊邊完整學習：").append(Arrays.toString(tightFit302)).append("｜副標同屏同尺寸跨方向命中：").append(subtitleDirection302).append("｜TEST303 手電筒快速鎖屏／快速取樣：").append(torchFastLock303).append('/').append(torchFastSample303).append("｜內屏灰色副標成功／拒絕：").append(subtitleGray303).append('/').append(subtitleGrayReject303).append("｜TEST304 首幀快取（解鎖／鎖屏）：").append(Arrays.toString(firstUnlocked304)).append("/").append(Arrays.toString(firstLocked304)).append("｜TEST305 解鎖磁碟首幀／首掃未命中：").append(Arrays.toString(firstDisk305)).append("/").append(Arrays.toString(firstMiss305)).append("｜TEST306 內屏滑動首幀快取：").append(Arrays.toString(scrollBridge306)).append("｜80ms事件排程：").append(fastScroll306).append("｜TEST307 外屏橫向首幀／短期學習：").append(Arrays.toString(coverBridge307)).append("/").append(Arrays.toString(coverLearn307)).append("｜外屏橫向80ms事件：").append(coverFast307).append("｜TEST308 三組提早完整學習／連續保留：").append(Arrays.toString(earlyLearn308)).append("/").append(Arrays.toString(smoothHold308)).append("｜TEST309 大字移動／暫停連續繪製：").append(Arrays.toString(movingHold309)).append("/").append(Arrays.toString(pauseHold309)).append("｜鎖屏移動無可靠座標保留原廠：").append(Arrays.toString(lockMovingWhite309)).append("｜通知取樣讓位／使用：").append(footerDeferred301).append("/").append(footerSlots301).append("｜取樣期限排程：").append(deadlineScheduled301).append("｜分項鎖屏定格估計：").append(Arrays.toString(lockRestored281)).append("｜定格快取：").append(settled281.size()).append("｜鎖屏分項候選：").append(Arrays.toString(lockCandidates282)).append("｜鎖屏分項無定格快取：").append(Arrays.toString(lockMiss282)).append("｜SmartThings裁切補救：").append(edgeAccepted282[2]).append("｜新鮮首幀：").append(freshFirst283).append("｜新鮮未配對：").append(freshUnmatched283).append("｜同屏同尺寸備援：").append(lockFamily283).append("｜鎖屏等待或過期：").append(lockWaiting283).append("｜鎖屏完整字形拒絕：").append(lockFitRejected288).append("｜鎖屏拒絕原因（輪廓／邊緣／字寬）：").append(Arrays.toString(lockFitReason290)).append("｜快捷鍵殘片拒絕：").append(gridFragment290).append("｜圖文交疊拒絕：").append(gridOverlap290).append("｜滑動暫停文字：").append(gridScroll290).append("｜裁切圖標保留原廠：").append(partialIcon290).append("｜鎖屏等待未滿：").append(lockWaitOnly284).append("｜快取過期：").append(lockExpired284).append("｜分項最長連續等待ms：").append(Arrays.toString(lockLongest284)).append("｜等待中斷重算：").append(lockTimerRestart284).append("｜捲動重新核對：").append(scrollRechecks284).append("｜分項本機定格保存：").append(Arrays.toString(diskSettledSaved285)).append("｜分項本機定格還原：").append(Arrays.toString(diskSettledRestored285)).append("｜分項學習尺寸：").append(Arrays.toString(learnedSize285)).append("｜分項鎖屏尺寸：").append(Arrays.toString(lockedSize285)).append("｜通知媒體繪製：").append(mediaNotice277).append("｜固定副標籤候選：").append(cardCaption278).append("｜媒體卡片候選：").append(cardMedia278).append("｜通知無媒體節點：").append(noticeWithoutMedia278).append("｜翻譯標籤語意還原：").append(translatorRecovered277).append("｜媒體現場輪廓：").append(mediaPixel275).append("｜安全資料夾行備援：").append(secureLine275).append("｜底部裁切候選：").append(bottomClip275).append("\nTEST310 獨立標題命中／拒絕：").append(Arrays.toString(independentDraw310)).append("/").append(Arrays.toString(independentReject310)).append("｜旋轉圖標狀態穩定等待：").append(rotationDeferred310).append("｜TEST312 原廠完整透明輪廓／獨立透明標題：").append(Arrays.toString(nativeCaption312)).append("/").append(Arrays.toString(transparentCaption312)).append("｜TEST313 驗證輪廓／保留原廠：").append(Arrays.toString(nativeOnly313)).append("/").append(Arrays.toString(originalOnly313)).append("｜TEST314 解鎖1500ms保留／同形續接／拒絕：").append(Arrays.toString(captionHold314)).append("/").append(Arrays.toString(captionRenew314)).append("/").append(Arrays.toString(captionDrop314)).append("｜TEST315 首幀原廠快取／現場同形／不相符或過期：").append(Arrays.toString(captionFirst315)).append("/").append(Arrays.toString(captionMatch315)).append("/").append(Arrays.toString(captionMismatch315)).append("｜TEST316 同步首幀／滑動重新定位／未命中／不符禁止：").append(Arrays.toString(captionFirst316)).append("/").append(Arrays.toString(captionScroll316)).append("/").append(Arrays.toString(captionMiss316)).append("/").append(Arrays.toString(captionVetoCount316)).append("｜無矩形底色／無自繪標題／鎖屏不取樣").append('\n').append(record);
     lastPanelStats289=combined.substring(0,combined.length()-record.length()-1);
      for(Map.Entry<String,String> entry:history.entrySet())if(!entry.getKey().equals(profile)||!entry.getValue().equals(record))combined.append("\n\n保留較完整紀錄：\n").append(entry.getValue());
     report=combined.toString()+"\nTEST332 外屏橫向快速定位／取樣期限／空白掃描："+coverFastScans332+"/"+coverDeadline332+"/"+coverEmpty332+"｜上次掃描 ms："+coverScanMs332+"｜滑動事件至提交 ms："+coverPublishMs332+"｜固定輪廓重用："+coverCached332+"\nTEST335 解鎖滑動重新定位："+motionScans335+"｜掃描 ms："+motionScanMs335+"｜有效目標提交 ms："+motionPublish335+"｜固定取樣未取消："+staticCaptureKeep335+"\nTEST338 外屏鎖屏通知底部同方向輪廓命中／未命中："+footerCoverHits338+"/"+footerCoverMiss338;
