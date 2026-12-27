@@ -1,4 +1,4 @@
-name: V4.31 TEST365 邊框設定精簡與完整色盤＋七彩注音 TEST47 整合
+name: V4.31 TEST366 邊框模式及色盤整合＋七彩注音 TEST47 整合
 on:
   push:
     branches: [test335-panel-wallet-isolation, test334-full-neon-silver, test333-neon-rainbow, test332-cover-panel-latency, test331-unlock-first-swipe, test330-launcher-motion-engine, test329-widget-label-motion-sync, test328-launcher-structure-and-layer, test327-launcher-focus-caption-latency, test326-launcher-caption-sync, test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
@@ -1381,6 +1381,97 @@ jobs:
           p.write_text(s,encoding="utf-8")
           print("TEST365: unified mode selector, mode-specific motion controls, full 36-color picker retained")
           PY365
+      - name: TEST366 separate display mode from palette without changing rendering
+        run: |
+          python3 - <<'PY366'
+          from pathlib import Path
+          p=Path("app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java")
+          s=p.read_text(encoding="utf-8")
+          def change(old,new):
+              global s
+              assert s.count(old)==1,(old,s.count(old))
+              s=s.replace(old,new)
+          start=s.index(' TextView colorTitle=new TextView(this);')
+          end=s.index(' int legacyStart365=root.getChildCount();',start)
+          s=s[:start]+''' TextView colorTitle=new TextView(this);colorTitle.setText("邊框色彩：顯示模式");colorTitle.setTextSize(18);root.addView(colorTitle);
+           buildEdgeSelectors366();
+           addEdgeGradientSettings();
+          '''+s[end:]
+          start=s.index(' private void updateEdgeControls365(){')
+          end=s.index('\n private void checkbox(',start)
+          s=s[:start]+''' private Spinner edgeMode366,edgePalette366;
+           private int shownMode366=-1;
+           private boolean syncing366=false;
+           private final java.util.ArrayList<View> fixedColor366=new java.util.ArrayList<>(),customColors366=new java.util.ArrayList<>();
+           private static final String[] DYNAMIC366={"七彩","原版八色流動","七彩螢光","七彩銀光","黃金","冰藍","鈦銀","粉藍","跟隨狀態列七色","自訂多色（2～5 色）","自訂三色","原版沿邊螢光","原版沿邊銀光"};
+           private static final int[] DYNAMIC_MODE366={-3,-1,-3,-3,-3,-3,-3,-3,-3,-2,-3,-4,-5};
+           private static final int[] DYNAMIC_PALETTE366={0,0,7,8,1,2,3,4,6,0,5,0,0};
+           private static final String[] FIXED366={"七彩","七彩螢光","七彩銀光","黃金","冰藍","鈦銀","粉藍","跟隨狀態列七色","自訂三色"};
+           private static final int[] FIXED_PALETTE366={0,7,8,1,2,3,4,6,5};
+           private static final String[] SINGLE366={"自訂色盤","紅色","橘色","黃色","綠色","青色","藍色","紫色","白色"};
+           private int mode366(){int m=p.getInt("mode",-1);return m>=0?2:m==-3?Math.max(0,Math.min(2,p.getInt("fx_mode",0))):0;}
+           private int palette366(){
+            int m=p.getInt("mode",-1),kind=mode366(),fx=p.getInt("fx_palette",0);
+            if(kind==2)return m>=0?Math.min(8,m+1):0;
+            if(kind==1){for(int i=0;i<FIXED_PALETTE366.length;i++)if(FIXED_PALETTE366[i]==fx)return i;return 0;}
+            for(int i=0;i<DYNAMIC_MODE366.length;i++)if(DYNAMIC_MODE366[i]==m&&(m!=-3||DYNAMIC_PALETTE366[i]==fx))return i;
+            return 0;
+           }
+           private void buildEdgeSelectors366(){
+            edgeMode366=new Spinner(this);edgeMode366.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"動態漸層","固定漸層","固定單色"}));root.addView(edgeMode366);
+            TextView paletteLabel=new TextView(this);paletteLabel.setText("邊框漸層／單色色盤");root.addView(paletteLabel);
+            edgePalette366=new Spinner(this);root.addView(edgePalette366);
+            syncSelectors366();
+            edgeMode366.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int i,long id){
+             if(syncing366||i==mode366()||i!=edgeMode366.getSelectedItemPosition())return;
+             int old=p.getInt("mode",-1),fx=p.getInt("fx_palette",0);
+             if(old==-1||old==-2)fx=0;else if(old==-4)fx=7;else if(old==-5)fx=8;
+             p.edit().putInt("mode",-3).putInt("fx_mode",i).putInt("fx_palette",fx).apply();
+             syncSelectors366();updateEdgeControls365();refresh();
+            }});
+            edgePalette366.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int i,long id){
+             if(syncing366||shownMode366!=mode366()||edgeMode366.getSelectedItemPosition()!=mode366()||i==palette366()||i!=edgePalette366.getSelectedItemPosition())return;
+             int kind=mode366();SharedPreferences.Editor e=p.edit();
+             if(kind==0&&i>=0&&i<DYNAMIC_MODE366.length){e.putInt("mode",DYNAMIC_MODE366[i]);if(DYNAMIC_MODE366[i]==-3)e.putInt("fx_mode",0).putInt("fx_palette",DYNAMIC_PALETTE366[i]);}
+             else if(kind==1&&i>=0&&i<FIXED_PALETTE366.length){e.putInt("mode",-3).putInt("fx_mode",1).putInt("fx_palette",FIXED_PALETTE366[i]);}
+             else if(kind==2&&i>=0&&i<SINGLE366.length){e.putInt("mode",i==0?-3:i-1);if(i==0)e.putInt("fx_mode",2);}
+             else return;
+             e.apply();syncSelectors366();updateEdgeControls365();refresh();
+            }});
+           }
+           private void syncSelectors366(){
+            if(edgeMode366==null||edgePalette366==null)return;
+            syncing366=true;
+            int kind=mode366();
+            if(edgeMode366.getSelectedItemPosition()!=kind)edgeMode366.setSelection(kind);
+            if(shownMode366!=kind){shownMode366=kind;edgePalette366.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,kind==0?DYNAMIC366:kind==1?FIXED366:SINGLE366));}
+            int pal=palette366();if(edgePalette366.getSelectedItemPosition()!=pal)edgePalette366.setSelection(pal);
+            syncing366=false;
+           }
+           private void selectMulti366(){syncSelectors366();updateEdgeControls365();}
+           private void updateEdgeControls365(){
+            int mode=p.getInt("mode",-1);
+            boolean clock=mode==-3,legacy=mode==-1||mode==-2||mode==-4||mode==-5;
+            if(clockHeading365!=null)clockHeading365.setVisibility(View.GONE);
+            if(clockPanel365!=null)clockPanel365.setVisibility(clock?View.VISIBLE:View.GONE);
+            for(View v:legacyMotion365)v.setVisibility(legacy?View.VISIBLE:View.GONE);
+            for(View v:clockMotion365)v.setVisibility(clock&&mode366()==0?View.VISIBLE:View.GONE);
+            for(View v:fixedColor366)v.setVisibility(clock&&mode366()==2?View.VISIBLE:View.GONE);
+            for(View v:customColors366)v.setVisibility(clock&&mode366()!=2&&p.getInt("fx_palette",0)==5?View.VISIBLE:View.GONE);
+           }'''+s[end:]
+          change('  edgeChoice("fx_palette","邊框漸層色盤",new String[]{"七彩","黃金","冰藍","鈦銀","粉藍","自訂三色","跟隨狀態列七色","七彩螢光","七彩銀光"});','  int fixedStart366=root.getChildCount();')
+          change('  edgeColor("fx_fixed","固定單色",0xffffffff);','  edgeColor("fx_fixed","固定單色",0xffffffff);collect365(fixedColor366,fixedStart366);\n  int customStart366=root.getChildCount();')
+          change('  edgeColor("fx_custom3","自訂色 3",0xfff06bff);','  edgeColor("fx_custom3","自訂色 3",0xfff06bff);collect365(customColors366,customStart366);')
+          assert s.count('colorPicker.setSelection(1);')==4
+          s=s.replace('colorPicker.setSelection(1);','selectMulti366();')
+          assert 'colorPicker.setSelection(' not in s
+          assert s.count('new tw.rainbow.zhuyin.ColorPicker(this,')==2
+          assert all(x in s for x in ['保存並套用多色色盤','載入已儲存的自訂色盤','"multi_count"','"fx_fixed"','"fx_custom1"','"fx_custom2"','"fx_custom3"','"flow_direction"','"fx_direction"'])
+          assert s.count('slider("speed"')==1 and s.count('slider("fx_speed"')==1
+          assert 'edgeChoice("fx_palette"' not in s and 'edgeChoice("fx_mode"' not in s
+          p.write_text(s,encoding="utf-8")
+          print("TEST366: one mode selector and one palette selector, legacy engines and all picker keys retained")
+          PY366
       - name: Build slim main APK only
         run: |
           set -euo pipefail
@@ -1422,11 +1513,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-365.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-365.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='768' versionName='4.31-TEST365'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-366.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-366.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='769' versionName='4.31-TEST366'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-365.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-366.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -1441,7 +1532,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-365.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-366.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -1473,6 +1564,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-365
-          path: release/Fold8 Ultr七彩高級設定V431-365.apk
+          name: Fold8 Ultr七彩高級設定V431-366
+          path: release/Fold8 Ultr七彩高級設定V431-366.apk
           if-no-files-found: error
