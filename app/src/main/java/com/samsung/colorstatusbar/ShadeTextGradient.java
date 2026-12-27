@@ -72,7 +72,12 @@ final class ShadeTextGradient {
   driftEvent(key+" "+reason+" 面板"+((now-state.start)/1000f)+"秒 "+detail);
   state.signature=sig;state.detail=detail;state.value=l.nativeLabel;state.last=now;
  }
- private int pixelSerial,lastReset;
+ private volatile int pixelSerial;
+ private int lastReset;
+ // TEST362: header clock/date use the same bounded off-main ROI readback discipline.
+ private final java.util.concurrent.ThreadPoolExecutor headerWorker362=new java.util.concurrent.ThreadPoolExecutor(0,1,10L,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.SynchronousQueue<Runnable>());
+ private boolean headerReadBusy362;
+ private long headerScanMax362,headerReadMax362,headerApplyMax362,headerReadCount362,headerStale362;
  private String displayGeometry="";
  private int displayGeneration;
  private long recoverUntil,lockedRebindUntil;
@@ -781,6 +786,7 @@ final class ShadeTextGradient {
    for(Map.Entry<String,String> e:lastPanels.entrySet())b.append("\n").append(e.getKey()).append("：").append(e.getValue());
   }
   b.append("\n收合面板不清除有效紀錄；只分析時間日期，不儲存或上傳畫面。");
+  b.append("\nTEST362 時間日期｜主掃描／背景像素／主提交最長ms：").append(headerScanMax362).append("/").append(headerReadMax362).append("/").append(headerApplyMax362).append("｜背景完成／過期拒絕：").append(headerReadCount362).append("/").append(headerStale362);
   report=b.toString();
  }
  private void pixelStatus(String message){pixelReport=message;publishReport();}
@@ -807,7 +813,7 @@ final class ShadeTextGradient {
    return true;
   }
  void hide(){coverLocal332.clear();coverAt332.clear();driftEnd("面板服務隱藏");stableHeaderKey="";stableHeaderAt=0;displayGeneration++;lockRebindGeneration++;lockedRebindUntil=0;recoverUntil=0;handler.removeCallbacks(checkTask);scheduled=false;resetVisit();clear();}
- void close(){closed=true;hide();}
+ void close(){closed=true;hide();headerWorker362.shutdown();}
  private int dp(float n){return Math.round(n*service.getResources().getDisplayMetrics().density);}
  private boolean locked(){return keyguard==null||keyguard.isKeyguardLocked();}
  private boolean allowed(){return !WalletQuiet335.suppress336(service)&&!closed&&prefs.getBoolean(ENABLE,false)&&wm!=null&&power!=null&&power.isInteractive()&&keyguard!=null&&(!locked()||prefs.getBoolean("shade_text_lock_quick",false)||prefs.getBoolean("shade_text_lock_inner_notice",false));}
@@ -955,6 +961,9 @@ final class ShadeTextGradient {
  }
  private boolean nearby(ArrayList<Rect> markers,Target t){for(Rect r:markers)if(t.box.centerX()>=r.left&&t.box.centerX()<r.right)return true;return false;}
  private void check(){
+  long began362=SystemClock.uptimeMillis();try{checkHeader362();}finally{headerScanMax362=Math.max(headerScanMax362,SystemClock.uptimeMillis()-began362);}
+ }
+ private void checkHeader362(){
   scheduled=false;
   if(!allowed()){coverLocal332.clear();coverAt332.clear();driftEnd("服務暫停／螢幕非互動");nativeCacheRefreshAt.clear();nativeCacheMinute.clear();resetVisit();clear();return;}
   String geometry=currentGeometry();if(!geometry.isEmpty()&&!geometry.equals(displayGeometry)){displayChanged();return;}
@@ -1789,6 +1798,7 @@ final class ShadeTextGradient {
  }
  private void requestPixel(ArrayList<Target> targets){
   if(Build.VERSION.SDK_INT<34||locked()||!allowed()||pixelBusy)return;
+  if(headerReadBusy362)return;
   long now=SystemClock.uptimeMillis();
   // Renew the bounded sampling budget only while unlocked.
   long minute=System.currentTimeMillis()/60000L;
@@ -1824,32 +1834,66 @@ final class ShadeTextGradient {
    service.takeScreenshotOfWindow(id,service.getMainExecutor(),new AccessibilityService.TakeScreenshotCallback(){
     @Override public void onFailure(int code){if(serial==pixelSerial){pixelBusy=false;pixelStatus("像素辨識不可用（"+code+"），沿用字元定位");}}
     @Override public void onSuccess(AccessibilityService.ScreenshotResult result){
-     android.hardware.HardwareBuffer buffer=result.getHardwareBuffer();Bitmap hw=null,copy=null;
+     android.hardware.HardwareBuffer buffer=result.getHardwareBuffer();boolean handed362=false;
      try{
       if(serial!=pixelSerial||!pixelBusy||!allowed()||locked())return;
-      Rect bounds=wanted.get(0).windowBox;
-      // Recheck the original window is still present and has the same geometry.
-      boolean valid=false;
-      for(AccessibilityWindowInfo win:service.getWindows()){
-       if(win.getId()!=id)continue;
-       Rect fresh=new Rect();win.getBoundsInScreen(fresh);
-       if(!fresh.equals(bounds)||!(win.isActive()||win.isFocused()))continue;
-       AccessibilityNodeInfo node=win.getRoot();
-       if(node!=null)try{valid=sys(node);}finally{node.recycle();}
-      }
-      if(!valid){pixelStatus("視窗已變更，取消取樣");return;}
-      hw=Bitmap.wrapHardwareBuffer(buffer,result.getColorSpace());
-      if(hw==null||hw.getWidth()!=bounds.width()||hw.getHeight()!=bounds.height()){pixelStatus("視窗尺寸不符，沿用字元定位");return;}
-      boolean coverOnly332=wanted.stream().allMatch(t->t.coverNotice317);
-       if(!coverOnly332){copy=hw.copy(Bitmap.Config.ARGB_8888,false);if(copy==null){pixelStatus("無法讀取視窗像素");return;}}
-      int count=0;StringBuilder details=new StringBuilder();
+      Rect bounds=new Rect(wanted.get(0).windowBox);
+      if(!headerWindow362(id,bounds)){pixelStatus("視窗已變更，取消取樣");return;}
+      ArrayList<Target> approved362=new ArrayList<>();ArrayList<Rect> regions362=new ArrayList<>();
       for(Target t:wanted){
        if(!matching(t)||!pixelEnabled(t.inner)||locked())continue;
        Rect r=new Rect(t.box);r.offset(-bounds.left,-bounds.top);
-       if(r.left<0||r.top<0||r.right>hw.getWidth()||r.bottom>hw.getHeight()||r.width()*r.height()>200000)continue;
-       int[] px=new int[r.width()*r.height()];
-       if(coverOnly332){Bitmap region=null,local=null;try{region=Bitmap.createBitmap(hw,r.left,r.top,r.width(),r.height());local=region.copy(Bitmap.Config.ARGB_8888,false);if(local==null)continue;local.getPixels(px,0,r.width(),0,0,r.width(),r.height());}finally{if(local!=null&&local!=region)local.recycle();if(region!=null&&region!=hw)region.recycle();}}
-        else copy.getPixels(px,0,r.width(),r.left,r.top,r.width(),r.height());
+       if(r.left<0||r.top<0||r.right>bounds.width()||r.bottom>bounds.height()||r.width()<=0||r.height()<=0||(long)r.width()*r.height()>200000)continue;
+       approved362.add(t);regions362.add(r);
+      }
+      if(approved362.isEmpty())return;
+      final int generation362=displayGeneration;
+      headerWorker362.execute(()->{
+       long began362=SystemClock.uptimeMillis();Bitmap hw=null;ArrayList<int[]> pixels362=new ArrayList<>();
+       try{
+        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+        if(serial==pixelSerial&&!locked()){
+         hw=Bitmap.wrapHardwareBuffer(buffer,result.getColorSpace());
+         if(hw!=null&&hw.getWidth()==bounds.width()&&hw.getHeight()==bounds.height()){
+          for(Rect r:regions362){
+           if(serial!=pixelSerial||locked())break;
+           Bitmap region=null,local=null;
+           try{region=Bitmap.createBitmap(hw,r.left,r.top,r.width(),r.height());local=region.copy(Bitmap.Config.ARGB_8888,false);if(local==null){pixels362.add(null);continue;}int[] px=new int[r.width()*r.height()];local.getPixels(px,0,r.width(),0,0,r.width(),r.height());pixels362.add(px);}
+           finally{if(local!=null&&local!=region)local.recycle();if(region!=null&&region!=hw)region.recycle();}
+          }
+         }
+        }
+       }catch(RuntimeException|OutOfMemoryError e){for(int[] px:pixels362)if(px!=null)Arrays.fill(px,0);pixels362.clear();}
+       finally{if(hw!=null)hw.recycle();buffer.close();}
+       long elapsed362=SystemClock.uptimeMillis()-began362;
+       handler.post(()->finishHeader362(serial,id,bounds,generation362,wanted,approved362,regions362,pixels362,elapsed362));
+      });
+      handed362=true;headerReadBusy362=true;
+     }catch(RuntimeException|OutOfMemoryError e){pixelStatus("像素辨識未完成，沿用字元定位");}
+     finally{if(!handed362){buffer.close();if(serial==pixelSerial)pixelBusy=false;}}
+    }
+   });
+  }catch(RuntimeException e){pixelBusy=false;pixelStatus("視窗取樣不可用，沿用字元定位");}
+ }
+ private boolean headerWindow362(int id,Rect bounds){
+  boolean valid=false;
+  for(AccessibilityWindowInfo win:service.getWindows()){
+   if(win.getId()!=id)continue;
+   Rect fresh=new Rect();win.getBoundsInScreen(fresh);
+   if(!fresh.equals(bounds)||!(win.isActive()||win.isFocused()))continue;
+   AccessibilityNodeInfo node=win.getRoot();
+   if(node!=null)try{valid=sys(node);}finally{node.recycle();}
+  }
+  return valid;
+ }
+ private void finishHeader362(int serial,int id,Rect bounds,int generation362,ArrayList<Target> wanted,ArrayList<Target> approved362,ArrayList<Rect> regions362,ArrayList<int[]> pixels362,long elapsed362){
+  long began362=SystemClock.uptimeMillis();headerReadBusy362=false;headerReadCount362++;headerReadMax362=Math.max(headerReadMax362,elapsed362);
+  try{
+   if(serial!=pixelSerial||!pixelBusy||!allowed()||locked()||generation362!=displayGeneration||pixels362.size()!=approved362.size()||!headerWindow362(id,bounds)){headerStale362++;return;}
+   int count=0;StringBuilder details=new StringBuilder();
+   for(int i362=0;i362<approved362.size();i362++){
+    Target t=approved362.get(i362);Rect r=regions362.get(i362);int[] px=pixels362.get(i362);
+    if(px==null||!matching(t)||!pixelEnabled(t.inner)||locked())continue;
        Ink ink=makeInk(px,r.width(),r.height(),t);
         if(ink==null&&t.inner)ink=makeInnerAdaptiveInk(px,r.width(),r.height(),t);
        details.append(t.kind==0?" 時間：":" 日期：").append(t.glyphBox==null?"元件範圍／":"字元範圍／").append(ink==null?pixelFailure:pixelFailure.isEmpty()?"成功":pixelFailure);
@@ -1899,11 +1943,8 @@ final class ShadeTextGradient {
       pixelStatus(panelName(wanted.get(0).inner,wanted.get(0).quick,false)+" "+count+"/"+wanted.size()+" 個像素輪廓成功。"+details.toString());
       schedule(25);
       for(Label v:views)v.invalidate();
-     }catch(RuntimeException|OutOfMemoryError e){pixelStatus("像素辨識未完成，沿用字元定位");}
-     finally{if(copy!=null)copy.recycle();if(hw!=null)hw.recycle();buffer.close();if(serial==pixelSerial)pixelBusy=false;}
-    }
-   });
-  }catch(RuntimeException e){pixelBusy=false;pixelStatus("視窗取樣不可用，沿用字元定位");}
+  }catch(RuntimeException|OutOfMemoryError e){pixelStatus("像素辨識未完成，沿用字元定位");}
+  finally{if(serial==pixelSerial)pixelBusy=false;headerApplyMax362=Math.max(headerApplyMax362,SystemClock.uptimeMillis()-began362);for(int[] px:pixels362)if(px!=null)Arrays.fill(px,0);}
  }
  private boolean safeNodeRegion(Target t){
   if(t.kind>1||t.nativeLabel.isEmpty()||t.windowBox==null||!t.windowBox.contains(t.box))return false;

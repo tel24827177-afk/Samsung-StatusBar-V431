@@ -1,4 +1,4 @@
-name: V4.31 TEST361 下拉背景像素讀取及分批降載＋七彩注音 TEST47 整合
+name: V4.31 TEST362 下拉時鐘日期背景取樣及輪廓重用＋七彩注音 TEST47 整合
 on:
   push:
     branches: [test335-panel-wallet-isolation, test334-full-neon-silver, test333-neon-rainbow, test332-cover-panel-latency, test331-unlock-first-swipe, test330-launcher-motion-engine, test329-widget-label-motion-sync, test328-launcher-structure-and-layer, test327-launcher-focus-caption-latency, test326-launcher-caption-sync, test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
@@ -150,6 +150,23 @@ jobs:
           python3 keyboard-source/tools/build_zhuyin.py "$RUNNER_TEMP/mcbopomofo" keyboard-source/app/src/main/assets
       - name: Verify TEST262 scope against TEST261
         run: git diff --exit-code 0365849164434dc6363742c3ab5f5963205e28fc HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java' ':!app/src/main/AndroidManifest.xml' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/WalletPortraitLock.java' ':!app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/RainbowGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/LockClockArtwork.java' ':!app/src/main/java/com/samsung/colorstatusbar/LockClockSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/EdgeStripView.java' ':!app/src/main/java/com/samsung/colorstatusbar/NeonRainbow.java' ':!keyboard/src/main/java/tw/rainbow/zhuyin/RainbowUi.java' ':!keyboard/src/main/java/tw/rainbow/zhuyin/RainbowPreset334.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/EdgeAccessibilityService.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/EdgeService.java' ':!app/src/main/java/com/samsung/colorstatusbar/WalletQuiet335.java' ':!app/src/main/java/com/samsung/colorstatusbar/LauncherFramePolicy351.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowBackupActivity.java'
+      - name: TEST362 header ROI background and immutable mask generation cache
+        run: |
+          git diff --exit-code 8c75bc03b8b7663ecfa5cceeb404632db15a2f0a HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          python3 - <<'PY362'
+          from pathlib import Path
+          p=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text()
+          s=Path('app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java').read_text()
+          assert 'headerWorker362.execute(()->{' in s and 'if(headerReadBusy362)return;' in s
+          assert 'copy=hw.copy(' not in s
+          assert 'Bitmap.createBitmap(hw,r.left,r.top,r.width(),r.height())' in s
+          assert 'generation362!=displayGeneration' in s and '!headerWindow362(id,bounds)' in s
+          assert 'if(px==null||!matching(t)||!pixelEnabled(t.inner)||locked())continue;' in s
+          assert 'if(serial!=pixelSerial||!pixelBusy||!allowed()||locked())return;' in s
+          assert 'headerWorker362.shutdown()' in s
+          assert 'old.generation==generation' in p and 'coverageCache362.size()>=640' in p
+          assert 'clearCaption362();root.recycle();' in p and 'captionNode362==n' in p
+          PY362
       - name: TEST361 bounded background pixel readback
         run: |
           python3 - <<'PY361'
@@ -167,7 +184,7 @@ jobs:
           PY361
       - name: TEST360 scope and animation cadence
         run: |
-          git diff --exit-code 393a75afaec2d86c5d8c2d43ab7b62f0f97a4776 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          git diff --exit-code 393a75afaec2d86c5d8c2d43ab7b62f0f97a4776 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
           python3 - <<'PY360'
           from pathlib import Path
           p=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text()
@@ -178,7 +195,7 @@ jobs:
           PY360
       - name: TEST359 single traversal fixed tiles and immutable mask validation
         run: |
-          git diff --exit-code c10734588ec395c4ff261214821b1b783648c934 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          git diff --exit-code c10734588ec395c4ff261214821b1b783648c934 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
           python3 - <<'PY359'
           from pathlib import Path
           p=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text()
@@ -194,7 +211,7 @@ jobs:
           PY359
       - name: TEST357 rotation restore must be followed by fresh evidence
         run: |
-          git diff --exit-code 82b027979a27e166ff9021003224b9cc581044f1 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java'
+          git diff --exit-code 82b027979a27e166ff9021003224b9cc581044f1 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
           python3 - <<'PY357'
           from pathlib import Path
           s=Path('app/src/main/java/com/samsung/colorstatusbar/OverlayService.java').read_text()
@@ -234,7 +251,7 @@ jobs:
           javac /tmp/Line357.java && java -cp /tmp Line357
       - name: TEST356 portrait profile isolation and contrast corroboration
         run: |
-          git diff --exit-code 310208e4e0c3f18f743b2bd624f6dc51e5773a12 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java'
+          git diff --exit-code 310208e4e0c3f18f743b2bd624f6dc51e5773a12 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
           python3 - <<'PY356'
           from pathlib import Path
           s=Path('app/src/main/java/com/samsung/colorstatusbar/OverlayService.java').read_text()
@@ -273,7 +290,7 @@ jobs:
           javac /tmp/Line356.java && java -cp /tmp Line356
       - name: TEST355 same visit LINE continuity and conflicting evidence regression
         run: |
-          git diff --exit-code 6046a71c632ffb3fe6aea61a84d34f6f160efa07 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java'
+          git diff --exit-code 6046a71c632ffb3fe6aea61a84d34f6f160efa07 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
           python3 - <<'PY355'
           from pathlib import Path
           s=Path('app/src/main/java/com/samsung/colorstatusbar/OverlayService.java').read_text()
@@ -311,7 +328,7 @@ jobs:
           javac /tmp/Line355.java && java -cp /tmp Line355
       - name: TEST354 accelerated LINE confirmation with full same-profile match
         run: |
-          git diff --exit-code ea5540cb8e42640885def8b88e8a6ba709815bd7 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java'
+          git diff --exit-code ea5540cb8e42640885def8b88e8a6ba709815bd7 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
           python3 - <<'PY354'
           from pathlib import Path
           s=Path('app/src/main/java/com/samsung/colorstatusbar/OverlayService.java').read_text()
@@ -345,7 +362,7 @@ jobs:
           javac /tmp/Line354.java && java -cp /tmp Line354
       - name: TEST353 LINE cold entry bounded recheck and verified overlay gate
         run: |
-          git diff --exit-code 648c14fa1d2b468012828340288e445b282302f0 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java'
+          git diff --exit-code 648c14fa1d2b468012828340288e445b282302f0 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
           python3 - <<'PY353'
           from pathlib import Path
           root=Path('app/src/main/java/com/samsung/colorstatusbar')
@@ -1004,7 +1021,7 @@ jobs:
           PY
       - name: TEST352 remove experimental launcher labels and preserve all other modules
         run: |
-          git diff --exit-code 644e1b2a124e7bdf9db7879f43dce51de51e2ef9 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowBackupActivity.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/LauncherFramePolicy351.java' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java' ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java'
+          git diff --exit-code 644e1b2a124e7bdf9db7879f43dce51de51e2ef9 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowBackupActivity.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/LauncherFramePolicy351.java' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java' ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java'
           python3 - <<'PY352'
           from pathlib import Path
           root=Path('app/src/main/java/com/samsung/colorstatusbar')
@@ -1326,11 +1343,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-361.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-361.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='764' versionName='4.31-TEST361'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-362.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-362.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='765' versionName='4.31-TEST362'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-361.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-362.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -1345,7 +1362,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-361.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-362.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -1377,6 +1394,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-361
-          path: release/Fold8 Ultr七彩高級設定V431-361.apk
+          name: Fold8 Ultr七彩高級設定V431-362
+          path: release/Fold8 Ultr七彩高級設定V431-362.apk
           if-no-files-found: error
