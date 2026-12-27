@@ -1,4 +1,4 @@
-name: V4.31 TEST371 八色同步柔和慢速漸變＋七彩注音 TEST47 整合
+name: V4.31 TEST372 全功能固定漸層統一八色柔和漸變＋七彩注音 TEST47 整合
 on:
   push:
     branches: [test335-panel-wallet-isolation, test334-full-neon-silver, test333-neon-rainbow, test332-cover-panel-latency, test331-unlock-first-swipe, test330-launcher-motion-engine, test329-widget-label-motion-sync, test328-launcher-structure-and-layer, test327-launcher-focus-caption-latency, test326-launcher-caption-sync, test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
@@ -1687,6 +1687,103 @@ jobs:
           assert sample(23960)[1]>0.99
           print("TEST371: shared 3-second color step, 600ms exact color plus 2400ms eased transition, white retained, 24-second cycle")
           PY371
+      - name: TEST372 shared fixed-gradient eight-color clock across main app and integrated keyboard
+        run: |
+          python3 - <<'PY372'
+          from pathlib import Path
+          root=Path("app/src/main/java/com/samsung/colorstatusbar")
+          kb=Path("keyboard-source/app/src/main/java/tw/rainbow/zhuyin")
+          helper=Path("keyboard/src/main/java/tw/rainbow/zhuyin/FixedColorCycle372.java")
+          helper.write_text('''package tw.rainbow.zhuyin;
+          /** Pure color/time function shared by all fixed-gradient renderers. */
+          public final class FixedColorCycle372 {
+           private static final int[] COLORS={0xffe00025,0xffe66b00,0xffffcc00,0xff00b52b,0xff00b9c9,0xff1246ed,0xff8200bd,0xffffffff};
+           private FixedColorCycle372(){}
+           public static int color(long uptime){
+            long frame=uptime-uptime%40L;
+            int index=(int)((frame/3000L)%COLORS.length);
+            float t=Math.max(0f,Math.min(1f,(frame%3000L-600L)/2400f));
+            t=t*t*(3f-2f*t);
+            int a=COLORS[index],b=COLORS[(index+1)%COLORS.length];
+            int r=Math.round(((a>>>16)&255)*(1f-t)+((b>>>16)&255)*t);
+            int g=Math.round(((a>>>8)&255)*(1f-t)+((b>>>8)&255)*t);
+            int bl=Math.round((a&255)*(1f-t)+(b&255)*t);
+            return 0xff000000|(r<<16)|(g<<8)|bl;
+           }
+          }
+          ''',encoding="utf-8")
+          def edit(file, pairs):
+              s=file.read_text(encoding="utf-8")
+              for a,b in pairs:
+                  assert s.count(a)==1,(file.name,a,s.count(a))
+                  s=s.replace(a,b)
+              file.write_text(s,encoding="utf-8")
+          color='tw.rainbow.zhuyin.FixedColorCycle372.color(SystemClock.uptimeMillis())'
+          p=root/"preview/EdgeStripView.java"
+          s=p.read_text(encoding="utf-8")
+          start=s.index("long frame=elapsed-elapsed%40L;",s.index("private void drawClockGradient("))
+          end=s.index("c.drawRect(0,0,getWidth(),getHeight(),paint);",start)
+          s=s[:start]+'''paint.setShader(null);
+             paint.setColor('''+color+''');
+             '''+s[end:]
+          s=s.replace("postInvalidateDelayed(40L-elapsed%40L);","postInvalidateDelayed(40L-SystemClock.uptimeMillis()%40L);")
+          p.write_text(s,encoding="utf-8")
+          # A constant-color shader is necessary for Android TextView, which may overwrite Paint.color during draw.
+          edit(root/"RainbowGradient.java",[
+           ("boolean animated(){return mode==1;}","boolean animated(){return mode==1||mode==2;}"),
+           ("  if(mode!=1&&mode!=2)return;",'''  if(mode==2){
+             int c='''+color+''';
+             paint.setColor(Color.WHITE);
+             paint.setShader(new LinearGradient(0,0,1,0,c,c,Shader.TileMode.CLAMP));
+             return;
+            }
+            if(mode!=1)return;''')])
+          edit(root/"StatusBarSettingsActivity.java",[
+           ("boolean gradient=m==1||m==2;","boolean gradient=m==1;")])
+          # Preserve all mode IDs and existing preferences; only clarify their displayed name.
+          for f in [root/"RainbowGradient.java",root/"StatusBarSettingsActivity.java",root/"LockClockSettingsActivity.java"]:
+              s=f.read_text(encoding="utf-8")
+              s=s.replace('"固定漸層"','"固定漸層（八色柔和漸變）"').replace('"獨立固定漸層"','"獨立固定漸層（八色柔和漸變）"')
+              f.write_text(s,encoding="utf-8")
+          edit(root/"LockClockArtwork.java",[
+           ('return p.getInt("mode",0)==0||(p.getBoolean("date",false)&&d==1);','return p.getInt("mode",0)!=2||(p.getBoolean("date",false)&&(d==1||d==2));'),
+           ('  int[] colors=palette(prefs,style,date);int dir=prefs.getInt("direction",0);','  if(mode==1){p.setColor('+color+');return;}\n  int[] colors=palette(prefs,style,date);int dir=prefs.getInt("direction",0);')])
+          # The retired native shade remains disabled. Update only its dormant paint mode, never its lifecycle.
+          edit(root/"PanelLiveColors.java",[
+           ("boolean animated(){return mode>=3;}","boolean animated(){return mode>=2;}"),
+           ("if(mode<2)return;boolean vertical=direction>=2;","if(mode<2)return;if(mode==2){p.setColor(tw.rainbow.zhuyin.FixedColorCycle372.color(now));p.setAlpha(Math.round(opacity*2.55f));return;}boolean vertical=direction>=2;")])
+          edit(kb/"KeyFont.java",[
+           ("\"固定三色漸層\"","\"固定漸層（八色柔和漸變）\""),
+           ("return (mode==1 || mode==2 || mode==5 || mode==6) && speed>0;","return mode==4 || ((mode==1 || mode==2 || mode==5 || mode==6) && speed>0);"),
+           ("if (mode==3) paint.setColor(colors[0]);","if (mode==4) paint.setColor(FixedColorCycle372.color(SystemClock.uptimeMillis()));\n        else if (mode==3) paint.setColor(colors[0]);")])
+          edit(kb/"SettingsActivity.java",[
+           ('"固定漸層","七彩螢光","七彩銀光"','"固定漸層（八色柔和漸變）","七彩螢光","七彩銀光"'),
+           ('"單色／多色／固定漸層 "+(i+1)','"單色／多色色盤 "+(i+1)')])
+          # All these consumers now share one absolute uptime clock; independent palettes are retained for dynamic modes.
+          for f in [root/"preview/EdgeStripView.java",root/"RainbowGradient.java",root/"LockClockArtwork.java",root/"PanelLiveColors.java",kb/"KeyFont.java"]:
+              assert "FixedColorCycle372.color(" in f.read_text(encoding="utf-8"),f
+          assert "new PanelLiveColors(" not in (root/"OverlayService.java").read_text()
+          assert "new ShadeTextGradient(" not in (root/"OverlayService.java").read_text()
+          print("TEST372: fixed gradient shares 3s eight-color smooth transition, dynamic and fixed single modes unchanged; native shade remains disabled")
+          PY372
+          mkdir -p "$RUNNER_TEMP/fixed-cycle-test"
+          cat > "$RUNNER_TEMP/fixed-cycle-test/FixedCycleTest.java" <<'JAVA372'
+          import tw.rainbow.zhuyin.FixedColorCycle372;
+          public class FixedCycleTest {
+           public static void main(String[] args) {
+            int[] colors={0xffe00025,0xffe66b00,0xffffcc00,0xff00b52b,0xff00b9c9,0xff1246ed,0xff8200bd,0xffffffff};
+            for(int i=0;i<8;i++){
+             if(FixedColorCycle372.color(i*3000L)!=colors[i] || FixedColorCycle372.color(i*3000L+600)!=colors[i]) throw new AssertionError("palette "+i);
+             int mid=FixedColorCycle372.color(i*3000L+1800);
+             if(mid==colors[i]||mid==colors[(i+1)%8])throw new AssertionError("transition "+i);
+             if(mid!=FixedColorCycle372.color(i*3000L+1800+24000L))throw new AssertionError("repeat "+i);
+            }
+            if(FixedColorCycle372.color(24000)!=colors[0])throw new AssertionError("wrap");
+           }
+          }
+          JAVA372
+          javac -d "$RUNNER_TEMP/fixed-cycle-test" keyboard/src/main/java/tw/rainbow/zhuyin/FixedColorCycle372.java "$RUNNER_TEMP/fixed-cycle-test/FixedCycleTest.java"
+          java -cp "$RUNNER_TEMP/fixed-cycle-test" FixedCycleTest
       - name: Build slim main APK only
         run: |
           set -euo pipefail
@@ -1728,11 +1825,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-371.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-371.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='774' versionName='4.31-TEST371'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-372.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-372.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='775' versionName='4.31-TEST372'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-371.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-372.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -1747,7 +1844,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-371.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-372.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -1779,6 +1876,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-371
-          path: release/Fold8 Ultr七彩高級設定V431-371.apk
+          name: Fold8 Ultr七彩高級設定V431-372
+          path: release/Fold8 Ultr七彩高級設定V431-372.apk
           if-no-files-found: error
