@@ -2285,7 +2285,7 @@ final class PanelLiveColors {
    if(t.mask!=null&&captionFresh314(now,t.maskAt275,keyguard.isKeyguardLocked())){
     int glyphLayer=c.saveLayer(box,null);
     p.setFilterBitmap(false);c.drawBitmap(t.mask,null,box,p);
-    style.paint(p,box,now);p.setXfermode(maskMode360);c.drawRect(box,p);p.setXfermode(null);
+    style.paint(p,box,now);p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));c.drawRect(box,p);p.setXfermode(null);
     c.restoreToCount(glyphLayer);p.setShader(null);p.setAlpha(255);return;
    }
    // No complete current glyph: leave the original title visible; no guessed text or background.
