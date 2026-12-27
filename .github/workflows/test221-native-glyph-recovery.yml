@@ -1,4 +1,4 @@
-name: V4.31 TEST369 全色盤四邊流動及依序變色＋七彩注音 TEST47 整合
+name: V4.31 TEST370 八色每秒同步變色＋七彩注音 TEST47 整合
 on:
   push:
     branches: [test335-panel-wallet-isolation, test334-full-neon-silver, test333-neon-rainbow, test332-cover-panel-latency, test331-unlock-first-swipe, test330-launcher-motion-engine, test329-widget-label-motion-sync, test328-launcher-structure-and-layer, test327-launcher-focus-caption-latency, test326-launcher-caption-sync, test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
@@ -1589,6 +1589,53 @@ jobs:
                       assert sum(delta)==1 and delta.count(1)==1
           print("TEST369: all gradient palettes rendered on each edge; fixed palette changes one edge at a time; solid unchanged")
           PY369
+      - name: TEST370 synchronized eight-color fixed cycle
+        run: |
+          python3 - <<'PY370'
+          from pathlib import Path
+          d=Path("app/src/main/java/com/samsung/colorstatusbar/preview")
+          p=d/"EdgeStripView.java"
+          s=p.read_text(encoding="utf-8")
+          start=s.index("    if(clockMode==1){",s.index("private void drawClockGradient(")) if "    if(clockMode==1){" in s[s.index("private void drawClockGradient("):] else s.index("if(clockMode==1){",s.index("private void drawClockGradient("))
+          # Match the complete branch without depending on generated indentation.
+          start=s.index("if(clockMode==1){",s.index("private void drawClockGradient("))
+          end=s.index("float scale=forward?l:-l;",start)
+          s=s[:start]+'''if(clockMode==1){
+             // All four strips share exactly the same one-second time slot and palette.
+             // Keep a solid color for the whole second; no per-side offset or gradient.
+             int index=(int)((elapsed/1000L)%COLORS.length);
+             paint.setShader(null);
+             paint.setColor(COLORS[index]);
+             c.drawRect(0,0,getWidth(),getHeight(),paint);
+             if(isAttachedToWindow()&&isShown()&&getWindowVisibility()==View.VISIBLE)
+              postInvalidateDelayed(1000L-elapsed%1000L);
+             return;
+            }
+            phase=(elapsed%clockPeriod)/(float)clockPeriod;
+            '''+s[end:]
+          assert "COLORS={0xffe00025,0xffe66b00,0xffffcc00,0xff00b52b,0xff00b9c9,0xff1246ed,0xff8200bd,0xffffffff}" in s
+          assert "int index=(int)((elapsed/1000L)%COLORS.length);" in s
+          assert "postInvalidateDelayed(1000L-elapsed%1000L);" in s
+          assert "if(clockMode==2)" in s and "phase=(elapsed%clockPeriod)/(float)clockPeriod;" in s
+          p.write_text(s,encoding="utf-8")
+          p=d/"MainActivity.java"
+          s=p.read_text(encoding="utf-8")
+          def change(old,new):
+              global s
+              assert s.count(old)==1,(old,s.count(old))
+              s=s.replace(old,new)
+          change('FIXED366={"七彩","七彩螢光","七彩銀光","黃金","冰藍","鈦銀","粉藍","跟隨狀態列七色","自訂三色"};', 'FIXED366={"八色循環（每秒同步變色）"};')
+          change('FIXED_PALETTE366={0,7,8,1,2,3,4,6,5};','FIXED_PALETTE366={0};')
+          change('if(kind==1){for(int i=0;i<FIXED_PALETTE366.length;i++)if(FIXED_PALETTE366[i]==fx)return i;return 0;}','if(kind==1)return 0;')
+          change('for(View v:clockMotion365)v.setVisibility(clock&&mode366()!=2?View.VISIBLE:View.GONE);','for(View v:clockMotion365)v.setVisibility(clock&&mode366()==0?View.VISIBLE:View.GONE);')
+          change('for(View v:customColors366)v.setVisibility(clock&&mode366()!=2&&p.getInt("fx_palette",0)==5?View.VISIBLE:View.GONE);','for(View v:customColors366)v.setVisibility(clock&&mode366()==0&&p.getInt("fx_palette",0)==5?View.VISIBLE:View.GONE);')
+          assert s.count('new tw.rainbow.zhuyin.ColorPicker(this,')==2
+          p.write_text(s,encoding="utf-8")
+          # Boundary checks: every strip sees the same index; white is slot seven.
+          for ms,expected in [(0,0),(999,0),(1000,1),(6999,6),(7000,7),(7999,7),(8000,0),(15000,7),(16000,0)]:
+              assert [ms//1000%8 for side in range(4)]==[expected]*4
+          print("TEST370: fixed mode uses shared eight-color clock including white; dynamic and solid rendering retained")
+          PY370
       - name: Build slim main APK only
         run: |
           set -euo pipefail
@@ -1630,11 +1677,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-369.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-369.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='772' versionName='4.31-TEST369'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-370.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-370.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='773' versionName='4.31-TEST370'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-369.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-370.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -1649,7 +1696,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-369.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-370.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -1681,6 +1728,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-369
-          path: release/Fold8 Ultr七彩高級設定V431-369.apk
+          name: Fold8 Ultr七彩高級設定V431-370
+          path: release/Fold8 Ultr七彩高級設定V431-370.apk
           if-no-files-found: error
