@@ -1,4 +1,4 @@
-name: V4.31 TEST367 邊框色彩選單精簡＋七彩注音 TEST47 整合
+name: V4.31 TEST368 三種四邊流動＋七彩注音 TEST47 整合
 on:
   push:
     branches: [test335-panel-wallet-isolation, test334-full-neon-silver, test333-neon-rainbow, test332-cover-panel-latency, test331-unlock-first-swipe, test330-launcher-motion-engine, test329-widget-label-motion-sync, test328-launcher-structure-and-layer, test327-launcher-focus-caption-latency, test326-launcher-caption-sync, test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
@@ -1403,9 +1403,9 @@ jobs:
            private int shownMode366=-1;
            private boolean syncing366=false;
            private final java.util.ArrayList<View> fixedColor366=new java.util.ArrayList<>(),customColors366=new java.util.ArrayList<>();
-           private static final String[] DYNAMIC366={"七彩","原版八色流動","七彩螢光","七彩銀光","黃金","冰藍","鈦銀","粉藍","跟隨狀態列七色","自訂多色（2～5 色）","自訂三色"};
-           private static final int[] DYNAMIC_MODE366={-3,-1,-3,-3,-3,-3,-3,-3,-3,-2,-3};
-           private static final int[] DYNAMIC_PALETTE366={0,0,7,8,1,2,3,4,6,0,5};
+           private static final String[] DYNAMIC366={"七彩（四邊流動）","原版八色流動","沿邊螢光（四邊流動）","沿邊銀光（四邊流動）","黃金","冰藍","鈦銀","粉藍","跟隨狀態列七色","自訂多色（2～5 色）","自訂三色"};
+           private static final int[] DYNAMIC_MODE366={-6,-1,-4,-5,-3,-3,-3,-3,-3,-2,-3};
+           private static final int[] DYNAMIC_PALETTE366={0,0,0,0,1,2,3,4,6,0,5};
            private static final String[] FIXED366={"七彩","七彩螢光","七彩銀光","黃金","冰藍","鈦銀","粉藍","跟隨狀態列七色","自訂三色"};
            private static final int[] FIXED_PALETTE366={0,7,8,1,2,3,4,6,5};
            private static final String[] SINGLE366={"自訂色盤","紅色","橘色","黃色","綠色","青色","藍色","紫色","白色"};
@@ -1414,13 +1414,14 @@ jobs:
             int m=p.getInt("mode",-1),kind=mode366(),fx=p.getInt("fx_palette",0);
             if(kind==2)return m>=0?Math.min(8,m+1):0;
             if(kind==1){for(int i=0;i<FIXED_PALETTE366.length;i++)if(FIXED_PALETTE366[i]==fx)return i;return 0;}
-            // TEST367: keep existing legacy rendering and motion preferences; map old modes to the retained labels.
+            if(m==-6)return 0;
             if(m==-4)return 2;
             if(m==-5)return 3;
             for(int i=0;i<DYNAMIC_MODE366.length;i++)if(DYNAMIC_MODE366[i]==m&&(m!=-3||DYNAMIC_PALETTE366[i]==fx))return i;
             return 0;
            }
            private void buildEdgeSelectors366(){
+            EdgeStripView.migrateFourEdge368(p);
             edgeMode366=new Spinner(this);edgeMode366.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"動態漸層","固定漸層","固定單色"}));root.addView(edgeMode366);
             TextView paletteLabel=new TextView(this);paletteLabel.setText("邊框漸層／單色色盤");root.addView(paletteLabel);
             edgePalette366=new Spinner(this);root.addView(edgePalette366);
@@ -1428,8 +1429,9 @@ jobs:
             edgeMode366.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int i,long id){
              if(syncing366||i==mode366()||i!=edgeMode366.getSelectedItemPosition())return;
              int old=p.getInt("mode",-1),fx=p.getInt("fx_palette",0);
-             if(old==-1||old==-2)fx=0;else if(old==-4)fx=7;else if(old==-5)fx=8;
-             p.edit().putInt("mode",-3).putInt("fx_mode",i).putInt("fx_palette",fx).apply();
+             if(old==-1||old==-2||old==-6)fx=0;else if(old==-4)fx=7;else if(old==-5)fx=8;
+             int target=i==0?EdgeStripView.fourEdgeMode368(fx):-3;
+             p.edit().putInt("mode",target).putInt("fx_mode",i).putInt("fx_palette",fx).apply();
              syncSelectors366();updateEdgeControls365();refresh();
             }});
             edgePalette366.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int i,long id){
@@ -1454,7 +1456,7 @@ jobs:
            private void selectMulti366(){syncSelectors366();updateEdgeControls365();}
            private void updateEdgeControls365(){
             int mode=p.getInt("mode",-1);
-            boolean clock=mode==-3,legacy=mode==-1||mode==-2||mode==-4||mode==-5;
+            boolean clock=mode==-3,legacy=mode==-1||mode==-2||mode==-4||mode==-5||mode==-6;
             if(clockHeading365!=null)clockHeading365.setVisibility(View.GONE);
             if(clockPanel365!=null)clockPanel365.setVisibility(clock?View.VISIBLE:View.GONE);
             for(View v:legacyMotion365)v.setVisibility(legacy?View.VISIBLE:View.GONE);
@@ -1476,9 +1478,47 @@ jobs:
           assert all(len(s.split(key+"={",1)[1].split("};",1)[0].split(","))==11 for key in ["DYNAMIC366","DYNAMIC_MODE366","DYNAMIC_PALETTE366"])
           assert "原版沿邊螢光" not in s.split("DYNAMIC366={",1)[1].split("};",1)[0]
           assert "原版沿邊銀光" not in s.split("DYNAMIC366={",1)[1].split("};",1)[0]
-          assert "if(m==-4)return 2;" in s and "if(m==-5)return 3;" in s
-          print("TEST367: two duplicate palette labels removed; legacy saved selections mapped without resetting rendering or motion")
+          assert "if(m==-4)return 2;" in s and "if(m==-5)return 3;" in s and "if(m==-6)return 0;" in s
+          assert "DYNAMIC_MODE366={-6,-1,-4,-5," in s
+          print("TEST368: three dynamic palette entries use the along-edge engine")
           PY366
+      - name: TEST368 four-side rainbow rendering and migration
+        run: |
+          python3 - <<'PY368'
+          from pathlib import Path
+          d=Path("app/src/main/java/com/samsung/colorstatusbar/preview")
+          p=d/"EdgeStripView.java"
+          s=p.read_text(encoding="utf-8")
+          old="selected==-5?com.samsung.colorstatusbar.NeonRainbow.silverColors():COLORS"
+          assert s.count(old)==2
+          s=s.replace(old,"selected==-5?com.samsung.colorstatusbar.NeonRainbow.silverColors():selected==-6?CLOCK_PALETTES[0]:COLORS")
+          anchor=" public void setSpeed(float v){speed=v;invalidate();}"
+          assert s.count(anchor)==1
+          s=s.replace(anchor,''' static int fourEdgeMode368(int palette){
+            return palette==0?-6:palette==7?-4:palette==8?-5:-3;
+           }
+           static void migrateFourEdge368(SharedPreferences p){
+            if(p.getInt("mode",-1)!=-3||p.getInt("fx_mode",0)!=0)return;
+            int target=fourEdgeMode368(p.getInt("fx_palette",0));
+            if(target==-3)return;
+            int d=Math.max(0,Math.min(5,p.getInt("fx_direction",0)));
+            int oldSpeed=Math.max(1,Math.min(10,p.getInt("fx_speed",4)));
+            int newSpeed=Math.max(2,Math.min(80,Math.round(oldSpeed*100f/12f)));
+            p.edit().putInt("mode",target).putInt("flow_direction",d%2).putInt("speed",newSpeed).apply();
+           }
+           '''+anchor)
+          assert s.count("selected==-6?CLOCK_PALETTES[0]:COLORS")==2
+          p.write_text(s,encoding="utf-8")
+          for name in ["EdgeService.java","EdgeAccessibilityService.java"]:
+              p=d/name
+              s=p.read_text(encoding="utf-8")
+              anchor='float speed=p.getInt("speed",15)/100f;'
+              assert s.count(anchor)==1,(name,s.count(anchor))
+              # EdgeService has opacity declaration on the same line; inserting here preserves it.
+              s=s.replace(anchor,'EdgeStripView.migrateFourEdge368(p);'+anchor)
+              p.write_text(s,encoding="utf-8")
+          print("TEST368: same along-edge renderer on both services, optimized and fallback paths; migrate legacy dynamic presets")
+          PY368
       - name: Build slim main APK only
         run: |
           set -euo pipefail
@@ -1520,11 +1560,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-367.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-367.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='770' versionName='4.31-TEST367'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-368.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-368.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='771' versionName='4.31-TEST368'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-367.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-368.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -1539,7 +1579,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-367.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-368.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -1571,6 +1611,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-367
-          path: release/Fold8 Ultr七彩高級設定V431-367.apk
+          name: Fold8 Ultr七彩高級設定V431-368
+          path: release/Fold8 Ultr七彩高級設定V431-368.apk
           if-no-files-found: error
