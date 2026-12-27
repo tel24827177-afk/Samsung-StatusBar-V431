@@ -39,7 +39,7 @@ final class PanelLiveColors {
  private final LinkedHashMap<String,Long> attempted361=new LinkedHashMap<>();
  private static long rest361(long duration){return duration>=32?Math.min(120L,Math.max(24L,duration/2)):0L;}
  private void limitBatch361(ArrayList<Target> wanted,long now){
-  if(wanted.size()<=4){for(Target t:wanted)attempted361.put(t.maskKey,now);return;}
+  if(wanted.size()<=4){for(Target t:wanted)attempted361.put(t.maskKey,now);while(attempted361.size()>512)attempted361.remove(attempted361.keySet().iterator().next());return;}
   ArrayList<Target> ordered=new ArrayList<>(wanted);
   ordered.sort(Comparator.comparingLong(t->attempted361.getOrDefault(t.maskKey,0L)));
   ArrayList<Target> chosen=new ArrayList<>();HashSet<String> seen=new HashSet<>();
@@ -1626,10 +1626,10 @@ final class PanelLiveColors {
      }
      if(approved361.isEmpty())return;
      final long revision361=epoch361,mainBefore361=SystemClock.uptimeMillis()-captureBegin360,stamp361=result.getTimestamp();
-     readbackBusy361=true;
      pixelWorker361.execute(()->{
       long workerStart361=SystemClock.uptimeMillis();Bitmap hw=null;ArrayList<int[]> pixels361=new ArrayList<>();
       try{
+       android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
        if(pixelSerial==serial&&!keyguard.isKeyguardLocked()){
         hw=Bitmap.wrapHardwareBuffer(buffer,result.getColorSpace());
         if(hw!=null&&hw.getWidth()==bounds.width()&&hw.getHeight()==bounds.height()){
@@ -1646,9 +1646,9 @@ final class PanelLiveColors {
       long workerMs361=SystemClock.uptimeMillis()-workerStart361;
       h.post(()->finishReadback361(serial,g,turn,window,bounds,wanted,approved361,regions361,pixels361,revision361,mainBefore361,stamp361,workerMs361));
      });
-     handed361=true;
+     handed361=true;readbackBusy361=true;
     }catch(RuntimeException|OutOfMemoryError ex){pixelStatus="像素辨識未完成／保留原廠";}
-    finally{if(!handed361){readbackBusy361=false;buffer.close();if(pixelSerial==serial)pixelBusy=false;}long mainMs361=SystemClock.uptimeMillis()-captureBegin360;captureLast360=mainMs361;captureMax360=Math.max(captureMax360,mainMs361);captureResume361=Math.max(captureResume361,SystemClock.uptimeMillis()+rest361(mainMs361));}
+    finally{if(!handed361){buffer.close();if(pixelSerial==serial)pixelBusy=false;}long mainMs361=SystemClock.uptimeMillis()-captureBegin360;captureLast360=mainMs361;captureMax360=Math.max(captureMax360,mainMs361);captureResume361=Math.max(captureResume361,SystemClock.uptimeMillis()+rest361(mainMs361));}
    }
   });}catch(RuntimeException e){pixelBusy=false;pixelStatus="像素取樣未支援";}
  }
