@@ -1571,7 +1571,7 @@ jobs:
           p.write_text(s,encoding="utf-8")
           p=d/"MainActivity.java"
           s=p.read_text(encoding="utf-8")
-          change('            EdgeStripView.migrateFourEdge368(p);','            EdgeStripView.migrateFourEdge368(p);\\n            int direction369=p.getInt("fx_direction",0);if(direction369<0||direction369>1)p.edit().putInt("fx_direction",Math.max(0,Math.min(5,direction369))%2).apply();'.replace("\\n","\n"))
+          change('EdgeStripView.migrateFourEdge368(p);','EdgeStripView.migrateFourEdge368(p);\n  int direction369=p.getInt("fx_direction",0);if(direction369<0||direction369>1)p.edit().putInt("fx_direction",Math.max(0,Math.min(5,direction369))%2).apply();')
           change('edgeChoice("fx_direction","流動方向",new String[]{"向右","向左","向下","向上","順時針","逆時針"});','edgeChoice("fx_direction","流動方向",new String[]{"順時針","逆時針"});')
           change('for(View v:clockMotion365)v.setVisibility(clock&&mode366()==0?View.VISIBLE:View.GONE);','for(View v:clockMotion365)v.setVisibility(clock&&mode366()!=2?View.VISIBLE:View.GONE);')
           assert s.count('new tw.rainbow.zhuyin.ColorPicker(this,')==2
