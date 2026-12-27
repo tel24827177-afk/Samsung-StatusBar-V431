@@ -78,6 +78,7 @@ final class ShadeTextGradient {
  private final java.util.concurrent.ThreadPoolExecutor headerWorker362=new java.util.concurrent.ThreadPoolExecutor(0,1,10L,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.SynchronousQueue<Runnable>());
  private boolean headerReadBusy362;
  private long headerScanMax362,headerReadMax362,headerApplyMax362,headerReadCount362,headerStale362;
+ private long headerScanResume363,headerPruned363,headerNodes363;
  private String displayGeometry="";
  private int displayGeneration;
  private long recoverUntil,lockedRebindUntil;
@@ -787,6 +788,7 @@ final class ShadeTextGradient {
   }
   b.append("\n收合面板不清除有效紀錄；只分析時間日期，不儲存或上傳畫面。");
   b.append("\nTEST362 時間日期｜主掃描／背景像素／主提交最長ms：").append(headerScanMax362).append("/").append(headerReadMax362).append("/").append(headerApplyMax362).append("｜背景完成／過期拒絕：").append(headerReadCount362).append("/").append(headerStale362);
+  b.append("\nTEST363 時間日期｜掃描節點／略過快捷鍵子樹：").append(headerNodes363).append("/").append(headerPruned363);
   report=b.toString();
  }
  private void pixelStatus(String message){pixelReport=message;publishReport();}
@@ -795,7 +797,7 @@ final class ShadeTextGradient {
  }
  private void schedule(long delay){
   if(closed)return;
-  long due=SystemClock.uptimeMillis()+Math.max(0L,delay);
+  long due=Math.max(SystemClock.uptimeMillis()+Math.max(0L,delay),headerScanResume363);
   if(scheduled&&checkDue<=due)return;
   handler.removeCallbacks(checkTask);scheduled=true;checkDue=due;
   handler.postAtTime(checkTask,due);
@@ -849,10 +851,13 @@ final class ShadeTextGradient {
  }
  private void scan(AccessibilityNodeInfo n,Rect panel,Rect screen,Scan result,int depth){
   if(n==null||!sys(n)||depth>22||result.visited++>=900)return;
-  String id=id(n);
+  String id=id(n);headerNodes363++;
   // Skip notification row subtrees. Never call getText/contentDescription.
   if(one(id,"expandable_notification_row","notification_row","notification_content","notification_template","notification_children_container","notification_main_column","media_metadata","media_metadata_container","media_title","media_artist"))return;
   Rect r=new Rect();n.getBoundsInScreen(r);
+  // A tile label/icon is not a clock/date or a notification footer. Keep
+  // credential checks on the node itself; skip only its known control subtree.
+  if(sys(n)&&!n.isPassword()&&(id.startsWith("TileIcon:")||one(id,"label_group","tile_label","qs_tile_label","tile_text","app_label"))){headerPruned363++;return;}
   if(n.isVisibleToUser()&&Rect.intersects(r,panel)){
    String clsName=String.valueOf(n.getClassName()).toLowerCase(Locale.ROOT);
    if(n.isPassword()||id.contains("bouncer")||id.contains("pin_entry")||id.contains("password_entry")||id.contains("keyguard_security")||id.contains("security_container")||id.contains("lock_pattern")||clsName.contains("bouncer")||clsName.contains("keyguardpin")||clsName.contains("keyguardpassword")||clsName.contains("lockpatternview"))result.credential=true;
@@ -961,7 +966,9 @@ final class ShadeTextGradient {
  }
  private boolean nearby(ArrayList<Rect> markers,Target t){for(Rect r:markers)if(t.box.centerX()>=r.left&&t.box.centerX()<r.right)return true;return false;}
  private void check(){
-  long began362=SystemClock.uptimeMillis();try{checkHeader362();}finally{headerScanMax362=Math.max(headerScanMax362,SystemClock.uptimeMillis()-began362);}
+  long began362=SystemClock.uptimeMillis();
+  if(began362<headerScanResume363){scheduled=false;schedule(headerScanResume363-began362);return;}
+  try{checkHeader362();}finally{long duration=SystemClock.uptimeMillis()-began362;headerScanMax362=Math.max(headerScanMax362,duration);headerScanResume363=SystemClock.uptimeMillis()+(duration>=32?Math.min(120L,duration/2):0L);}
  }
  private void checkHeader362(){
   scheduled=false;
@@ -1293,7 +1300,7 @@ final class ShadeTextGradient {
   long now=SystemClock.uptimeMillis(),minute=System.currentTimeMillis()/60000L;
   long last=nativeCacheRefreshAt.getOrDefault(id,0L);
   if(now-last<500L)return false;
-  if(now-last<2500L&&nativeCacheMinute.getOrDefault(id,-1L)==minute)return false;
+  if(now-last<5000L&&nativeCacheMinute.getOrDefault(id,-1L)==minute)return false;
   if(nativeCacheRefreshAt.size()>=16&&!nativeCacheRefreshAt.containsKey(id)){nativeCacheRefreshAt.clear();nativeCacheMinute.clear();}
   nativeCacheRefreshAt.put(id,now);nativeCacheMinute.put(id,minute);return true;
  }
