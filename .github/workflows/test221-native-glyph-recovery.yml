@@ -1,4 +1,4 @@
-name: V4.31 TEST364 恢復三星原廠下拉面板＋七彩注音 TEST47 整合
+name: V4.31 TEST365 邊框設定精簡與完整色盤＋七彩注音 TEST47 整合
 on:
   push:
     branches: [test335-panel-wallet-isolation, test334-full-neon-silver, test333-neon-rainbow, test332-cover-panel-latency, test331-unlock-first-swipe, test330-launcher-motion-engine, test329-widget-label-motion-sync, test328-launcher-structure-and-layer, test327-launcher-focus-caption-latency, test326-launcher-caption-sync, test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
@@ -1330,6 +1330,57 @@ jobs:
           assert 'outerHue334(0)' in (kb/'RainbowIme.java').read_text()
           assert 'visibleInk && ink.moving()' in (kb/'HandwritingPanel.java').read_text()
           PY334
+      - name: TEST365 simplify edge settings without changing renderer
+        run: |
+          git diff --exit-code 2d30831a20ea68b175df29e23f6007eb2b7f2a77 HEAD -- . ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
+          python3 - <<'PY365'
+          from pathlib import Path
+          p=Path("app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java")
+          s=p.read_text(encoding="utf-8")
+          def change(old,new):
+              global s
+              assert s.count(old)==1,(old,s.count(old))
+              s=s.replace(old,new)
+          change('private Spinner colorPicker;', '''private Spinner colorPicker;
+           private View clockHeading365,clockPanel365;
+           private final java.util.ArrayList<View> legacyMotion365=new java.util.ArrayList<>(),clockMotion365=new java.util.ArrayList<>();
+           private void collect365(java.util.ArrayList<View> list,int start){for(int i=start;i<root.getChildCount();i++)list.add(root.getChildAt(i));}
+           private void updateEdgeControls365(){
+            int mode=p.getInt("mode",-1);
+            boolean clock=mode==-3, legacy=mode==-1||mode==-2||mode==-4||mode==-5;
+            if(clockHeading365!=null)clockHeading365.setVisibility(clock?View.VISIBLE:View.GONE);
+            if(clockPanel365!=null)clockPanel365.setVisibility(clock?View.VISIBLE:View.GONE);
+            for(View v:legacyMotion365)v.setVisibility(legacy?View.VISIBLE:View.GONE);
+            for(View v:clockMotion365)v.setVisibility(clock&&p.getInt("fx_mode",0)==0?View.VISIBLE:View.GONE);
+           }''')
+          change('邊框色彩：八色流動、單色、自訂多色或時鐘式漸層','邊框色彩：選擇模式')
+          change('"時鐘式七彩漸層","七彩螢光","七彩銀光"};', '"動態漸層","七彩螢光","七彩銀光","固定漸層","固定單色"};')
+          change('currentMode==-3?10:', 'currentMode==-3?(p.getInt("fx_mode",0)==1?13:p.getInt("fx_mode",0)==2?14:10):')
+          change('int selected=pos==12?-5:pos==11?-4:pos==10?-3:pos==0?-1:pos==1?-2:pos-2;if(p.getInt("mode",-1)!=selected){p.edit().putInt("mode",selected).apply();refresh();}', '''int selected=pos==12?-5:pos==11?-4:(pos==10||pos==13||pos==14)?-3:pos==0?-1:pos==1?-2:pos-2;
+           int fx=pos==13?1:pos==14?2:0;
+           if(p.getInt("mode",-1)!=selected||(selected==-3&&p.getInt("fx_mode",0)!=fx)){
+            SharedPreferences.Editor e=p.edit().putInt("mode",selected);if(selected==-3)e.putInt("fx_mode",fx);e.apply();refresh();
+           }updateEdgeControls365();''')
+          change(' addEdgeGradientSettings();',' addEdgeGradientSettings();\n int legacyStart365=root.getChildCount();')
+          change('directionLabel.setText("七彩邊框流動方向")','directionLabel.setText("流動方向")')
+          change(' TextView countLabel=new TextView(this);',' slider("speed","流動速度",2,80,15);collect365(legacyMotion365,legacyStart365);\n TextView countLabel=new TextView(this);')
+          change('slider("opacity","邊框透明度 %",10,100,90);slider("speed","流動速度",2,80,15);','slider("opacity","邊框透明度 %",10,100,90);')
+          change('styleSettings(root);RainbowDashboard.openSection','updateEdgeControls365();styleSettings(root);RainbowDashboard.openSection')
+          change('parent.addView(expand);','parent.addView(expand);clockHeading365=expand;')
+          change('parent.addView(panel);','parent.addView(panel);clockPanel365=panel;')
+          change('  TextView note=new TextView(this);note.setText("請在上方邊框色彩選擇「時鐘式七彩漸層」啟用。原有八色及自訂多色設定不變。此處速度及方向只影響新模式。");root.addView(note);','')
+          change('  button("啟用時鐘式七彩漸層",v->{p.edit().putInt("mode",-3).apply();colorPicker.setSelection(10);refresh();});','')
+          change('  edgeChoice("fx_mode","邊框色彩模式",new String[]{"動態漸層","固定漸層","固定單色"});','')
+          change('  slider("fx_speed","漸層流動速度",1,10,4);','  int clockStart365=root.getChildCount();slider("fx_speed","流動速度",1,10,4);')
+          change('edgeChoice("fx_direction","漸層流動方向",new String[]{"向右","向左","向下","向上","順時針","逆時針"});','edgeChoice("fx_direction","流動方向",new String[]{"向右","向左","向下","向上","順時針","逆時針"});collect365(clockMotion365,clockStart365);')
+          assert '啟用時鐘式七彩漸層' not in s and 'edgeChoice("fx_mode"' not in s
+          assert s.count('slider("speed"')==1 and s.count('slider("fx_speed"')==1
+          assert s.count('new tw.rainbow.zhuyin.ColorPicker(this,')==2
+          assert '保存並套用多色色盤' in s and '載入已儲存的自訂色盤' in s
+          assert all(x in s for x in ['"fx_fixed"','"fx_custom1"','"fx_custom2"','"fx_custom3"','"multi_count"','"flow_direction"','"fx_direction"'])
+          p.write_text(s,encoding="utf-8")
+          print("TEST365: unified mode selector, mode-specific motion controls, full 36-color picker retained")
+          PY365
       - name: Build slim main APK only
         run: |
           set -euo pipefail
@@ -1371,11 +1422,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-364.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-364.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='767' versionName='4.31-TEST364'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-365.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-365.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='768' versionName='4.31-TEST365'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-364.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-365.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -1390,7 +1441,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-364.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-365.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -1422,6 +1473,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-364
-          path: release/Fold8 Ultr七彩高級設定V431-364.apk
+          name: Fold8 Ultr七彩高級設定V431-365
+          path: release/Fold8 Ultr七彩高級設定V431-365.apk
           if-no-files-found: error
