@@ -231,6 +231,18 @@ public class StatusBarSettingsActivity extends SettingsThemeActivity {
             catch(Exception e){ Toast.makeText(this,"請至設定 → 應用程式 → 特殊存取 → 修改系統設定授權",Toast.LENGTH_LONG).show(); }
         });
         note("開啟 Samsung Wallet 時鎖定直向，離開或熄屏還原原本旋轉設定。首次須授權修改系統設定並啟用狀態列無障礙服務。只辨識前景套件名稱，不讀取卡片、付款或 NFC 內容。若強制停止後旋轉未恢復，可在快速設定手動恢復自動旋轉。部分系統或錢包頁面可能自行指定方向。");
+        Button walletDiag364 = new Button(this);
+        walletDiag364.setAllCaps(false);
+        walletDiag364.setText("查看／複製 Samsung Wallet 診斷");
+        root.addView(walletDiag364);
+        walletDiag364.setOnClickListener(v -> {
+            String record=WalletQuiet335.report337();
+            new android.app.AlertDialog.Builder(this).setTitle("Samsung Wallet 診斷").setMessage(record)
+                .setNegativeButton("關閉",null).setPositiveButton("複製",(d,w)->{
+                    android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                    if(cb!=null)cb.setPrimaryClip(android.content.ClipData.newPlainText("Samsung Wallet 診斷",record));
+                }).show();
+        });
         heading("位置、大小與間距", 18);
         LinearLayout outerMarginParent=beginSettingsSection("外螢幕｜狀態列邊距");
         addStatusMarginSliders("outer");
