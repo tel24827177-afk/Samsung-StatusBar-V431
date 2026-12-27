@@ -1,4 +1,4 @@
-name: V4.31 TEST358 快速設定灰色輪廓修正＋七彩注音 TEST47 整合
+name: V4.31 TEST359 單次掃描輪廓與流暢度修正＋七彩注音 TEST47 整合
 on:
   push:
     branches: [test335-panel-wallet-isolation, test334-full-neon-silver, test333-neon-rainbow, test332-cover-panel-latency, test331-unlock-first-swipe, test330-launcher-motion-engine, test329-widget-label-motion-sync, test328-launcher-structure-and-layer, test327-launcher-focus-caption-latency, test326-launcher-caption-sync, test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
@@ -150,23 +150,22 @@ jobs:
           python3 keyboard-source/tools/build_zhuyin.py "$RUNNER_TEMP/mcbopomofo" keyboard-source/app/src/main/assets
       - name: Verify TEST262 scope against TEST261
         run: git diff --exit-code 0365849164434dc6363742c3ab5f5963205e28fc HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/src/main/java/com/samsung/colorstatusbar/ShadeTextGradient.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/NavigationColorView.java' ':!app/src/main/AndroidManifest.xml' ':!app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/WalletPortraitLock.java' ':!app/src/main/java/com/samsung/colorstatusbar/HomeLabelColors.java' ':!app/src/main/java/com/samsung/colorstatusbar/RainbowGradient.java' ':!app/src/main/java/com/samsung/colorstatusbar/LockClockArtwork.java' ':!app/src/main/java/com/samsung/colorstatusbar/LockClockSettingsActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/MainActivity.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/EdgeStripView.java' ':!app/src/main/java/com/samsung/colorstatusbar/NeonRainbow.java' ':!keyboard/src/main/java/tw/rainbow/zhuyin/RainbowUi.java' ':!keyboard/src/main/java/tw/rainbow/zhuyin/RainbowPreset334.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/EdgeAccessibilityService.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/EdgeService.java' ':!app/src/main/java/com/samsung/colorstatusbar/WalletQuiet335.java' ':!app/src/main/java/com/samsung/colorstatusbar/LauncherFramePolicy351.java' ':!app/src/main/java/com/samsung/colorstatusbar/preview/RainbowBackupActivity.java'
-      - name: TEST358 isolated fixed quick tile label and battery clipping
+      - name: TEST359 single traversal fixed tiles and immutable mask validation
         run: |
           git diff --exit-code c10734588ec395c4ff261214821b1b783648c934 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml'
-          python3 - <<'PY358'
+          python3 - <<'PY359'
           from pathlib import Path
           p=Path('app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java').read_text()
-          assert 'fixedGridParent358(node,label)' in p
-          assert 'best!=null&&!best.id.equals(role)' in p
-          assert 'if(ink==null){fixedLabelMiss358++;continue;}' in p
-          assert 'probe.mask=ink.bitmap;s.targets.add(probe)' in p
-          assert 'boolean recoveredParent=!fixedParent358&&!translator' in p
-          assert 'batteryClip358(s,slot,recover,recoverBottom)' in p
-          assert 'if(!"TileIcon: BatteryMode".equals(slot.id)||top==bottom)return false;' in p
-          assert 't.clipTop=Math.max(raw.top,t.clipTop);t.clipBottom=Math.min(raw.bottom,t.clipBottom)' in p
-          assert 't.clipTop!=Integer.MIN_VALUE||t.clipBottom!=Integer.MAX_VALUE)continue;' in p
-          assert 'TEST358｜基地台／省電模式獨立輪廓' in p
-          PY358
+          assert 'fixedGridParent358' not in p and 'fixedGridChild358' not in p
+          assert 's.tileCount359-tileStart359==1' in p
+          assert 's.owners359.putIfAbsent(label,s.lastFixed359)' in p
+          assert 'if(ink.gridCheck359==0)' in p and 'else gridReuses359++' in p
+          assert 'if(ink==null){ownerMiss359++;continue;}' in p
+          assert 't.mask=ink.bitmap; // Deliberately no new capture' in p
+          assert 'battery359=peers>=2' in p
+          assert 't.clipTop=Math.max(t.clipTop,raw.top);t.clipBottom=Math.min(t.clipBottom,raw.bottom)' in p
+          assert 'TEST359｜單次掃描固定快捷鍵' in p
+          PY359
       - name: TEST357 rotation restore must be followed by fresh evidence
         run: |
           git diff --exit-code 82b027979a27e166ff9021003224b9cc581044f1 HEAD -- . ':!app/src/main/java/com/samsung/colorstatusbar/OverlayService.java' ':!app/build.gradle' ':!.github/workflows/test221-native-glyph-recovery.yml' ':!app/src/main/java/com/samsung/colorstatusbar/PanelLiveColors.java'
@@ -1301,11 +1300,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-358.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-358.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='761' versionName='4.31-TEST358'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-359.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-359.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='762' versionName='4.31-TEST359'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-358.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-359.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -1320,7 +1319,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-358.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-359.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -1352,6 +1351,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-358
-          path: release/Fold8 Ultr七彩高級設定V431-358.apk
+          name: Fold8 Ultr七彩高級設定V431-359
+          path: release/Fold8 Ultr七彩高級設定V431-359.apk
           if-no-files-found: error
