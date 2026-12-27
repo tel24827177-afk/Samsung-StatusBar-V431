@@ -1,4 +1,4 @@
-name: V4.31 TEST370 八色每秒同步變色＋七彩注音 TEST47 整合
+name: V4.31 TEST371 八色同步柔和慢速漸變＋七彩注音 TEST47 整合
 on:
   push:
     branches: [test335-panel-wallet-isolation, test334-full-neon-silver, test333-neon-rainbow, test332-cover-panel-latency, test331-unlock-first-swipe, test330-launcher-motion-engine, test329-widget-label-motion-sync, test328-launcher-structure-and-layer, test327-launcher-focus-caption-latency, test326-launcher-caption-sync, test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
@@ -1636,6 +1636,57 @@ jobs:
               assert [ms//1000%8 for side in range(4)]==[expected]*4
           print("TEST370: fixed mode uses shared eight-color clock including white; dynamic and solid rendering retained")
           PY370
+      - name: TEST371 smooth slow synchronized eight-color transition
+        run: |
+          python3 - <<'PY371'
+          from pathlib import Path
+          d=Path("app/src/main/java/com/samsung/colorstatusbar/preview")
+          p=d/"EdgeStripView.java"
+          s=p.read_text(encoding="utf-8")
+          start=s.index("if(clockMode==1){",s.index("private void drawClockGradient("))
+          end=s.index("phase=(elapsed%clockPeriod)/(float)clockPeriod;",start)
+          s=s[:start]+'''if(clockMode==1){
+             // Use a single shared timebase for every edge, with a 3-second color step.
+             // Hold the exact palette color for 600 ms, then ease into the next over 2400 ms.
+             long frame=elapsed-elapsed%40L;
+             int index=(int)((frame/3000L)%COLORS.length);
+             float t=Math.max(0f,Math.min(1f,(frame%3000L-600L)/2400f));
+             t=t*t*(3f-2f*t);
+             int from=COLORS[index],to=COLORS[(index+1)%COLORS.length];
+             int red=Math.round(((from>>>16)&255)*(1f-t)+((to>>>16)&255)*t);
+             int green=Math.round(((from>>>8)&255)*(1f-t)+((to>>>8)&255)*t);
+             int blue=Math.round((from&255)*(1f-t)+(to&255)*t);
+             paint.setShader(null);
+             paint.setColor(0xff000000|(red<<16)|(green<<8)|blue);
+             c.drawRect(0,0,getWidth(),getHeight(),paint);
+             if(isAttachedToWindow()&&isShown()&&getWindowVisibility()==View.VISIBLE)
+              postInvalidateDelayed(40L-elapsed%40L);
+             return;
+            }
+            '''+s[end:]
+          assert "COLORS={0xffe00025,0xffe66b00,0xffffcc00,0xff00b52b,0xff00b9c9,0xff1246ed,0xff8200bd,0xffffffff}" in s
+          assert "(frame/3000L)%COLORS.length" in s and "t=t*t*(3f-2f*t);" in s
+          assert "postInvalidateDelayed(1000L-elapsed%1000L)" not in s
+          assert "if(clockMode==2)" in s and "phase=(elapsed%clockPeriod)/(float)clockPeriod;" in s
+          p.write_text(s,encoding="utf-8")
+          p=d/"MainActivity.java"
+          s=p.read_text(encoding="utf-8")
+          old='FIXED366={"八色循環（每秒同步變色）"};'
+          assert s.count(old)==1
+          s=s.replace(old,'FIXED366={"八色循環（同步柔和漸變）"};')
+          p.write_text(s,encoding="utf-8")
+          def sample(ms):
+              frame=ms-ms%40
+              i=frame//3000%8
+              t=max(0,min(1,(frame%3000-600)/2400))
+              return i,t*t*(3-2*t)
+          assert sample(0)==(0,0) and sample(600)==(0,0)
+          assert sample(1800)==(0,0.5)
+          assert sample(3000)==(1,0)
+          assert sample(21000)==(7,0) and sample(24000)==(0,0)
+          assert sample(23960)[1]>0.99
+          print("TEST371: shared 3-second color step, 600ms exact color plus 2400ms eased transition, white retained, 24-second cycle")
+          PY371
       - name: Build slim main APK only
         run: |
           set -euo pipefail
@@ -1677,11 +1728,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-370.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-370.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='773' versionName='4.31-TEST370'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-371.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-371.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='774' versionName='4.31-TEST371'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-370.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-371.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -1696,7 +1747,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-370.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-371.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -1728,6 +1779,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-370
-          path: release/Fold8 Ultr七彩高級設定V431-370.apk
+          name: Fold8 Ultr七彩高級設定V431-371
+          path: release/Fold8 Ultr七彩高級設定V431-371.apk
           if-no-files-found: error
