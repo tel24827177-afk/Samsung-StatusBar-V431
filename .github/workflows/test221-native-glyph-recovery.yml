@@ -1,4 +1,4 @@
-name: V4.31 TEST368 三種四邊流動＋七彩注音 TEST47 整合
+name: V4.31 TEST369 全色盤四邊流動及依序變色＋七彩注音 TEST47 整合
 on:
   push:
     branches: [test335-panel-wallet-isolation, test334-full-neon-silver, test333-neon-rainbow, test332-cover-panel-latency, test331-unlock-first-swipe, test330-launcher-motion-engine, test329-widget-label-motion-sync, test328-launcher-structure-and-layer, test327-launcher-focus-caption-latency, test326-launcher-caption-sync, test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
@@ -1519,6 +1519,76 @@ jobs:
               p.write_text(s,encoding="utf-8")
           print("TEST368: same along-edge renderer on both services, optimized and fallback paths; migrate legacy dynamic presets")
           PY368
+      - name: TEST369 all gradient palettes follow each edge; stagger fixed gradient color changes
+        run: |
+          python3 - <<'PY369'
+          from pathlib import Path
+          d=Path("app/src/main/java/com/samsung/colorstatusbar/preview")
+          p=d/"EdgeStripView.java"
+          s=p.read_text(encoding="utf-8")
+          def change(old,new):
+              global s
+              assert s.count(old)==1,(old,s.count(old))
+              s=s.replace(old,new)
+          change(" private int clockMode,clockDirection,clockFixed;"," private int clockMode,clockDirection,clockFixed,clockPaletteSize369;")
+          change('  clockDirection=Math.max(0,Math.min(5,edgePrefs.getInt("fx_direction",0)));','  clockDirection=Math.max(0,Math.min(5,edgePrefs.getInt("fx_direction",0)))%2;')
+          change('  boolean vertical=clockDirection==2||clockDirection==3||(clockDirection>=4&&!horizontal());\n  clockGradient=new LinearGradient(0,0,vertical?0:1,vertical?1:0,closed,null,Shader.TileMode.REPEAT);','  clockPaletteSize369=palette.length;\n  clockGradient=new LinearGradient(0,0,horizontal()?1:0,horizontal()?0:1,closed,null,Shader.TileMode.REPEAT);')
+          start=s.index(" private void drawClockGradient(Canvas c,int l,int w){")
+          end=s.index(" @Override protected void onDraw",start)
+          s=s[:start]+''' private void drawClockGradient(Canvas c,int l,int w){
+            if(clockGradient==null)rebuildClockGradient();
+            paint.setShader(null);
+            if(clockMode==2){paint.setColor(clockFixed);c.drawRect(0,0,getWidth(),getHeight(),paint);return;}
+            long elapsed=SystemClock.uptimeMillis()-SHARED_START;
+            boolean reverse=clockDirection==1;
+            boolean forward=side==0||side==3||side>=4;if(reverse)forward=!forward;
+            float phase;
+            if(clockMode==1){
+             // Fixed gradient: keep the chosen palette; transition each edge in turn.
+             // Each full period advances one palette color, with no reset at the wrap.
+             int count=Math.max(2,clockPaletteSize369);
+             double step=(elapsed%(clockPeriod*count))/(double)clockPeriod;
+             int whole=(int)step;
+             int rank=side==3?1:side==2?2:side==1?3:0;
+             if(reverse)rank=(4-rank)%4;
+             float local=(float)Math.max(0d,Math.min(1d,(step-whole)*4d-rank));
+             phase=(whole+local)/count;
+            }else{
+             // Dynamic gradient: each strip spans the full palette along its own long axis.
+             phase=(elapsed%clockPeriod)/(float)clockPeriod;
+            }
+            float scale=forward?l:-l;
+            float shift=(forward?0:l)+phase*scale;
+            drawGradient(c,clockGradient,clockMatrix,scale,shift,0f,l,w);
+            if(isAttachedToWindow()&&isShown()&&getWindowVisibility()==View.VISIBLE)postInvalidateDelayed(40);
+           }
+          '''+s[end:]
+          assert 'clockPaletteSize369=palette.length' in s
+          assert 'if(clockMode==2)' in s and 'if(clockMode==1)' in s
+          assert 'getLocationOnScreen(clockLocation)' not in s
+          assert 'horizontal()?1:0,horizontal()?0:1' in s
+          assert 'NeonRainbow.statusColor(powerPrefs,i,STATUS_DEFAULT[i])' in s
+          p.write_text(s,encoding="utf-8")
+          p=d/"MainActivity.java"
+          s=p.read_text(encoding="utf-8")
+          change('            EdgeStripView.migrateFourEdge368(p);','            EdgeStripView.migrateFourEdge368(p);\\n            int direction369=p.getInt("fx_direction",0);if(direction369<0||direction369>1)p.edit().putInt("fx_direction",Math.max(0,Math.min(5,direction369))%2).apply();'.replace("\\n","\n"))
+          change('edgeChoice("fx_direction","流動方向",new String[]{"向右","向左","向下","向上","順時針","逆時針"});','edgeChoice("fx_direction","流動方向",new String[]{"順時針","逆時針"});')
+          change('for(View v:clockMotion365)v.setVisibility(clock&&mode366()==0?View.VISIBLE:View.GONE);','for(View v:clockMotion365)v.setVisibility(clock&&mode366()!=2?View.VISIBLE:View.GONE);')
+          assert s.count('new tw.rainbow.zhuyin.ColorPicker(this,')==2
+          assert all(k in s for k in ['"fx_custom1"','"fx_custom2"','"fx_custom3"','"fx_fixed"','"multi_count"','"fx_speed"','"flow_direction"'])
+          p.write_text(s,encoding="utf-8")
+          # Check the sequential phase mathematically for all supported palette sizes.
+          for count in [3,4,6,7,14]:
+              for direction in [0,1]:
+                  ranks=[0,3,2,1]
+                  if direction: ranks=[(4-r)%4 for r in ranks]
+                  assert sorted(ranks)==[0,1,2,3]
+                  for k in range(4):
+                      a=k/4; b=(k+1)/4
+                      delta=[max(0,min(1,b*4-r))-max(0,min(1,a*4-r)) for r in ranks]
+                      assert sum(delta)==1 and delta.count(1)==1
+          print("TEST369: all gradient palettes rendered on each edge; fixed palette changes one edge at a time; solid unchanged")
+          PY369
       - name: Build slim main APK only
         run: |
           set -euo pipefail
@@ -1560,11 +1630,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-368.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-368.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='771' versionName='4.31-TEST368'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-369.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-369.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='772' versionName='4.31-TEST369'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-368.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-369.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -1579,7 +1649,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-368.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-369.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -1611,6 +1681,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-368
-          path: release/Fold8 Ultr七彩高級設定V431-368.apk
+          name: Fold8 Ultr七彩高級設定V431-369
+          path: release/Fold8 Ultr七彩高級設定V431-369.apk
           if-no-files-found: error
