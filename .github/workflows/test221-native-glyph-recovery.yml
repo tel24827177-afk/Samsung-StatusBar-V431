@@ -1,4 +1,4 @@
-name: V4.31 TEST374 分割畫面三鍵跟隨原廠顯示＋七彩注音 TEST47 整合
+name: V4.31 TEST375 分割畫面原廠三鍵實際可見辨識＋七彩注音 TEST47 整合
 on:
   push:
     branches: [test335-panel-wallet-isolation, test334-full-neon-silver, test333-neon-rainbow, test332-cover-panel-latency, test331-unlock-first-swipe, test330-launcher-motion-engine, test329-widget-label-motion-sync, test328-launcher-structure-and-layer, test327-launcher-focus-caption-latency, test326-launcher-caption-sync, test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
@@ -1920,6 +1920,212 @@ jobs:
           p.write_text(s,encoding="utf-8")
           print("TEST374: split panes include own settings; hide before manual or cached calibration when native visibility absent; watch for reveal/exit; no coordinates changed")
           PY374
+      - name: TEST375 split navigation live native glyph confirmation
+        run: |
+          python3 - <<'PY375'
+          from pathlib import Path
+          p=Path("app/src/main/java/com/samsung/colorstatusbar/OverlayService.java")
+          s=p.read_text(encoding="utf-8")
+          def change(a,b):
+              global s
+              assert s.count(a)==1,(a,s.count(a))
+              s=s.replace(a,b)
+          anchor="private boolean splitWatchVisible374;"
+          change(anchor,'''private boolean splitWatchVisible374;
+              private Rect splitGeometry375;
+              private int splitProbeEpoch375;
+              private boolean splitProbeBusy375,splitProbeVisible375;
+              private long splitProbeAt375=-10000L,splitProofAt375=-10000L;
+              private int[] splitMatch375;
+              private String splitProbeReport375="尚未取樣";
+              private boolean splitProbeAllowed375(){
+                  return show("navigation_inner_pixel_align",false)&&show("navigation_inner_pixel_apps",false)
+                    &&show("navigation_inner_manual",false)&&getServiceInfo()!=null
+                    &&(getServiceInfo().getCapabilities()&android.accessibilityservice.AccessibilityServiceInfo.CAPABILITY_CAN_TAKE_SCREENSHOT)!=0;
+              }
+              private void clearSplitProbe375(){
+                  splitProbeEpoch375++;splitProbeBusy375=false;splitProbeVisible375=false;
+                  splitGeometry375=null;splitMatch375=null;splitProbeAt375=-10000L;splitProofAt375=-10000L;
+                  splitProbeReport375="尚未取樣";
+              }
+              private boolean splitProof375(Rect screen){
+                  if(splitGeometry375!=null&&!splitGeometry375.equals(screen))clearSplitProbe375();
+                  return splitProbeAllowed375()&&splitProbeVisible375&&splitGeometry375!=null
+                    &&splitGeometry375.equals(screen)&&android.os.SystemClock.uptimeMillis()-splitProofAt375<2300L;
+              }
+              private boolean splitContext375(Rect screen){
+                  if(!connected||overlay==null||!canRender()||!isScreenInteractive()||!splitProbeAllowed375()
+                      ||!show("navigation_color_enabled",false)||!show("navigation_inner_enabled",false))return false;
+                  android.app.KeyguardManager kg=(android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);
+                  if(kg==null||kg.isKeyguardLocked())return false;
+                  try{
+                      android.view.WindowMetrics m=wm.getCurrentWindowMetrics();
+                      android.view.WindowInsets in=m.getWindowInsets(),actual=overlay.getRootWindowInsets();
+                      int ime=android.view.WindowInsets.Type.ime();
+                      return screen.equals(m.getBounds())&&splitPaneLayout374(screen)
+                        &&!in.isVisible(ime)&&(actual==null||!actual.isVisible(ime));
+                  }catch(RuntimeException e){return false;}
+              }
+              // Look for a separate native bottom window; window screenshots omit our overlay.
+              private int splitNativeWindow375(Rect screen,int bar,Rect out){
+                  if(Build.VERSION.SDK_INT<34)return -1;
+                  int id=-1;
+                  try{
+                      for(android.view.accessibility.AccessibilityWindowInfo win:getWindows()){
+                          if(win.getDisplayId()!=android.view.Display.DEFAULT_DISPLAY)continue;
+                          if(win.getType()!=android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM)continue;
+                          Rect r=new Rect();win.getBoundsInScreen(r);
+                          if(r.width()<screen.width()*.60f||r.height()<dp(16)||r.height()>bar*2
+                              ||r.bottom<screen.bottom-dp(8)||r.top<screen.bottom-bar*2)continue;
+                          android.view.accessibility.AccessibilityNodeInfo n=win.getRoot();
+                          if(n==null)continue;
+                          boolean nativeRoot;
+                          try{
+                              String pkg=n.getPackageName()==null?"":n.getPackageName().toString();
+                              nativeRoot=("com.android.systemui".equals(pkg)||"com.sec.android.app.launcher".equals(pkg))&&n.isVisibleToUser();
+                          }finally{n.recycle();}
+                          if(!nativeRoot)continue;
+                          if(id!=-1)return -1;
+                          id=win.getId();out.set(r);
+                      }
+                  }catch(RuntimeException ignored){return -1;}
+                  return id;
+              }
+              private float[] splitCenters375(Rect screen,int bar){
+                  if(navigationOverlay!=null&&navigationOverlayInner&&navigationOverlay.isLaidOut())
+                      return navigationOverlay.baseCentersOnScreen();
+                  float d=getResources().getDisplayMetrics().density;
+                  String[] keys={"recent","home","back"};float[] centers=new float[6];
+                  int[] defaults={22,50,78};
+                  float size=opt("navigation_inner_icon_size",20,14,28)*d;
+                  int extra=opt("navigation_inner_app_group_y",0,-48,48);
+                  for(int k=0;k<3;k++){
+                      String key="navigation_inner_"+keys[k];
+                      centers[k*2]=screen.left+screen.width()*opt(key+"_percent",defaults[k],1,99)/100f
+                          +opt("navigation_inner_app_group_x",0,-48,48)
+                          +(opt(key+"_x",12,0,24)-12)*d
+                          +opt("navigation_inner_fine_"+keys[k]+"_x",0,-16,16);
+                      centers[k*2]=Math.max(screen.left+size/2,Math.min(screen.right-size/2,centers[k*2]));
+                      centers[k*2+1]=screen.bottom-bar/2f+extra
+                          +(opt("navigation_inner_vertical",10,0,20)-10)*d
+                          +(opt(key+"_y",12,0,24)-12)*d
+                          +opt("navigation_inner_fine_"+keys[k]+"_y",0,-16,16);
+                  }
+                  return centers;
+              }
+              private void completeSplitProbe375(int epoch,Rect screen,int[] match,String report,NavigationColorView hidden){
+                  if(epoch!=splitProbeEpoch375)return;
+                  splitProbeBusy375=false;
+                  if(!splitContext375(screen)){
+                      if(navigationOverlay==hidden&&hidden!=null)hidden.setAlpha(1f);
+                      clearSplitProbe375();return;
+                  }
+                  boolean prior=splitProbeVisible375;
+                  splitProbeVisible375=match!=null;splitMatch375=match;
+                  splitProofAt375=match==null?-10000L:android.os.SystemClock.uptimeMillis();
+                  splitProbeReport375=report;
+                  if(match==null&&hidden!=null&&navigationOverlay==hidden)removeNavigationOverlay();
+                  else if(hidden!=null&&navigationOverlay==hidden)hidden.setAlpha(1f);
+                  if(prior!=splitProbeVisible375||match==null&&navigationOverlay!=null||match!=null&&navigationOverlay==null)
+                      syncNavigationOverlay();
+                  else if(match!=null&&navigationOverlay!=null&&!pixelBusy)navigationOverlay.setPixelCorrection(match[0],match[1]);
+              }
+              private void probeSplit375(Rect screen,int bar){
+                  if(!splitContext375(screen)||bar<dp(24)||bar>dp(120)||pixelBusy||shadeNavSampling)return;
+                  if(splitGeometry375==null||!splitGeometry375.equals(screen)){clearSplitProbe375();splitGeometry375=new Rect(screen);}
+                  long now=android.os.SystemClock.uptimeMillis();
+                  if(splitProbeBusy375||now-splitProbeAt375<(splitProbeVisible375?1000L:600L))return;
+                  final Rect expected=new Rect(screen),window=new Rect();
+                  final int win=splitNativeWindow375(screen,bar,window);
+                  final float[] centers=splitCenters375(screen,bar);
+                  final float density=getResources().getDisplayMetrics().density;
+                  if(density<.75f||density>6f)return;
+                  final NavigationColorView hidden=win<0?navigationOverlay:null;
+                  final int epoch=++splitProbeEpoch375;
+                  splitProbeAt375=now;splitProbeBusy375=true;
+                  if(hidden!=null)hidden.setAlpha(0f);
+                  handler.postDelayed(()->{
+                      if(epoch!=splitProbeEpoch375||!splitProbeBusy375)return;
+                      completeSplitProbe375(epoch,expected,null,"取樣逾時，安全隱藏",hidden);
+                      splitProbeEpoch375++;
+                  },1100L);
+                  handler.postDelayed(()->{
+                      if(epoch!=splitProbeEpoch375||!splitProbeBusy375)return;
+                      if(!splitContext375(expected)){
+                          completeSplitProbe375(epoch,expected,null,"場景改變",hidden);return;
+                      }
+                      AccessibilityService.TakeScreenshotCallback cb=new AccessibilityService.TakeScreenshotCallback(){
+                          @Override public void onSuccess(AccessibilityService.ScreenshotResult result){
+                              android.hardware.HardwareBuffer buffer=result.getHardwareBuffer();
+                              android.graphics.Bitmap hw=null;int[] match=null;String report="未辨識到原廠三鍵";
+                              try{
+                                  if(epoch!=splitProbeEpoch375||!splitProbeBusy375||!splitContext375(expected))return;
+                                  hw=android.graphics.Bitmap.wrapHardwareBuffer(buffer,result.getColorSpace());
+                                  Rect origin=win>=0?window:expected;
+                                  if(hw==null||hw.getWidth()!=origin.width()||hw.getHeight()!=origin.height())return;
+                                  if(win>=0){Rect fresh=new Rect();if(splitNativeWindow375(expected,bar,fresh)!=win||!fresh.equals(window))return;}
+                                  int radius=NativeNavigationMatcher.radius(density),side=radius*2+1;
+                                  int[][] crops=new int[3][side*side];
+                                  for(int k=0;k<3;k++){
+                                      int left=Math.round(centers[k*2])-origin.left-radius,top=Math.round(centers[k*2+1])-origin.top-radius;
+                                      int x=Math.max(0,left),y=Math.max(0,top),r=Math.min(hw.getWidth(),left+side),b=Math.min(hw.getHeight(),top+side);
+                                      if(r<=x||b<=y)return;
+                                      android.graphics.Bitmap region=null,copy=null;
+                                      try{
+                                          region=android.graphics.Bitmap.createBitmap(hw,x,y,r-x,b-y);
+                                          copy=region.copy(android.graphics.Bitmap.Config.ARGB_8888,false);
+                                          if(copy==null)return;
+                                          copy.getPixels(crops[k],(y-top)*side+x-left,side,0,0,r-x,b-y);
+                                      }finally{if(copy!=null)copy.recycle();if(region!=null&&region!=hw)region.recycle();}
+                                      if(win>=0)for(int i=0;i<crops[k].length;i++){
+                                          int q=crops[k][i],a=q>>>24;
+                                          crops[k][i]=0xff000000|((((q>>>16)&255)*a/255)<<16)|((((q>>>8)&255)*a/255)<<8)|((q&255)*a/255);
+                                      }
+                                  }
+                                  match=NativeNavigationMatcher.match(crops,side,density);
+                                  report=(win>=0?"原廠底部視窗":"底部局部像素")+(match==null?"｜未確認":"｜三鍵確認 信心 "+match[2]);
+                              }catch(RuntimeException|OutOfMemoryError e){report="取樣未完成";}
+                              finally{
+                                  if(hw!=null)hw.recycle();buffer.close();
+                                  if(epoch==splitProbeEpoch375&&splitProbeBusy375)completeSplitProbe375(epoch,expected,match,report,hidden);
+                              }
+                          }
+                          @Override public void onFailure(int error){completeSplitProbe375(epoch,expected,null,"截圖不可用 "+error,hidden);}
+                      };
+                      try{if(win>=0&&Build.VERSION.SDK_INT>=34)takeScreenshotOfWindow(win,getMainExecutor(),cb);
+                          else takeScreenshot(android.view.Display.DEFAULT_DISPLAY,getMainExecutor(),cb);
+                      }catch(RuntimeException e){completeSplitProbe375(epoch,expected,null,"取樣不可用",hidden);}
+                  },hidden==null?0L:65L);
+              }''')
+          change('''boolean visible=!keyboard&&(in.isVisible(nav)||(actual!=null&&actual.isVisible(nav))
+                              ||(bottom>=dp(24)&&bottom<=dp(120)&&readInnerNavigationBounds(screen,bottom)!=null));''',
+                 '''boolean nativeSignal=!keyboard&&(in.isVisible(nav)||(actual!=null&&actual.isVisible(nav))
+                              ||(bottom>=dp(24)&&bottom<=dp(120)&&readInnerNavigationBounds(screen,bottom)!=null));
+                          if(keyboard){if(splitGeometry375!=null)clearSplitProbe375();}
+                          else if(!nativeSignal)probeSplit375(screen,bottom);
+                          boolean visible=!keyboard&&(nativeSignal||splitProof375(screen));''')
+          change('''boolean nativeVisible374=navVisible||topNavVisible||nativeButtons!=null;''',
+                 '''boolean splitSignal375=navVisible||topNavVisible||nativeButtons!=null;
+                                  boolean nativeVisible374=splitSignal375||splitProof375(bounds);
+                                  details+="｜TEST375 實際圖案 "+splitProof375(bounds)+"｜"+splitProbeReport375
+                                      +"｜像素備援允許 "+splitProbeAllowed375();
+                                  if(!splitSignal375)probeSplit375(bounds,bottom);''')
+          change('''(split374 && nativeButtons!=null)''','''(split374 && (nativeButtons!=null||splitProof375(bounds)))''')
+          change('''boolean split374=splitPaneLayout374(bounds);
+                              if(split374){''','''boolean split374=splitPaneLayout374(bounds);
+                              if(!split374&&splitGeometry375!=null)clearSplitProbe375();
+                              if(split374){''')
+          # While independent native glyph confirmation is active, do not run the old cache/capture path.
+          old='if (inner) queuePixelAlignment('
+          assert s.count(old)==2
+          s=s.replace('if (inner) queuePixelAlignment(navigationOverlay,pixelScene,bounds);','if (inner&&splitPaneLayout374(bounds)&&splitProof375(bounds)&&splitMatch375!=null)navigationOverlay.setPixelCorrection(splitMatch375[0],splitMatch375[1]);\n                    else if (inner) queuePixelAlignment(navigationOverlay,pixelScene,bounds);')
+          s=s.replace('if (inner) queuePixelAlignment(v,pixelScene,bounds);','if (inner&&splitPaneLayout374(bounds)&&splitProof375(bounds)&&splitMatch375!=null)v.setPixelCorrection(splitMatch375[0],splitMatch375[1]);\n                else if (inner) queuePixelAlignment(v,pixelScene,bounds);')
+          change('private void removeOverlay() {\n        handler.removeCallbacks(splitNavWatch374);','private void removeOverlay() {\n        handler.removeCallbacks(splitNavWatch374);clearSplitProbe375();')
+          assert 'nativeVisible374=splitSignal375||splitProof375(bounds)' in s
+          assert 'NativeNavigationMatcher.match(crops,side,density)' in s
+          p.write_text(s,encoding="utf-8")
+          print("TEST375: opted-in split visibility sampling, fresh three-glyph evidence, no permanent coordinates changed")
+          PY375
       - name: Build slim main APK only
         run: |
           set -euo pipefail
@@ -1961,11 +2167,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-374.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-374.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='777' versionName='4.31-TEST374'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-375.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-375.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='778' versionName='4.31-TEST375'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-374.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-375.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -1980,7 +2186,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-374.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-375.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -2012,6 +2218,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-374
-          path: release/Fold8 Ultr七彩高級設定V431-374.apk
+          name: Fold8 Ultr七彩高級設定V431-375
+          path: release/Fold8 Ultr七彩高級設定V431-375.apk
           if-no-files-found: error
