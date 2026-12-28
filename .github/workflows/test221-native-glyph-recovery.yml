@@ -1,4 +1,4 @@
-name: V4.31 TEST372 全功能固定漸層統一八色柔和漸變＋七彩注音 TEST47 整合
+name: V4.31 TEST373 電池數字色彩設定位置調整＋七彩注音 TEST47 整合
 on:
   push:
     branches: [test335-panel-wallet-isolation, test334-full-neon-silver, test333-neon-rainbow, test332-cover-panel-latency, test331-unlock-first-swipe, test330-launcher-motion-engine, test329-widget-label-motion-sync, test328-launcher-structure-and-layer, test327-launcher-focus-caption-latency, test326-launcher-caption-sync, test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
@@ -1784,6 +1784,31 @@ jobs:
           JAVA372
           javac -d "$RUNNER_TEMP/fixed-cycle-test" keyboard/src/main/java/tw/rainbow/zhuyin/FixedColorCycle372.java "$RUNNER_TEMP/fixed-cycle-test/FixedCycleTest.java"
           java -cp "$RUNNER_TEMP/fixed-cycle-test" FixedCycleTest
+      - name: TEST373 move complete battery number color section under battery independent settings
+        run: |
+          python3 - <<'PY373'
+          from pathlib import Path
+          p=Path("app/src/main/java/com/samsung/colorstatusbar/StatusBarSettingsActivity.java")
+          s=p.read_text(encoding="utf-8")
+          start='        LinearLayout batteryGradientParent = beginSettingsSection("電池數字｜時鐘式漸層色彩");'
+          end='        root = batteryGradientParent;'
+          assert s.count(start)==1 and s.count(end)==1
+          a=s.index(start)
+          b=s.index(end,a)+len(end)
+          block=s[a:b]
+          assert 'addGradientSettings(RainbowGradient.BATTERY,"電池數字");' in block
+          s=s[:a]+s[b:]
+          anchor='        heading("自訂色盤", 18);'
+          assert s.count(anchor)==1
+          s=s.replace(anchor,block+"\n\n"+anchor)
+          assert s.index('heading("電池獨立設定", 18);')<s.index('addSlider("battery_opacity"')<s.index(start)<s.index(anchor)
+          assert s.index(end)<s.index(anchor)
+          assert s.count('addGradientSettings(RainbowGradient.BATTERY,"電池數字");')==1
+          assert s.count('addGradientSettings(RainbowGradient.STATUS,"狀態列");')==1
+          assert s.index('addGradientSettings(RainbowGradient.STATUS,"狀態列");')<s.index('heading("底部七彩導覽列", 18);')
+          p.write_text(s,encoding="utf-8")
+          print("TEST373: complete battery number color group moved after battery opacity and note, before individual color settings; no preference or renderer changes")
+          PY373
       - name: Build slim main APK only
         run: |
           set -euo pipefail
@@ -1825,11 +1850,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-372.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-372.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='775' versionName='4.31-TEST372'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-373.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-373.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='776' versionName='4.31-TEST373'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-372.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-373.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -1844,7 +1869,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-372.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-373.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -1876,6 +1901,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-372
-          path: release/Fold8 Ultr七彩高級設定V431-372.apk
+          name: Fold8 Ultr七彩高級設定V431-373
+          path: release/Fold8 Ultr七彩高級設定V431-373.apk
           if-no-files-found: error
