@@ -1,4 +1,4 @@
-name: V4.31 TEST377 LINE 雙欄場景隔離及低對比定位＋七彩注音 TEST47 整合
+name: V4.31 TEST378 一般APP三鍵穩定定位與防閃爍＋七彩注音 TEST47 整合
 on:
   push:
     branches: [test335-panel-wallet-isolation, test334-full-neon-silver, test333-neon-rainbow, test332-cover-panel-latency, test331-unlock-first-swipe, test330-launcher-motion-engine, test329-widget-label-motion-sync, test328-launcher-structure-and-layer, test327-launcher-focus-caption-latency, test326-launcher-caption-sync, test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
@@ -2402,6 +2402,183 @@ jobs:
           assert 'NativeNavigationMatcher.matchDimLine377(crops,side,density)' in s
           print("TEST377: same-LINE panes are not system split; dim neutral native glyph fallback and stable same-view correction; TEST375 remains intact")
           PY377
+      - name: TEST378 shared normal-app navigation stability and bounded native capture
+        run: |
+          python3 - <<'PY378'
+          from pathlib import Path
+          p=Path("app/src/main/java/com/samsung/colorstatusbar/OverlayService.java")
+          s=p.read_text(encoding="utf-8")
+          def change(a,b):
+              global s
+              assert s.count(a)==1,(a,s.count(a))
+              s=s.replace(a,b)
+          change('private boolean lineScene(){return LINE_PACKAGE.equals(lastInnerAppIdentity);}',
+                 '''private boolean lineScene(){return LINE_PACKAGE.equals(lastInnerAppIdentity);}
+              private static boolean chatPackage378(String pkg){
+                  return LINE_PACKAGE.equals(pkg)||"com.tencent.mm".equals(pkg);
+              }
+              private String appKind378(){
+                  return lineScene()?"LINE":"com.tencent.mm".equals(lastInnerAppIdentity)?"微信":"一般APP";
+              }''')
+          # The system divider still wins; only geometry-based false positives from the
+          # two panes of the same chat application are excluded.
+          change('LINE_PACKAGE.equals(pa)&&LINE_PACKAGE.equals(pb)',
+                 'chatPackage378(pa)&&pa.equals(pb)')
+          change('lineScene()&&(LINE_PACKAGE.equals(pa)&&pb.isEmpty()||LINE_PACKAGE.equals(pb)&&pa.isEmpty())',
+                 'chatPackage378(lastInnerAppIdentity)&&(lastInnerAppIdentity.equals(pa)&&pb.isEmpty()||lastInnerAppIdentity.equals(pb)&&pa.isEmpty())')
+          change('if(!lineScene()||Math.min(screen.width(),screen.height())<dp(600))return false;',
+                 'if(!chatPackage378(lastInnerAppIdentity)||Math.min(screen.width(),screen.height())<dp(600))return false;')
+          change('if(LINE_PACKAGE.equals(pkg)){union.union(r);lineFound=true;}',
+                 'if(lastInnerAppIdentity.equals(pkg)){union.union(r);lineFound=true;}')
+          change('if (floating) { if(!LINE_PACKAGE.equals(pkg))floatingApp = true; continue; }',
+                 'if (floating) { if(!chatPackage378(pkg))floatingApp = true; continue; }')
+          change('appCount > 1 && !(LINE_PACKAGE.equals(appIdentity)&&!otherAppWindow) ? "分割／多視窗APP" : "一般APP"',
+                 'appCount > 1 && splitPaneLayout374(screen) ? "分割／多視窗APP" : "一般APP"')
+          change('return lineScene()&&"一般APP".equals(scene)&&(!innerPopupPresent||fullLineLayout377(bounds))',
+                 'return !lastInnerAppIdentity.isEmpty()&&"一般APP".equals(scene)&&(!innerPopupPresent||fullLineLayout377(bounds))')
+          change('if(lineScene()){v.setPixelCorrection(0,0);return false;} // never borrow another app for LINE',
+                 'if(chatPackage378(lastInnerAppIdentity)){return false;} // never borrow another app for chat panes')
+          # Cache keys for normal app layouts include rotation even if width and height match.
+          assert s.count('(lineScene()?":rotation"+wm.getDefaultDisplay().getRotation():"")')==2
+          s=s.replace('(lineScene()?":rotation"+wm.getDefaultDisplay().getRotation():"")',
+                      '((lineScene()||"一般APP".equals(scene))?":rotation"+wm.getDefaultDisplay().getRotation():"")')
+          change('if(!lineScene()||!restorePixelCorrection(v,scene,bounds))v.setPixelCorrection(0,0);',
+                 'if(!(stableLine376(scene,bounds)||lineScene())||!restorePixelCorrection(v,scene,bounds))v.setPixelCorrection(0,0);')
+          change('if(scene==null) scene=innerNavigationScene(bounds);\n        boolean popup=',
+                 '''if(scene==null) scene=innerNavigationScene(bounds);
+                  if(!side&&stableLine376(scene,bounds)){
+                      v.setPopupNativeCenters(null);v.setShadeTransitionHidden(false);return false;
+                  }
+                  boolean popup=''')
+          # One profile per app, wake, display geometry, and rotation, not per view or chat page.
+          # A failed native-only sample permits ONE display fallback, never a repeated hide loop.
+          start=s.index("private void queueStableLine376(")
+          end=s.index("private void queuePixelAlignment(",start)
+          s=s[:start]+'''private final java.util.LinkedHashMap<String,Integer> stableAttempts378=new java.util.LinkedHashMap<>();
+              private final java.util.HashSet<String> stableFallback378=new java.util.HashSet<>();
+              private String stableCaptureProfile378="",stableCaptureCache378="",stableCaptureKey378="";
+              private Rect stableCaptureBounds378;
+              private int stableCaptureSerial378=-1;
+              private boolean stableCaptureNative378;
+              private int stableReuse378,stableSuppressed378,stableNativeFallback378;
+              private String stableProfile378(String scene,Rect bounds){
+                  String cache=pixelCacheKey(scene,bounds);
+                  return cache==null?"":navigationWakeSequence+":"+cache;
+              }
+              private void clearStableAttempts378(){
+                  stableAttempts378.clear();stableFallback378.clear();
+              }
+              private void queueStableLine376(NavigationColorView v,String key,String scene,Rect bounds){
+                  v.setLinePending353(false);v.setShadeTransitionHidden(false);
+                  if(pixelBusy)return;
+                  final String profile=stableProfile378(scene,bounds);
+                  if(profile.isEmpty())return;
+                  if(restorePixelCorrection(v,scene,bounds)){
+                      stableReuse378++;pixelRetryNeeded=false;
+                      if(v==pixelPendingView){pixelPendingView=null;pixelPendingKey=null;}
+                      v.setAlpha(1f);
+                      pixelNavigationReport="TEST378 "+appKind378()+" 同版面已驗證座標｜不重複截圖｜重用 "+stableReuse378;
+                      return;
+                  }
+                  int attempts=stableAttempts378.getOrDefault(profile,0);
+                  int limit=stableFallback378.contains(profile)?2:1;
+                  if(attempts>=limit){
+                      stableSuppressed378++;pixelRetryNeeded=false;v.setAlpha(1f);
+                      pixelNavigationReport="TEST378 "+appKind378()+" 取樣已結束｜保留手動位置｜抑制重複 "+stableSuppressed378;
+                      return;
+                  }
+                  if(v==pixelPendingView&&key.equals(pixelPendingKey))return;
+                  pixelNavigationReport="TEST378 "+appKind378()+" 保留校正位置｜等待單次原廠定位";
+                  pixelPendingView=v;pixelPendingKey=key;
+                  final Rect expected=new Rect(bounds);
+                  handler.postDelayed(()->{
+                      if(v!=pixelPendingView||!key.equals(pixelPendingKey))return;
+                      pixelPendingView=null;pixelPendingKey=null;
+                      if(pixelBusy||!pixelStillValid(v,key,expected)||!stableLine376(lastInnerBaseScene,expected)
+                          ||!profile.equals(stableProfile378(lastInnerBaseScene,expected)))return;
+                      if(restorePixelCorrection(v,lastInnerBaseScene,expected)){v.setAlpha(1f);return;}
+                      int count=stableAttempts378.getOrDefault(profile,0);
+                      if(count>=(stableFallback378.contains(profile)?2:1))return;
+                      stableAttempts378.put(profile,count+1);
+                      if(stableAttempts378.size()>48){
+                          String oldest=stableAttempts378.keySet().iterator().next();
+                          stableAttempts378.remove(oldest);stableFallback378.remove(oldest);
+                      }
+                      pixelAttemptView=v;pixelAttemptKey=key;pixelAttemptCount=count+1;
+                      pixelRetryNeeded=false;pixelLastAttemptAt=android.os.SystemClock.elapsedRealtime();
+                      beginPixelAlignment(v,key,expected);
+                  },400L);
+              }
+              '''+s[end:]
+          change('navigationWakeSequence++;','navigationWakeSequence++;clearStableAttempts378();')
+          change('lineProfiles356.clear();pixelCorrectionCache.clear();outerVerifiedWake.clear();',
+                 'clearStableAttempts378();lineProfiles356.clear();pixelCorrectionCache.clear();outerVerifiedWake.clear();')
+          change('else {pixelCorrectionCache.clear();lineProfiles356.clear();}',
+                 'else {clearStableAttempts378();pixelCorrectionCache.clear();lineProfiles356.clear();}')
+          # Clear queued fallback on genuine display / view cancellation, never revive a stale capture.
+          change('private void removeNavigationOverlay() {\n        resetShadeNav();',
+                 'private void removeNavigationOverlay() {\n        stableCaptureSerial378=-1;resetShadeNav();')
+          # Keep the existing native-window screenshot preference, but once it fails, permit
+          # a single cropped full-display attempt under the already-enabled calibration options.
+          change('final int lineWindowId376=line376?splitNativeWindow375(bounds,navigationHeight,lineWindow376):-1;',
+                 '''final String stableProfile= line376?stableProfile378(lastInnerBaseScene,bounds):"";
+                          final int lineWindowId376=line376&&!stableFallback378.contains(stableProfile)
+                              ?splitNativeWindow375(bounds,navigationHeight,lineWindow376):-1;''')
+          a=s.index("private void beginPixelAlignment(NavigationColorView v,String key,Rect bounds)")
+          b=s.index("// The side strip uses its own anchors",a)
+          part=s[a:b]
+          old='final int serial=++pixelSerial;'
+          assert part.count(old)==1
+          part=part.replace(old,old+'''
+                          if(line376){
+                              stableCaptureSerial378=serial;stableCaptureNative378=lineWindowId376>=0;
+                              stableCaptureProfile378=stableProfile;stableCaptureCache378=pixelCacheKey(lastInnerBaseScene,bounds);
+                              stableCaptureKey378=key;stableCaptureBounds378=new Rect(bounds);
+                          }''')
+          part=part.replace('line376?"TEST376 LINE 單次定位"','line376?"TEST378 "+appKind378()+" 單次定位"')
+          part=part.replace('int[] dim377=(match==null||match[2]<140)?','int[] dim377=chatPackage378(lastInnerAppIdentity)&&(match==null||match[2]<140)?')
+          part=part.replace('TEST377 LINE 低對比三鍵完整輪廓定位','TEST378 低對比三鍵完整輪廓定位')
+          part=part.replace('"TEST376 LINE "+(lineWindowId376>=0?', '"TEST378 "+appKind378()+" "+(lineWindowId376>=0?')
+          part=part.replace('TEST376 LINE 像素未確認','TEST378 像素未確認')
+          # The display screenshot must be genuinely the same display resolution.
+          # A mismatched native-window buffer is rejected, not scaled into a guessed position.
+          part=part.replace('report="截圖解析度不同，保留手動位置";',
+                            'report="TEST378 取樣解析度不符（原廠視窗="+(lineWindowId376>=0)+"），保留校正位置";')
+          s=s[:a]+part+s[b:]
+          change('private void finishPixelAlignment(NavigationColorView v,int serial,String report) {\n        if (serial!=pixelSerial || !pixelBusy) return;\n        pixelBusy=false;',
+                 '''private void finishPixelAlignment(NavigationColorView v,int serial,String report) {
+                  if (serial!=pixelSerial || !pixelBusy) return;
+                  boolean fallback378=stableCaptureSerial378==serial&&stableCaptureNative378
+                      &&stableCaptureCache378!=null&&!pixelCorrectionCache.containsKey(stableCaptureCache378)
+                      &&stableCaptureBounds378!=null&&pixelStillValid(v,stableCaptureKey378,stableCaptureBounds378)
+                      &&stableLine376(lastInnerBaseScene,stableCaptureBounds378);
+                  String fallbackProfile=stableCaptureProfile378;
+                  Rect fallbackBounds=stableCaptureBounds378==null?null:new Rect(stableCaptureBounds378);
+                  stableCaptureSerial378=-1;
+                  pixelBusy=false;
+                  if(fallback378&&stableFallback378.add(fallbackProfile)){
+                      stableNativeFallback378++;
+                      handler.postDelayed(()->{
+                          if(navigationOverlay==v&&fallbackBounds!=null&&isScreenInteractive()&&canRender()
+                              &&stableLine376(lastInnerBaseScene,fallbackBounds)
+                              &&fallbackProfile.equals(stableProfile378(lastInnerBaseScene,fallbackBounds)))
+                              syncNavigationOverlay();
+                      },500L);
+                  }''')
+          change('+"｜LINE雙欄 "+fullLineLayout377(bounds);',
+                 '+"｜聊天APP雙欄 "+fullLineLayout377(bounds)+"｜TEST378 同版面重用 "+stableReuse378+"｜重複取樣抑制 "+stableSuppressed378+"｜原廠視窗備援 "+stableNativeFallback378;')
+          # Describe the app scene after the fresh window classification rather than the
+          # previous app identity in the early split visibility check.
+          change('pixelScene = scene;',
+                 'pixelScene = scene;\n                        details+="｜TEST378 當前APP "+appKind378()+"｜定位流程 "+(stableLine376(scene,bounds)?"一般APP穩定":"原有場景流程");')
+          assert 'TYPE_SPLIT_SCREEN_DIVIDER' in s and 'splitProof375(bounds)' in s
+          assert 'if(!nativeVisible374)' in s and 'if(stableLine376(scene,bounds))' in s
+          assert 'stableAttempts378.put(profile,count+1)' in s
+          assert 'stableFallback378.add(fallbackProfile)' in s
+          assert 'com.tencent.mm' in s
+          p.write_text(s,encoding="utf-8")
+          print("TEST378: ordinary app calibration shares per-profile cache and bounded attempts; LINE/WeChat panes separated from system split; native capture mismatch permits one fallback")
+          PY378
       - name: Build slim main APK only
         run: |
           set -euo pipefail
@@ -2443,11 +2620,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-377.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-377.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='780' versionName='4.31-TEST377'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-378.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-378.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='781' versionName='4.31-TEST378'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-377.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-378.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -2462,7 +2639,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-377.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-378.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -2494,6 +2671,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-377
-          path: release/Fold8 Ultr七彩高級設定V431-377.apk
+          name: Fold8 Ultr七彩高級設定V431-378
+          path: release/Fold8 Ultr七彩高級設定V431-378.apk
           if-no-files-found: error
