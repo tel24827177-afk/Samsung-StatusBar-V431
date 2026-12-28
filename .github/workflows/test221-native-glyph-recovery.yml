@@ -1,4 +1,4 @@
-name: V4.31 TEST375 分割畫面原廠三鍵實際可見辨識＋七彩注音 TEST47 整合
+name: V4.31 TEST376 LINE 直向顯示及橫向防閃爍＋七彩注音 TEST47 整合
 on:
   push:
     branches: [test335-panel-wallet-isolation, test334-full-neon-silver, test333-neon-rainbow, test332-cover-panel-latency, test331-unlock-first-swipe, test330-launcher-motion-engine, test329-widget-label-motion-sync, test328-launcher-structure-and-layer, test327-launcher-focus-caption-latency, test326-launcher-caption-sync, test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
@@ -2143,6 +2143,123 @@ jobs:
           p.write_text(s,encoding="utf-8")
           print("TEST375: opted-in split visibility sampling, fresh three-glyph evidence, no permanent coordinates changed")
           PY375
+      - name: TEST376 isolated full-screen LINE navigation stability
+        run: |
+          python3 - <<'PY376'
+          from pathlib import Path
+          p=Path("app/src/main/java/com/samsung/colorstatusbar/OverlayService.java")
+          s=p.read_text(encoding="utf-8")
+          def change(a,b):
+              global s
+              assert s.count(a)==1,(a,s.count(a))
+              s=s.replace(a,b)
+          change('    private void queuePixelAlignment(NavigationColorView v,String scene,Rect bounds) {',
+          '''    private String lineAttemptStamp376="";
+              private boolean stableLine376(String scene,Rect bounds){
+                  return lineScene()&&"一般APP".equals(scene)&&!innerPopupPresent
+                      &&Math.min(bounds.width(),bounds.height())>=dp(600)&&!splitPaneLayout374(bounds);
+              }
+              private void queueStableLine376(NavigationColorView v,String key,String scene,Rect bounds){
+                  // Keep existing user-calibrated geometry visible. A missing pixel match is
+                  // not proof of missing native buttons in LINE's normal full-screen layout.
+                  v.setLinePending353(false);
+                  if(pixelBusy)return;
+                  if(restorePixelCorrection(v,scene,bounds)){
+                      pixelRetryNeeded=false;
+                      pixelNavigationReport="TEST376 LINE 同方向已驗證座標｜停止重複截圖";
+                      return;
+                  }
+                  if(key.equals(lineAttemptStamp376)){
+                      pixelRetryNeeded=false;
+                      pixelNavigationReport="TEST376 LINE 本次已辨識｜保留手動位置，不重複隱藏";
+                      return;
+                  }
+                  if(v==pixelPendingView&&key.equals(pixelPendingKey))return;
+                  v.setPixelCorrection(0,0);
+                  pixelNavigationReport="TEST376 LINE 保留手動位置｜等待一次原廠定位";
+                  pixelPendingView=v;pixelPendingKey=key;
+                  final Rect expected=new Rect(bounds);
+                  handler.postDelayed(()->{
+                      if(v!=pixelPendingView||!key.equals(pixelPendingKey))return;
+                      pixelPendingView=null;pixelPendingKey=null;
+                      if(pixelBusy||!pixelStillValid(v,key,expected)||!stableLine376(lastInnerBaseScene,expected))return;
+                      lineAttemptStamp376=key;
+                      pixelAttemptView=v;pixelAttemptKey=key;pixelAttemptCount=1;
+                      pixelRetryNeeded=false;pixelLastAttemptAt=android.os.SystemClock.elapsedRealtime();
+                      beginPixelAlignment(v,key,expected);
+                  },350L);
+              }
+              private void queuePixelAlignment(NavigationColorView v,String scene,Rect bounds) {''')
+          change('if(linePortrait294(bounds))scheduleLineEntry353(true);','if(linePortrait294(bounds)&&!stableLine376(scene,bounds))scheduleLineEntry353(true);')
+          change("        boolean sameAttempt=v==pixelAttemptView && key.equals(pixelAttemptKey);\n        final boolean linePortrait=linePortrait294(bounds);",
+                 '''        if(stableLine376(scene,bounds)){queueStableLine376(v,key,scene,bounds);return;}
+                  boolean sameAttempt=v==pixelAttemptView && key.equals(pixelAttemptKey);
+        final boolean linePortrait=linePortrait294(bounds);''')
+          change('if(!lineScene()||!"一般APP".equals(scene)||innerPopupPresent)return;',
+                 'if(!lineScene()||!"一般APP".equals(scene)||innerPopupPresent||stableLine376(scene,b))return;')
+          change('if(!lineScene()||currentLineKey==null)return;',
+                 'if(!lineScene()||currentLineKey==null||stableLine376(scene,bounds))return;')
+          # Reuse existing capture code, with a native-window-only option for LINE.
+          start=s.index("    private void beginPixelAlignment(NavigationColorView v,String key,Rect bounds) {")
+          end=s.index("    // The side strip uses its own anchors",start)
+          part=s[start:end]
+          def local(a,b):
+              global part
+              assert part.count(a)==1,(a,part.count(a))
+              part=part.replace(a,b)
+          local('        pixelBusy=true;\n        final int serial=++pixelSerial;\n        pixelNavigationReport="原廠圖案辨識中";\n        v.setAlpha(0f);',
+                '''        final boolean line376=!key.startsWith("outer:")&&stableLine376(lastInnerBaseScene,bounds);
+                          final Rect lineWindow376=new Rect();
+                          final int lineWindowId376=line376?splitNativeWindow375(bounds,navigationHeight,lineWindow376):-1;
+                          final Rect captureOrigin376=lineWindowId376>=0?lineWindow376:bounds;
+                          if(line376)pixelRetryNeeded=false;
+                          pixelBusy=true;
+                          final int serial=++pixelSerial;
+                          pixelNavigationReport=line376?"TEST376 LINE 單次定位":"原廠圖案辨識中";
+                          if(lineWindowId376<0)v.setAlpha(0f);''')
+          local("                takeScreenshot(android.view.Display.DEFAULT_DISPLAY,getMainExecutor(),\n                    new AccessibilityService.TakeScreenshotCallback() {",
+                '''                AccessibilityService.TakeScreenshotCallback capture376=new AccessibilityService.TakeScreenshotCallback() {''')
+          local("                                hw=android.graphics.Bitmap.wrapHardwareBuffer(buffer,result.getColorSpace());\n                                if (hw==null || hw.getWidth()!=bounds.width() || hw.getHeight()!=bounds.height()",
+                '''                                if(lineWindowId376>=0){
+                                              Rect fresh=new Rect();
+                                              if(splitNativeWindow375(bounds,navigationHeight,fresh)!=lineWindowId376||!fresh.equals(lineWindow376))return;
+                                          }
+                                          hw=android.graphics.Bitmap.wrapHardwareBuffer(buffer,result.getColorSpace());
+                                          if (hw==null || hw.getWidth()!=captureOrigin376.width() || hw.getHeight()!=captureOrigin376.height()''')
+          local('int left=Math.round(centers[2*k])-bounds.left-radius;','int left=Math.round(centers[2*k])-captureOrigin376.left-radius;')
+          local('int top=Math.round(centers[2*k+1])-bounds.top-radius;','int top=Math.round(centers[2*k+1])-captureOrigin376.top-radius;')
+          local('bitmap.getPixels(crops[k],(y-top)*side+x-left,side,x,y,right-x,bottom-y);',
+                '''bitmap.getPixels(crops[k],(y-top)*side+x-left,side,x,y,right-x,bottom-y);
+                                              if(lineWindowId376>=0)for(int n=0;n<crops[k].length;n++){
+                                                  int q=crops[k][n],a=q>>>24;
+                                                  crops[k][n]=0xff000000|((((q>>>16)&255)*a/255)<<16)|((((q>>>8)&255)*a/255)<<8)|((q&255)*a/255);
+                                              }''')
+          local('boolean outlineLine295=!key.startsWith("outer:")&&linePortrait294(bounds);',
+                'boolean outlineLine295=!line376&&!key.startsWith("outer:")&&linePortrait294(bounds);')
+          local("                                int[] match=NativeNavigationMatcher.match(crops,side,density);\n                                if (match!=null && pixelStillValid(v,key,bounds)) {",
+                '''                                int[] match=NativeNavigationMatcher.match(crops,side,density);
+                                          if(line376){
+                                              if(match!=null&&match[2]>=140&&pixelStillValid(v,key,bounds)){
+                                                  v.setPixelCorrection(match[0],match[1]);
+                                                  String cache=pixelCacheKey(lastInnerBaseScene,bounds);
+                                                  rememberPixelCorrection(cache,match);pixelVerifiedCacheKey=cache;
+                                                  report="TEST376 LINE "+(lineWindowId376>=0?"原廠視窗無閃爍":"單次底部像素")+"定位成功｜水平 "+match[0]+"｜上下 "+match[1]+"｜信心 "+match[2];
+                                              }else report="TEST376 LINE 像素未確認｜保留原手動位置，不再隱藏";
+                                              pixelRetryNeeded=false;v.setLinePending353(false);return;
+                                          }
+                                if (match!=null && pixelStillValid(v,key,bounds)) {''')
+          local("                    });\n            } catch (RuntimeException e) {",
+                '''                    };
+                          if(lineWindowId376>=0&&Build.VERSION.SDK_INT>=34)takeScreenshotOfWindow(lineWindowId376,getMainExecutor(),capture376);
+                          else takeScreenshot(android.view.Display.DEFAULT_DISPLAY,getMainExecutor(),capture376);
+            } catch (RuntimeException e) {''')
+          s=s[:start]+part+s[end:]
+          assert "if(stableLine376(scene,bounds)){queueStableLine376" in s
+          assert "if(!nativeVisible374)" in s and "splitProof375(bounds)" in s
+          assert "if(lineWindowId376<0)v.setAlpha(0f)" in s
+          p.write_text(s,encoding="utf-8")
+          print("TEST376: full-screen LINE preserves manual geometry when evidence unavailable; one capture per visit/rotation, same-profile cache, split visibility unchanged")
+          PY376
       - name: Build slim main APK only
         run: |
           set -euo pipefail
@@ -2184,11 +2301,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-375.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-375.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='778' versionName='4.31-TEST375'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-376.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-376.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='779' versionName='4.31-TEST376'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-375.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-376.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -2203,7 +2320,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-375.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-376.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -2235,6 +2352,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-375
-          path: release/Fold8 Ultr七彩高級設定V431-375.apk
+          name: Fold8 Ultr七彩高級設定V431-376
+          path: release/Fold8 Ultr七彩高級設定V431-376.apk
           if-no-files-found: error
