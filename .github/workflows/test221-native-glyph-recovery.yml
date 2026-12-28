@@ -2322,7 +2322,13 @@ jobs:
           piece=s[a:b]
           assert piece.count('v.setLinePending353(false);')==1
           s=s[:a]+piece.replace('v.setLinePending353(false);','v.setLinePending353(false);v.setShadeTransitionHidden(false);')+s[b:]
-          change('if(match!=null&&match[2]>=140&&pixelStillValid(v,key,bounds)){','if(match==null||match[2]<140)match=NativeNavigationMatcher.matchDimLine377(crops,side,density);\n                                    if(match!=null&&match[2]>=140&&pixelStillValid(v,key,bounds)){')
+          change('if(match!=null&&match[2]>=140&&pixelStillValid(v,key,bounds)){','''int[] dim377=(match==null||match[2]<140)?NativeNavigationMatcher.matchDimLine377(crops,side,density):null;
+                                              if(dim377!=null&&dim377[8]==7&&pixelStillValid(v,key,bounds)){
+                                                  v.setIndependentPixelCorrection(dim377);
+                                                  String cache=pixelCacheKey(lastInnerBaseScene,bounds);
+                                                  rememberPixelCorrection(cache,dim377);pixelVerifiedCacheKey=cache;
+                                                  report="TEST377 LINE 低對比三鍵完整輪廓定位｜各鍵 "+java.util.Arrays.toString(dim377);
+                                              }else if(match!=null&&match[2]>=140&&pixelStillValid(v,key,bounds)){''')
           change('details += "｜TEST374 分割畫面 true｜原廠三鍵即時可見 "+nativeVisible374',
                  'details += "｜TEST377 實際系統分割 true｜TEST374 分割畫面 true｜原廠三鍵即時可見 "+nativeVisible374')
           change('boolean split374=splitPaneLayout374(bounds);',
@@ -2332,9 +2338,14 @@ jobs:
           # A prior linePending flag must not survive the successful stable full-screen route.
           change('if(stableLine376(scene,bounds)){queueStableLine376(v,key,scene,bounds);return;}',
                  'if(stableLine376(scene,bounds)){v.setLinePending353(false);queueStableLine376(v,key,scene,bounds);return;}')
+          change('if (key != null && key.startsWith("navigation_")) {','if (key != null && key.startsWith("navigation_")) {\n            lineAttemptStamp376="";lineAttemptView377=null;')
           p.write_text(s,encoding="utf-8")
           q=p.with_name("NativeNavigationMatcher.java")
           m=q.read_text(encoding="utf-8")
+          assert m.count('static int[] match(int[][] argb,int side,float density) {')==1
+          m=m.replace('static int[] match(int[][] argb,int side,float density) {','static int[] match(int[][] argb,int side,float density) {return matchWithAmbiguity377(argb,side,density,.78f);}\n    private static int[] matchWithAmbiguity377(int[][] argb,int side,float density,float ambiguity) {')
+          assert m.count('competing>best*.78f')==1
+          m=m.replace('competing>best*.78f','competing>best*ambiguity')
           pos=m.rfind("}")
           m=m[:pos]+'''    // Only called for LINE. Normalize the three neutral, dim glyph neighborhoods
               // independently. No chromatic overlay or blank strip may become evidence.
@@ -2343,6 +2354,7 @@ jobs:
                   int r=side/2,rx=Math.round(17*d),ry=Math.round(13*d);
                   if(rx>=r||ry>=r)return null;
                   int[][] normalized=new int[3][side*side];
+                  int[] centers=new int[9];
                   for(int k=0;k<3;k++){
                       if(crops[k]==null||crops[k].length!=side*side)return null;
                       int[] hist=new int[256];int n=0,colored=0;
@@ -2356,14 +2368,32 @@ jobs:
                       int lo=0,hi=0,acc=0;
                       for(int i=0;i<256;i++){acc+=hist[i];if(acc>=n*.10f){lo=i;break;}}
                       acc=0;for(int i=0;i<256;i++){acc+=hist[i];if(acc>=n*.96f){hi=i;break;}}
-                      if(hi-lo<18||hi-lo>175)return null;
+                      if(lo>40||hi-lo<18||hi-lo>175)return null;
                       for(int j=0;j<normalized[k].length;j++){
                           int v=Math.max(0,Math.min(255,Math.round((luminance(crops[k][j])-lo)*255f/(hi-lo))));
                           normalized[k][j]=0xff000000|(v<<16)|(v<<8)|v;
                       }
+                      int left=r+rx,right=r-rx,top=r+ry,bottom=r-ry,foreground=0;
+                      int[] cols=new int[side],rows=new int[side];
+                      for(int y=r-ry;y<=r+ry;y++)for(int x=r-rx;x<=r+rx;x++){
+                          if((normalized[k][y*side+x]&255)<70)continue;
+                          cols[x]++;rows[y]++;foreground++;
+                      }
+                      if(foreground<Math.round(12*d*d))return null;
+                      for(int x=r-rx;x<=r+rx;x++)if(cols[x]>=2){left=Math.min(left,x);right=Math.max(right,x);}
+                      for(int y=r-ry;y<=r+ry;y++)if(rows[y]>=2){top=Math.min(top,y);bottom=Math.max(bottom,y);}
+                      if(left<=r-rx+1||right>=r+rx-1||top<=r-ry+1||bottom>=r+ry-1)return null;
+                      float gw=(right-left+1)/d,gh=(bottom-top+1)/d;
+                      if(gw<(k==2?6:11)||gw>(k==2?20:28)||gh<11||gh>28)return null;
+                      if(k==0){int groups=0;boolean on=false;for(int x=left;x<=right;x++){boolean hit=cols[x]>=2;if(hit&&!on)groups++;on=hit;}if(groups!=3)return null;}
+                      int cx=Math.round((left+right)/2f),cy=Math.round((top+bottom)/2f);
+                      if(k==1&&(normalized[k][cy*side+cx]&255)>70)return null;
+                      centers[2+k*2]=cx-r;centers[3+k*2]=cy-r;centers[8]|=1<<k;
                   }
-                  int[] match=match(normalized,side,d);
-                  return match!=null&&match[2]>=140?match:null;
+                  int[] match=matchWithAmbiguity377(normalized,side,d,.93f);
+                  if(match==null||match[2]<140)return null;
+                  for(int k=0;k<3;k++)if(Math.abs(centers[2+2*k]-match[0])>4*d||Math.abs(centers[3+2*k]-match[1])>4*d)return null;
+                  return centers;
               }
           '''+m[pos:]
           q.write_text(m,encoding="utf-8")
