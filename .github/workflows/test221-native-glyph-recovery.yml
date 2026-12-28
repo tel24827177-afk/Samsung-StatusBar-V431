@@ -1,4 +1,4 @@
-name: V4.31 TEST373 電池數字色彩設定位置調整＋七彩注音 TEST47 整合
+name: V4.31 TEST374 分割畫面三鍵跟隨原廠顯示＋七彩注音 TEST47 整合
 on:
   push:
     branches: [test335-panel-wallet-isolation, test334-full-neon-silver, test333-neon-rainbow, test332-cover-panel-latency, test331-unlock-first-swipe, test330-launcher-motion-engine, test329-widget-label-motion-sync, test328-launcher-structure-and-layer, test327-launcher-focus-caption-latency, test326-launcher-caption-sync, test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
@@ -1809,6 +1809,117 @@ jobs:
           p.write_text(s,encoding="utf-8")
           print("TEST373: complete battery number color group moved after battery opacity and note, before individual color settings; no preference or renderer changes")
           PY373
+      - name: TEST374 split-screen navigation visibility gate
+        run: |
+          python3 - <<'PY374'
+          from pathlib import Path
+          p=Path("app/src/main/java/com/samsung/colorstatusbar/OverlayService.java")
+          s=p.read_text(encoding="utf-8")
+          def change(a,b):
+              global s
+              assert s.count(a)==1,(a,s.count(a))
+              s=s.replace(a,b)
+          anchor="    private void syncNavigationOverlay() {"
+          change(anchor,'''    // TEST374: a tappable inset describes reserved space, not current native glyph visibility.
+              // Identify real split panes independently of the calibration scene, including our own settings.
+              private boolean splitPaneLayout374(Rect screen) {
+                  java.util.ArrayList<Rect> panes=new java.util.ArrayList<>();
+                  try {
+                      for(android.view.accessibility.AccessibilityWindowInfo win:getWindows()) {
+                          if(win.getDisplayId()!=android.view.Display.DEFAULT_DISPLAY)continue;
+                          Rect r=new Rect();win.getBoundsInScreen(r);
+                          if(!r.intersect(screen))continue;
+                          int type=win.getType();
+                          if(type==android.view.accessibility.AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER) {
+                              boolean tall=r.height()>=screen.height()*.60f&&r.width()<=dp(64)
+                                  &&r.centerX()>screen.left+screen.width()*.12f&&r.centerX()<screen.right-screen.width()*.12f;
+                              boolean wide=r.width()>=screen.width()*.60f&&r.height()<=dp(64)
+                                  &&r.centerY()>screen.top+screen.height()*.12f&&r.centerY()<screen.bottom-screen.height()*.12f;
+                              if(tall||wide)return true;
+                          }
+                          if(type!=android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION)continue;
+                          if(r.width()>=screen.width()*.15f&&r.height()>=screen.height()*.15f
+                              &&(long)r.width()*r.height()>=(long)screen.width()*screen.height()*.12f)
+                              panes.add(r);
+                      }
+                      for(int i=0;i<panes.size();i++)for(int j=i+1;j<panes.size();j++){
+                          Rect a=panes.get(i),b=panes.get(j);
+                          Rect left=a.centerX()<=b.centerX()?a:b,right=left==a?b:a;
+                          Rect top=a.centerY()<=b.centerY()?a:b,bottom=top==a?b:a;
+                          int xgap=right.left-left.right,ygap=bottom.top-top.bottom;
+                          int yoverlap=Math.min(left.bottom,right.bottom)-Math.max(left.top,right.top);
+                          int xoverlap=Math.min(top.right,bottom.right)-Math.max(top.left,bottom.left);
+                          boolean sideBySide=xgap>=-dp(12)&&xgap<=dp(48)
+                              &&left.left<=screen.left+dp(48)&&right.right>=screen.right-dp(48)
+                              &&yoverlap>=screen.height()*.65f;
+                          boolean stacked=ygap>=-dp(12)&&ygap<=dp(48)
+                              &&top.top<=screen.top+dp(96)&&bottom.bottom>=screen.bottom-dp(96)
+                              &&xoverlap>=screen.width()*.65f;
+                          if(sideBySide||stacked)return true;
+                      }
+                  }catch(RuntimeException ignored){}
+                  return false;
+              }
+              private boolean splitWatchVisible374;
+              private final Runnable splitNavWatch374=new Runnable(){
+                  @Override public void run(){
+                      if(!connected||overlay==null||!hasServiceWindow||!canRender()||!isScreenInteractive()
+                          ||!show("navigation_color_enabled",false)||!show("navigation_inner_enabled",false))return;
+                      try {
+                          android.app.KeyguardManager kg=(android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);
+                          if(kg!=null&&kg.isKeyguardLocked())return;
+                          android.view.WindowMetrics m=wm.getCurrentWindowMetrics();
+                          Rect screen=m.getBounds();
+                          if(Math.min(screen.width(),screen.height())<dp(600)||!splitPaneLayout374(screen)){
+                              syncNavigationOverlay();return;
+                          }
+                          android.view.WindowInsets in=m.getWindowInsets(),actual=overlay.getRootWindowInsets();
+                          int nav=android.view.WindowInsets.Type.navigationBars(),ime=android.view.WindowInsets.Type.ime();
+                          int bottom=in.getInsetsIgnoringVisibility(nav).bottom;
+                          boolean keyboard=in.isVisible(ime)||(actual!=null&&actual.isVisible(ime));
+                          boolean visible=!keyboard&&(in.isVisible(nav)||(actual!=null&&actual.isVisible(nav))
+                              ||(bottom>=dp(24)&&bottom<=dp(120)&&readInnerNavigationBounds(screen,bottom)!=null));
+                          if(visible!=splitWatchVisible374){syncNavigationOverlay();return;}
+                          handler.postDelayed(this,200L);
+                      }catch(RuntimeException ignored){}
+                  }
+              };
+              private void watchSplitNavigation374(boolean visible){
+                  splitWatchVisible374=visible;
+                  handler.removeCallbacks(splitNavWatch374);
+                  handler.postDelayed(splitNavWatch374,200L);
+              }
+
+          '''+anchor+'\n        handler.removeCallbacks(splitNavWatch374);')
+          change('                    Rect[] nativeButtons = readInnerNavigationBounds(bounds,bottom);',
+                 '''                    Rect[] nativeButtons = readInnerNavigationBounds(bounds,bottom);
+                              boolean split374=splitPaneLayout374(bounds);
+                              if(split374){
+                                  boolean nativeVisible374=navVisible||topNavVisible||nativeButtons!=null;
+                                  watchSplitNavigation374(nativeVisible374);
+                                  details += "｜TEST374 分割畫面 true｜原廠三鍵即時可見 "+nativeVisible374
+                                      +"｜原廠節點 "+(nativeButtons!=null)+"｜保留可點區不作可見依據";
+                                  if(!nativeVisible374){
+                                      navigationDiagnostic="TEST374 分割畫面｜跟隨原廠隱藏｜"+details;
+                                      removeNavigationOverlay();
+                                      pixelNavigationReport="TEST374 原廠導覽列隱藏｜暫停彩色三鍵，不使用舊座標恢復顯示";
+                                      return;
+                                  }
+                              }''')
+          change('&& (navVisible || topNavVisible || innerVisibilityFallback)) {',
+                 '&& (navVisible || topNavVisible || innerVisibilityFallback || (split374 && nativeButtons!=null))) {')
+          # Keep watching when the IME temporarily hides the taskbar, so it can recover after dismissal.
+          change('                if (!keyboard && (navMode==0 || navMode==-1) && bottom>=dp(24)',
+                 '''                if(keyboard && splitPaneLayout374(bounds))watchSplitNavigation374(false);
+                          if (!keyboard && (navMode==0 || navMode==-1) && bottom>=dp(24)''')
+          change("    private void removeOverlay() {","    private void removeOverlay() {\n        handler.removeCallbacks(splitNavWatch374);")
+          assert s.index('if(!nativeVisible374)')<s.index('innerX=new float[]{w*opt("navigation_inner_recent_percent"')
+          assert s.count("private void syncNavigationOverlay()")==1
+          assert 'removeNavigationOverlay();\n' in s
+          assert 'TYPE_SPLIT_SCREEN_DIVIDER' in s and 'handler.postDelayed(this,200L)' in s
+          p.write_text(s,encoding="utf-8")
+          print("TEST374: split panes include own settings; hide before manual or cached calibration when native visibility absent; watch for reveal/exit; no coordinates changed")
+          PY374
       - name: Build slim main APK only
         run: |
           set -euo pipefail
@@ -1850,11 +1961,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-373.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-373.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='776' versionName='4.31-TEST373'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-374.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-374.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='777' versionName='4.31-TEST374'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-373.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-374.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -1869,7 +1980,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-373.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-374.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -1901,6 +2012,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-373
-          path: release/Fold8 Ultr七彩高級設定V431-373.apk
+          name: Fold8 Ultr七彩高級設定V431-374
+          path: release/Fold8 Ultr七彩高級設定V431-374.apk
           if-no-files-found: error
