@@ -1,4 +1,4 @@
-name: V4.31 TEST376 LINE 直向顯示及橫向防閃爍＋七彩注音 TEST47 整合
+name: V4.31 TEST377 LINE 雙欄場景隔離及低對比定位＋七彩注音 TEST47 整合
 on:
   push:
     branches: [test335-panel-wallet-isolation, test334-full-neon-silver, test333-neon-rainbow, test332-cover-panel-latency, test331-unlock-first-swipe, test330-launcher-motion-engine, test329-widget-label-motion-sync, test328-launcher-structure-and-layer, test327-launcher-focus-caption-latency, test326-launcher-caption-sync, test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
@@ -2260,6 +2260,118 @@ jobs:
           p.write_text(s,encoding="utf-8")
           print("TEST376: full-screen LINE preserves manual geometry when evidence unavailable; one capture per visit/rotation, same-profile cache, split visibility unchanged")
           PY376
+      - name: TEST377 distinguish LINE internal panes from system split and stabilize native navigation
+        run: |
+          python3 - <<'PY377'
+          from pathlib import Path
+          p=Path("app/src/main/java/com/samsung/colorstatusbar/OverlayService.java")
+          s=p.read_text(encoding="utf-8")
+          def change(a,b):
+              global s
+              assert s.count(a)==1,(a,s.count(a))
+              s=s.replace(a,b)
+          # Geometry alone is insufficient: LINE exposes two internal panes on a foldable.
+          # A real system divider is still authoritative, including same-app split.
+          change('java.util.ArrayList<Rect> panes=new java.util.ArrayList<>();',
+                 '''java.util.ArrayList<Rect> panes=new java.util.ArrayList<>();
+                  java.util.ArrayList<String> panePackages377=new java.util.ArrayList<>();''')
+          change('panes.add(r);','''{
+                                  panes.add(r);
+                                  panePackages377.add(windowPackage377(win));
+                              }''')
+          change('Rect a=panes.get(i),b=panes.get(j);','''Rect a=panes.get(i),b=panes.get(j);
+                          String pa=panePackages377.get(i),pb=panePackages377.get(j);
+                          if((LINE_PACKAGE.equals(pa)&&LINE_PACKAGE.equals(pb))
+                              ||(lineScene()&&(LINE_PACKAGE.equals(pa)&&pb.isEmpty()||LINE_PACKAGE.equals(pb)&&pa.isEmpty())))continue;''')
+          change('private boolean splitPaneLayout374(Rect screen) {','''private String windowPackage377(android.view.accessibility.AccessibilityWindowInfo win){
+                  android.view.accessibility.AccessibilityNodeInfo n=win.getRoot();
+                  if(n==null)return "";
+                  try{return n.getPackageName()==null?"":n.getPackageName().toString();}
+                  finally{n.recycle();}
+              }
+              private boolean fullLineLayout377(Rect screen){
+                  if(!lineScene()||Math.min(screen.width(),screen.height())<dp(600))return false;
+                  try{
+                      Rect union=new Rect();boolean lineFound=false;
+                      for(android.view.accessibility.AccessibilityWindowInfo win:getWindows()){
+                          if(win.getDisplayId()!=android.view.Display.DEFAULT_DISPLAY
+                              ||win.getType()!=android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION)continue;
+                          Rect r=new Rect();win.getBoundsInScreen(r);if(!r.intersect(screen))continue;
+                          String pkg=windowPackage377(win);
+                          if(LINE_PACKAGE.equals(pkg)){union.union(r);lineFound=true;}
+                          else if(!pkg.isEmpty()&&(win.isActive()||win.isFocused()
+                              ||(long)r.width()*r.height()>(long)screen.width()*screen.height()*.15f))return false;
+                      }
+                      return lineFound&&union.width()>=screen.width()*.85f&&union.height()>=screen.height()*.75f;
+                  }catch(RuntimeException ignored){return false;}
+              }
+              private boolean splitPaneLayout374(Rect screen) {''')
+          change('if (floating) { floatingApp = true; continue; }',
+                 'if (floating) { if(!LINE_PACKAGE.equals(pkg))floatingApp = true; continue; }')
+          change('return lineScene()&&"一般APP".equals(scene)&&!innerPopupPresent','return lineScene()&&"一般APP".equals(scene)&&(!innerPopupPresent||fullLineLayout377(bounds))')
+          change('|| !show("navigation_inner_manual",false) || scene==null || innerPopupPresent) return null;',
+                 '|| !show("navigation_inner_manual",false) || scene==null || (innerPopupPresent&&!stableLine376(scene,bounds))) return null;')
+          # Keep the LINE route stable across same-direction visit churn. Cache remains scoped
+          # to LINE, display, rotation and calibration; clear it on settings changes as before.
+          change('private String lineAttemptStamp376="";','private String lineAttemptStamp376="";\n              private NavigationColorView lineAttemptView377;')
+          change('if(key.equals(lineAttemptStamp376)){','''String stamp377=navigationWakeSequence+":"+pixelCacheKey(scene,bounds);
+                  if(stamp377.equals(lineAttemptStamp376)&&lineAttemptView377==v){''')
+          change('lineAttemptStamp376=key;','lineAttemptStamp376=stamp377;lineAttemptView377=v;')
+          a=s.index('private void queueStableLine376(')
+          b=s.index('private void queuePixelAlignment(',a)
+          piece=s[a:b]
+          assert piece.count('v.setLinePending353(false);')==1
+          s=s[:a]+piece.replace('v.setLinePending353(false);','v.setLinePending353(false);v.setShadeTransitionHidden(false);')+s[b:]
+          change('if(match!=null&&match[2]>=140&&pixelStillValid(v,key,bounds)){','if(match==null||match[2]<140)match=NativeNavigationMatcher.matchDimLine377(crops,side,density);\n                                    if(match!=null&&match[2]>=140&&pixelStillValid(v,key,bounds)){')
+          change('details += "｜TEST374 分割畫面 true｜原廠三鍵即時可見 "+nativeVisible374',
+                 'details += "｜TEST377 實際系統分割 true｜TEST374 分割畫面 true｜原廠三鍵即時可見 "+nativeVisible374')
+          change('boolean split374=splitPaneLayout374(bounds);',
+                 '''boolean split374=splitPaneLayout374(bounds);
+                              details+="｜TEST377 場景 "+(split374?"系統分割":lineScene()?"LINE一般版面":"一般版面")
+                                  +"｜LINE雙欄 "+fullLineLayout377(bounds);''')
+          # A prior linePending flag must not survive the successful stable full-screen route.
+          change('if(stableLine376(scene,bounds)){queueStableLine376(v,key,scene,bounds);return;}',
+                 'if(stableLine376(scene,bounds)){v.setLinePending353(false);queueStableLine376(v,key,scene,bounds);return;}')
+          p.write_text(s,encoding="utf-8")
+          q=p.with_name("NativeNavigationMatcher.java")
+          m=q.read_text(encoding="utf-8")
+          pos=m.rfind("}")
+          m=m[:pos]+'''    // Only called for LINE. Normalize the three neutral, dim glyph neighborhoods
+              // independently. No chromatic overlay or blank strip may become evidence.
+              static int[] matchDimLine377(int[][] crops,int side,float d){
+                  if(crops==null||crops.length!=3||side!=radius(d)*2+1)return null;
+                  int r=side/2,rx=Math.round(17*d),ry=Math.round(13*d);
+                  if(rx>=r||ry>=r)return null;
+                  int[][] normalized=new int[3][side*side];
+                  for(int k=0;k<3;k++){
+                      if(crops[k]==null||crops[k].length!=side*side)return null;
+                      int[] hist=new int[256];int n=0,colored=0;
+                      for(int y=r-ry;y<=r+ry;y++)for(int x=r-rx;x<=r+rx;x++){
+                          int c=crops[k][y*side+x],a=c>>>24,red=c>>>16&255,g=c>>>8&255,b=c&255;
+                          if(a<240)continue;
+                          if(Math.max(red,Math.max(g,b))-Math.min(red,Math.min(g,b))>18){colored++;continue;}
+                          hist[luminance(c)]++;n++;
+                      }
+                      if(n<80||colored>Math.max(8,n/20))return null;
+                      int lo=0,hi=0,acc=0;
+                      for(int i=0;i<256;i++){acc+=hist[i];if(acc>=n*.10f){lo=i;break;}}
+                      acc=0;for(int i=0;i<256;i++){acc+=hist[i];if(acc>=n*.96f){hi=i;break;}}
+                      if(hi-lo<18||hi-lo>175)return null;
+                      for(int j=0;j<normalized[k].length;j++){
+                          int v=Math.max(0,Math.min(255,Math.round((luminance(crops[k][j])-lo)*255f/(hi-lo))));
+                          normalized[k][j]=0xff000000|(v<<16)|(v<<8)|v;
+                      }
+                  }
+                  int[] match=match(normalized,side,d);
+                  return match!=null&&match[2]>=140?match:null;
+              }
+          '''+m[pos:]
+          q.write_text(m,encoding="utf-8")
+          assert 'panePackages377.add(windowPackage377(win))' in s
+          assert 'TYPE_SPLIT_SCREEN_DIVIDER' in s and 'splitProof375(bounds)' in s
+          assert 'NativeNavigationMatcher.matchDimLine377(crops,side,density)' in s
+          print("TEST377: same-LINE panes are not system split; dim neutral native glyph fallback and stable same-view correction; TEST375 remains intact")
+          PY377
       - name: Build slim main APK only
         run: |
           set -euo pipefail
@@ -2301,11 +2413,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-376.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-376.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='779' versionName='4.31-TEST376'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-377.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-377.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='780' versionName='4.31-TEST377'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-376.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-377.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -2320,7 +2432,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-376.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-377.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -2352,6 +2464,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-376
-          path: release/Fold8 Ultr七彩高級設定V431-376.apk
+          name: Fold8 Ultr七彩高級設定V431-377
+          path: release/Fold8 Ultr七彩高級設定V431-377.apk
           if-no-files-found: error
