@@ -2194,7 +2194,7 @@ jobs:
           change("        boolean sameAttempt=v==pixelAttemptView && key.equals(pixelAttemptKey);\n        final boolean linePortrait=linePortrait294(bounds);",
                  '''        if(stableLine376(scene,bounds)){queueStableLine376(v,key,scene,bounds);return;}
                   boolean sameAttempt=v==pixelAttemptView && key.equals(pixelAttemptKey);
-        final boolean linePortrait=linePortrait294(bounds);''')
+                  final boolean linePortrait=linePortrait294(bounds);''')
           change('if(!lineScene()||!"一般APP".equals(scene)||innerPopupPresent)return;',
                  'if(!lineScene()||!"一般APP".equals(scene)||innerPopupPresent||stableLine376(scene,b))return;')
           change('if(!lineScene()||currentLineKey==null)return;',
