@@ -1934,7 +1934,8 @@ jobs:
           change(anchor,'''private boolean splitWatchVisible374;
               private Rect splitGeometry375;
               private int splitProbeEpoch375;
-              private boolean splitProbeBusy375,splitProbeVisible375;
+              private boolean splitProbeBusy375,splitProbeVisible375,splitPreferDisplay375;
+              private NavigationColorView splitHiddenView375;
               private long splitProbeAt375=-10000L,splitProofAt375=-10000L;
               private int[] splitMatch375;
               private String splitProbeReport375="尚未取樣";
@@ -1944,6 +1945,8 @@ jobs:
                     &&(getServiceInfo().getCapabilities()&android.accessibilityservice.AccessibilityServiceInfo.CAPABILITY_CAN_TAKE_SCREENSHOT)!=0;
               }
               private void clearSplitProbe375(){
+                  if(splitHiddenView375!=null&&navigationOverlay==splitHiddenView375)splitHiddenView375.setAlpha(1f);
+                  splitHiddenView375=null;splitPreferDisplay375=false;
                   splitProbeEpoch375++;splitProbeBusy375=false;splitProbeVisible375=false;
                   splitGeometry375=null;splitMatch375=null;splitProbeAt375=-10000L;splitProofAt375=-10000L;
                   splitProbeReport375="尚未取樣";
@@ -2014,11 +2017,18 @@ jobs:
                   return centers;
               }
               private void completeSplitProbe375(int epoch,Rect screen,int[] match,String report,NavigationColorView hidden){
-                  if(epoch!=splitProbeEpoch375)return;
-                  splitProbeBusy375=false;
+                  if(epoch!=splitProbeEpoch375||!splitProbeBusy375)return;
+                  splitProbeBusy375=false;splitHiddenView375=null;
                   if(!splitContext375(screen)){
                       if(navigationOverlay==hidden&&hidden!=null)hidden.setAlpha(1f);
                       clearSplitProbe375();return;
+                  }
+                  android.view.WindowMetrics m=wm.getCurrentWindowMetrics();
+                  android.view.WindowInsets a=overlay.getRootWindowInsets();
+                  int nav=android.view.WindowInsets.Type.navigationBars();
+                  if(m.getWindowInsets().isVisible(nav)||(a!=null&&a.isVisible(nav))||readInnerNavigationBounds(screen,m.getWindowInsets().getInsetsIgnoringVisibility(nav).bottom)!=null){
+                      if(hidden!=null&&navigationOverlay==hidden)hidden.setAlpha(1f);
+                      clearSplitProbe375();syncNavigationOverlay();return;
                   }
                   boolean prior=splitProbeVisible375;
                   splitProbeVisible375=match!=null;splitMatch375=match;
@@ -2036,18 +2046,20 @@ jobs:
                   long now=android.os.SystemClock.uptimeMillis();
                   if(splitProbeBusy375||now-splitProbeAt375<(splitProbeVisible375?1000L:600L))return;
                   final Rect expected=new Rect(screen),window=new Rect();
-                  final int win=splitNativeWindow375(screen,bar,window);
+                  final int win=splitPreferDisplay375?-1:splitNativeWindow375(screen,bar,window);
+                  splitPreferDisplay375=false;
                   final float[] centers=splitCenters375(screen,bar);
                   final float density=getResources().getDisplayMetrics().density;
                   if(density<.75f||density>6f)return;
                   final NavigationColorView hidden=win<0?navigationOverlay:null;
                   final int epoch=++splitProbeEpoch375;
                   splitProbeAt375=now;splitProbeBusy375=true;
+                  splitHiddenView375=hidden;
                   if(hidden!=null)hidden.setAlpha(0f);
                   handler.postDelayed(()->{
                       if(epoch!=splitProbeEpoch375||!splitProbeBusy375)return;
+                      if(win>=0)splitPreferDisplay375=true;
                       completeSplitProbe375(epoch,expected,null,"取樣逾時，安全隱藏",hidden);
-                      splitProbeEpoch375++;
                   },1100L);
                   handler.postDelayed(()->{
                       if(epoch!=splitProbeEpoch375||!splitProbeBusy375)return;
@@ -2087,14 +2099,17 @@ jobs:
                               }catch(RuntimeException|OutOfMemoryError e){report="取樣未完成";}
                               finally{
                                   if(hw!=null)hw.recycle();buffer.close();
-                                  if(epoch==splitProbeEpoch375&&splitProbeBusy375)completeSplitProbe375(epoch,expected,match,report,hidden);
+                                  if(epoch==splitProbeEpoch375&&splitProbeBusy375){
+                                      if(win>=0&&match==null)splitPreferDisplay375=true;
+                                      completeSplitProbe375(epoch,expected,match,report,hidden);
+                                  }
                               }
                           }
-                          @Override public void onFailure(int error){completeSplitProbe375(epoch,expected,null,"截圖不可用 "+error,hidden);}
+                          @Override public void onFailure(int error){if(epoch!=splitProbeEpoch375||!splitProbeBusy375)return;if(win>=0)splitPreferDisplay375=true;completeSplitProbe375(epoch,expected,null,"截圖不可用 "+error,hidden);}
                       };
                       try{if(win>=0&&Build.VERSION.SDK_INT>=34)takeScreenshotOfWindow(win,getMainExecutor(),cb);
                           else takeScreenshot(android.view.Display.DEFAULT_DISPLAY,getMainExecutor(),cb);
-                      }catch(RuntimeException e){completeSplitProbe375(epoch,expected,null,"取樣不可用",hidden);}
+                      }catch(RuntimeException e){if(win>=0)splitPreferDisplay375=true;completeSplitProbe375(epoch,expected,null,"取樣不可用",hidden);}
                   },hidden==null?0L:65L);
               }''')
           change('''boolean visible=!keyboard&&(in.isVisible(nav)||(actual!=null&&actual.isVisible(nav))
@@ -2103,13 +2118,15 @@ jobs:
                               ||(bottom>=dp(24)&&bottom<=dp(120)&&readInnerNavigationBounds(screen,bottom)!=null));
                           if(keyboard){if(splitGeometry375!=null)clearSplitProbe375();}
                           else if(!nativeSignal)probeSplit375(screen,bottom);
+                          else if(splitGeometry375!=null)clearSplitProbe375();
                           boolean visible=!keyboard&&(nativeSignal||splitProof375(screen));''')
           change('''boolean nativeVisible374=navVisible||topNavVisible||nativeButtons!=null;''',
                  '''boolean splitSignal375=navVisible||topNavVisible||nativeButtons!=null;
                                   boolean nativeVisible374=splitSignal375||splitProof375(bounds);
                                   details+="｜TEST375 實際圖案 "+splitProof375(bounds)+"｜"+splitProbeReport375
                                       +"｜像素備援允許 "+splitProbeAllowed375();
-                                  if(!splitSignal375)probeSplit375(bounds,bottom);''')
+                                  if(!splitSignal375)probeSplit375(bounds,bottom);
+                                  else if(splitGeometry375!=null)clearSplitProbe375();''')
           change('''(split374 && nativeButtons!=null)''','''(split374 && (nativeButtons!=null||splitProof375(bounds)))''')
           change('''boolean split374=splitPaneLayout374(bounds);
                               if(split374){''','''boolean split374=splitPaneLayout374(bounds);
