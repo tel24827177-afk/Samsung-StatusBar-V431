@@ -1,4 +1,4 @@
-name: V4.31 TEST378 一般APP三鍵穩定定位與防閃爍＋七彩注音 TEST47 整合
+name: V4.31 TEST379 三鍵絕對基準及雙重驗證防跑位＋七彩注音 TEST47 整合
 on:
   push:
     branches: [test335-panel-wallet-isolation, test334-full-neon-silver, test333-neon-rainbow, test332-cover-panel-latency, test331-unlock-first-swipe, test330-launcher-motion-engine, test329-widget-label-motion-sync, test328-launcher-structure-and-layer, test327-launcher-focus-caption-latency, test326-launcher-caption-sync, test325-launcher-taskbar-and-headings, test324-launcher-fold-labels, test323-launcher-stable-ink, test322-launcher-rainbow-labels, test321-wallet-portrait-lock, test320-cover-footer-direction, test319-inner-footer-direction, test318-footer-ink-clarity, test317-cover-notice-anchor, test316-caption-lock-cache-sync, test315-caption-first-frame-sync, test314-verified-caption-hold, test313-verified-caption-only, test312-transparent-caption, test311-caption-background-blend, test310-independent-caption-engine, test309-large-font-marquee, test308-caption-continuity, test307-cover-landscape-caption, test306-inner-marquee-first-scan, test305-marquee-cache-bridge, test304-marquee-first-frame, test303-torch-first-subtitle, test302-stationary-tight-caption, test301-marquee-capture-priority, test300-marquee-fast-match, test299-marquee-fit, test298-marquee-continuity, test297-independent-nav, test296-nav-safe-crop, test295-line-native-outline, test294-line-portrait-recheck, test293-unlocked-header-anchor, test292-marquee-cadence, test291-display-profile-recovery, test290-grid-fragment-guard, test289-marquee-motion-window, test288-marquee-continuity, test287-header-fast-marquee-safe, test286-marquee-fast-lock, test285-marquee-persistent-settled, test284-marquee-scroll-recheck, test283-marquee-fresh-frame, test282-marquee-continuity, test281-marquee-engine, test280-marquee-tracking, test279-panel-regression]
@@ -2579,6 +2579,239 @@ jobs:
           p.write_text(s,encoding="utf-8")
           print("TEST378: ordinary app calibration shares per-profile cache and bounded attempts; LINE/WeChat panes separated from system split; native capture mismatch permits one fallback")
           PY378
+      - name: TEST379 reject self-overlay and stale offsets; absolute manual anchors and two independent native observations
+        run: |
+          python3 - <<'PY379'
+          from pathlib import Path
+          root=Path("app/src/main/java/com/samsung/colorstatusbar")
+          p=root/"NavigationColorView.java"
+          s=p.read_text(encoding="utf-8")
+          anchor="    float[] baseCentersOnScreen() {"
+          assert s.count(anchor)==1
+          s=s.replace(anchor,'''    // Do not derive a calibration baseline from a previously corrected or popup-native center.
+              float[] manualCenters379(){
+                  if(innerX==null||innerY==null)return baseCentersOnScreen();
+                  updateInnerOrigin();
+                  int[] loc=new int[2];getLocationOnScreen(loc);
+                  float[] result=new float[6];
+                  for(int i=0;i<3;i++){
+                      result[2*i]=loc[0]+Math.max(size/2f,Math.min(getWidth()-size/2f,innerX[i]+dx[i]+fine[i][0]))+correctionX;
+                      result[2*i+1]=loc[1]+clampY(innerY[i]+vertical+dy[i]+fine[i][1])+correctionY;
+                  }
+                  return result;
+              }
+          '''+anchor)
+          p.write_text(s,encoding="utf-8")
+          p=root/"OverlayService.java"
+          s=p.read_text(encoding="utf-8")
+          def change(a,b):
+              global s
+              assert s.count(a)==1,(a,s.count(a))
+              s=s.replace(a,b)
+          change('private final java.util.HashSet<String> stableFallback378=new java.util.HashSet<>();',
+                 '''private final java.util.HashSet<String> stableFallback378=new java.util.HashSet<>();
+                  private final java.util.LinkedHashMap<String,int[]> verified379=new java.util.LinkedHashMap<>();
+                  private final java.util.HashMap<String,int[]> candidate379=new java.util.HashMap<>();
+                  private final java.util.HashSet<String> nativeUnsupported379=new java.util.HashSet<>();
+                  private boolean candidateSeen379,conflictSeen379;
+                  private int accepted379,rejected379,conflicts379;
+                  private String lastEvidence379="尚未雙重驗證";
+                  private String nativeGeometry379(Rect b){
+                      return b.toShortString()+":"+getResources().getDisplayMetrics().densityDpi+":"+wm.getDefaultDisplay().getRotation()+":"+navigationHeight;
+                  }
+                  private int attemptLimit379(String profile){return stableFallback378.contains(profile)?3:2;}
+                  private boolean sameCenters379(float[] a,float[] b){
+                      if(a==null||b==null||a.length!=6||b.length!=6)return false;
+                      for(int i=0;i<6;i++)if(Math.abs(a[i]-b[i])>1f)return false;
+                      return true;
+                  }
+                  private boolean corroborate379(String profile,String cache,int[] fresh,NavigationColorView v){
+                      if(fresh==null||fresh.length!=9||fresh[8]!=7||cache==null){
+                          rejected379++;lastEvidence379="未確認三個中性原廠輪廓";return false;
+                      }
+                      candidateSeen379=true;
+                      int[] first=candidate379.get(profile);
+                      if(first==null){
+                          candidate379.put(profile,fresh.clone());lastEvidence379="第一次原廠輪廓已取得，尚不套用";return false;
+                      }
+                      for(int i=2;i<8;i++)if(Math.abs(first[i]-fresh[i])>3){
+                          candidate379.remove(profile);conflictSeen379=true;conflicts379++;
+                          lastEvidence379="雙次輪廓位置不一致，保留手動基準";return false;
+                      }
+                      int[] fixed=fresh.clone();
+                      for(int i=2;i<8;i++)fixed[i]=Math.round((first[i]+fresh[i])/2f);
+                      fixed[0]=Math.round((fixed[2]+fixed[4]+fixed[6])/3f);
+                      fixed[1]=Math.round((fixed[3]+fixed[5]+fixed[7])/3f);
+                      candidate379.remove(profile);verified379.put(cache,fixed.clone());
+                      while(verified379.size()>48)verified379.remove(verified379.keySet().iterator().next());
+                      v.setIndependentPixelCorrection(fixed);
+                      rememberPixelCorrection(cache,fixed);pixelVerifiedCacheKey=cache;
+                      accepted379++;lastEvidence379="雙次原廠輪廓一致 "+java.util.Arrays.toString(fixed);
+                      return true;
+                  }''')
+          change('stableAttempts378.clear();stableFallback378.clear();',
+                 'stableAttempts378.clear();stableFallback378.clear();verified379.clear();candidate379.clear();nativeUnsupported379.clear();lastEvidence379="新一輪校正，未套用舊位置";')
+          # No earlier per-app cache (including a single old template match) is accepted
+          # for ordinary layouts. Home, split, outer and shade mechanics are not redefined.
+          change('int[] cached=key==null ? null : pixelCorrectionCache.get(key);',
+                 'int[] cached=key==null ? null : (scene!=null&&scene.endsWith("一般APP")?verified379.get(key):pixelCorrectionCache.get(key));')
+          assert s.count('((lineScene()||"一般APP".equals(scene))?":rotation"+wm.getDefaultDisplay().getRotation():"")')==2
+          s=s.replace('((lineScene()||"一般APP".equals(scene))?":rotation"+wm.getDefaultDisplay().getRotation():"")',
+                      '((lineScene()||scene.endsWith("一般APP"))?":rotation"+wm.getDefaultDisplay().getRotation():"")')
+          change('if(chatPackage378(lastInnerAppIdentity)){return false;} // never borrow another app for chat panes',
+                 'if(scene!=null&&scene.endsWith("一般APP"))return false; // do not borrow another app or a prior unverified correction')
+          change('int limit=stableFallback378.contains(profile)?2:1;','int limit=attemptLimit379(profile);')
+          change('if(count>=(stableFallback378.contains(profile)?2:1))return;',
+                 'if(count>=attemptLimit379(profile))return;')
+          change('stableAttempts378.remove(oldest);stableFallback378.remove(oldest);',
+                 'stableAttempts378.remove(oldest);stableFallback378.remove(oldest);candidate379.remove(oldest);')
+          # Unverified normal-app coordinates remain at the user's calibrated baseline.
+          change('int attempts=stableAttempts378.getOrDefault(profile,0);',
+                 'v.setPopupNativeCenters(null);v.setPixelCorrection(0,0);\n                  int attempts=stableAttempts378.getOrDefault(profile,0);')
+          change('if(stableLine376(scene,bounds)){v.setLinePending353(false);queueStableLine376(v,key,scene,bounds);return;}',
+                 '''if(stableLine376(scene,bounds)){v.setLinePending353(false);queueStableLine376(v,key,scene,bounds);return;}
+                  if(scene!=null&&scene.endsWith("一般APP")&&!splitPaneLayout374(bounds)){
+                      v.setLinePending353(false);pixelRetryNeeded=false;
+                      if(!scene.startsWith("過渡")&&!restorePixelCorrection(v,scene,bounds))v.setPixelCorrection(0,0);
+                      return;
+                  }''')
+          # The native screenshot path is disabled for the remainder of this wake/geometry
+          # once it has failed; no more 19 repeated invalid window screenshots.
+          change('line376&&!stableFallback378.contains(stableProfile)',
+                 'line376&&!stableFallback378.contains(stableProfile)&&!nativeUnsupported379.contains(nativeGeometry379(bounds))')
+          change('stableCaptureSerial378=serial;stableCaptureNative378=lineWindowId376>=0;',
+                 'stableCaptureSerial378=serial;stableCaptureNative378=lineWindowId376>=0;candidateSeen379=false;conflictSeen379=false;')
+          a=s.index("private void beginPixelAlignment(NavigationColorView v,String key,Rect bounds)")
+          b=s.index("// The side strip uses its own anchors",a)
+          part=s[a:b]
+          assert part.count("final float[] centers=v.baseCentersOnScreen();")==1
+          part=part.replace("final float[] centers=v.baseCentersOnScreen();","final float[] centers=line376?v.manualCenters379():v.baseCentersOnScreen();")
+          # Keep a clear optical sample, not an alpha animation frame, and reject any
+          # remaining colorful pixels before accepting even a high template score.
+          start=part.index("if(line376){",part.index("int[] match=NativeNavigationMatcher.match(crops,side,density);"))
+          end=part.index("if (match!=null && pixelStillValid(v,key,bounds))",start)
+          part=part[:start]+'''if(line376){
+                      if(!sameCenters379(centers,v.manualCenters379())||!pixelStillValid(v,key,bounds)){
+                          report="TEST379 基準／場景已改變，取消取樣";return;
+                      }
+                      int[] fresh=NativeNavigationMatcher.neutralOutlines379(crops,side,density);
+                      boolean accepted=corroborate379(stableProfile,pixelCacheKey(lastInnerBaseScene,bounds),fresh,v);
+                      report="TEST379 "+appKind378()+" "+lastEvidence379;
+                      pixelRetryNeeded=false;v.setLinePending353(false);return;
+                  }
+                  '''+part[end:]
+          assert part.count('},linePortrait294(bounds)&&!key.startsWith("outer:")?220L:130L);')==1
+          part=part.replace('},linePortrait294(bounds)&&!key.startsWith("outer:")?220L:130L);',
+                            '},line376?(lineWindowId376>=0?80L:260L):(linePortrait294(bounds)&&!key.startsWith("outer:")?220L:130L));')
+          s=s[:a]+part+s[b:]
+          start=s.index("boolean fallback378=stableCaptureSerial378==serial")
+          end=s.index("v.setAlpha(1f);",start)
+          s=s[:start]+'''boolean own379=stableCaptureSerial378==serial;
+                  boolean context379=own379&&stableCaptureCache378!=null&&!verified379.containsKey(stableCaptureCache378)
+                      &&stableCaptureBounds378!=null&&pixelStillValid(v,stableCaptureKey378,stableCaptureBounds378)
+                      &&stableLine376(lastInnerBaseScene,stableCaptureBounds378);
+                  String fallbackProfile=stableCaptureProfile378;
+                  Rect fallbackBounds=stableCaptureBounds378==null?null:new Rect(stableCaptureBounds378);
+                  if(context379&&stableCaptureNative378&&!candidateSeen379&&!conflictSeen379){
+                      stableFallback378.add(fallbackProfile);nativeUnsupported379.add(nativeGeometry379(fallbackBounds));
+                      stableNativeFallback378++;
+                  }
+                  boolean retry379=context379&&!conflictSeen379
+                      &&(candidateSeen379||stableCaptureNative378)
+                      &&stableAttempts378.getOrDefault(fallbackProfile,0)<attemptLimit379(fallbackProfile);
+                  if(context379&&!retry379){candidate379.remove(fallbackProfile);stableAttempts378.put(fallbackProfile,attemptLimit379(fallbackProfile));}
+                  stableCaptureSerial378=-1;pixelBusy=false;
+                  if(retry379){
+                      handler.postDelayed(()->{
+                          if(navigationOverlay==v&&fallbackBounds!=null&&isScreenInteractive()&&canRender()
+                              &&stableLine376(lastInnerBaseScene,fallbackBounds)
+                              &&fallbackProfile.equals(stableProfile378(lastInnerBaseScene,fallbackBounds)))syncNavigationOverlay();
+                      },550L);
+                  }
+                  '''+s[end:]
+          change('+"｜TEST378 同版面重用 "+stableReuse378',
+                 '+"｜TEST379 雙次通過 "+accepted379+"｜拒絕 "+rejected379+"｜衝突 "+conflicts379+"｜"+lastEvidence379+"｜TEST378 同版面重用 "+stableReuse378')
+          # The ordinary route cannot commit a template-only correction; the separately
+          # verified split visibility probe and outer-screen handling remain intact.
+          assert "corroborate379(stableProfile" in s and 'if(!nativeVisible374)' in s and 'splitProof375(bounds)' in s
+          p.write_text(s,encoding="utf-8")
+          p=root/"NativeNavigationMatcher.java"
+          m=p.read_text(encoding="utf-8")
+          pos=m.rfind("}")
+          m=m[:pos]+'''    // Measure native grayscale outlines relative to immutable manual centers.
+              // Reject chromatic overlay contamination instead of matching its luminance.
+              static int[] neutralOutlines379(int[][] crops,int side,float d){
+                  if(crops==null||crops.length!=3||side!=radius(d)*2+1||d<.75f||d>6f)return null;
+                  int r=side/2,rx=Math.round(25*d),ry=Math.round(19*d);
+                  if(rx>=r||ry>=r)return null;
+                  int[] out=new int[9];
+                  for(int k=0;k<3;k++){
+                      int[] pixels=crops[k];if(pixels==null||pixels.length!=side*side)return null;
+                      int[] hist=new int[256];int count=0,colored=0;
+                      for(int y=r-ry;y<=r+ry;y++)for(int x=r-rx;x<=r+rx;x++){
+                          int q=pixels[y*side+x],a=q>>>24,rr=q>>>16&255,g=q>>>8&255,b=q&255;
+                          if(a<240)return null;
+                          if(Math.max(rr,Math.max(g,b))-Math.min(rr,Math.min(g,b))>32)colored++;
+                          hist[luminance(q)]++;count++;
+                      }
+                      if(colored>Math.max(4,Math.round(1.5f*d*d)))return null;
+                      int bg=0,acc=0;
+                      for(int i=0;i<256;i++){acc+=hist[i];if(acc>=count/2){bg=i;break;}}
+                      int high=0,low=0,flat=0;
+                      for(int i=0;i<256;i++){
+                          if(i>=bg+22)high+=hist[i];if(i<=bg-22)low+=hist[i];
+                          if(Math.abs(i-bg)<=12)flat+=hist[i];
+                      }
+                      if(flat<count*.65f)return null;
+                      boolean bright=high>=low;
+                      int foreground=bright?high:low;
+                      if(foreground<Math.round(12*d*d)||Math.min(high,low)>foreground*.18f)return null;
+                      int[] rows=new int[side],cols=new int[side];
+                      int left=r+rx,right=r-rx,top=r+ry,bottom=r-ry;
+                      for(int y=r-ry;y<=r+ry;y++)for(int x=r-rx;x<=r+rx;x++){
+                          int diff=luminance(pixels[y*side+x])-bg;
+                          if((bright?diff:-diff)<22)continue;
+                          cols[x]++;rows[y]++;
+                      }
+                      for(int x=r-rx;x<=r+rx;x++)if(cols[x]>=Math.max(2,Math.round(d*.65f))){left=Math.min(left,x);right=Math.max(right,x);}
+                      for(int y=r-ry;y<=r+ry;y++)if(rows[y]>=Math.max(2,Math.round(d*.65f))){top=Math.min(top,y);bottom=Math.max(bottom,y);}
+                      if(left<=r-rx+1||right>=r+rx-1||top<=r-ry+1||bottom>=r+ry-1)return null;
+                      float gw=(right-left+1)/d,gh=(bottom-top+1)/d;
+                      if(gw<(k==2?5:10)||gw>(k==2?21:29)||gh<10||gh>27)return null;
+                      int cx=Math.round((left+right)/2f),cy=Math.round((top+bottom)/2f);
+                      if(k==0){
+                          int groups=0;boolean on=false;
+                          for(int x=left;x<=right;x++){boolean hit=cols[x]>=Math.max(2,Math.round(d*.65f));if(hit&&!on)groups++;on=hit;}
+                          if(groups!=3)return null;
+                      }else if(k==1){
+                          int diff=luminance(pixels[cy*side+cx])-bg;
+                          if((bright?diff:-diff)>=22)return null;
+                          if(rows[top]<2||rows[bottom]<2||cols[left]<2||cols[right]<2)return null;
+                      }else{
+                          // The back chevron has ink to the left in the middle, and
+                          // to the right near both the top and the bottom.
+                          int topX=0,midX=0,botX=0,tn=0,mn=0,bn=0;
+                          int span=bottom-top+1;
+                          for(int y=top;y<=bottom;y++)for(int x=left;x<=right;x++){
+                              int diff=luminance(pixels[y*side+x])-bg;if((bright?diff:-diff)<22)continue;
+                              if(y<top+span*.28f){topX+=x;tn++;}
+                              else if(y>bottom-span*.28f){botX+=x;bn++;}
+                              else if(Math.abs(y-cy)<=span*.14f){midX+=x;mn++;}
+                          }
+                          if(tn==0||mn==0||bn==0)return null;
+                          float t=topX/(float)tn,mi=midX/(float)mn,b=botX/(float)bn;
+                          if(Math.abs(t-b)>4*d||Math.abs(t-mi)<d||Math.abs(b-mi)<d||(t-mi)*(b-mi)<=0)return null;
+                      }
+                      out[2+2*k]=cx-r;out[3+2*k]=cy-r;out[8]|=1<<k;
+                  }
+                  for(int k=1;k<3;k++)if(Math.abs(out[2]-out[2+2*k])>6*d||Math.abs(out[3]-out[3+2*k])>6*d)return null;
+                  out[0]=Math.round((out[2]+out[4]+out[6])/3f);out[1]=Math.round((out[3]+out[5]+out[7])/3f);
+                  return out;
+              }
+          '''+m[pos:]
+          p.write_text(m,encoding="utf-8")
+          print("TEST379: no normal-app template-only cache; absolute manual base, three neutral outlines and two agreeing observations; split behavior retained")
+          PY379
       - name: Build slim main APK only
         run: |
           set -euo pipefail
@@ -2620,11 +2853,11 @@ jobs:
             "$SIGNER" verify --verbose --print-certs "$2" > cert.txt
             grep -qi 'certificate SHA-256 digest: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1' cert.txt
           }
-          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-378.apk"
-          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-378.apk" > package.txt
-          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='781' versionName='4.31-TEST378'" package.txt
+          sign app/build/outputs/apk/debug/app-debug.apk "release/Fold8 Ultr七彩高級設定V431-379.apk"
+          "$AAPT" dump badging "release/Fold8 Ultr七彩高級設定V431-379.apk" > package.txt
+          grep -F "name='com.samsung.colorstatusbar.v431test' versionCode='782' versionName='4.31-TEST379'" package.txt
           grep -Fx "application-label:'Fold8 Ultr七彩高級設定'" package.txt
-          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-378.apk" AndroidManifest.xml > merged-manifest.txt
+          "$AAPT" dump xmltree "release/Fold8 Ultr七彩高級設定V431-379.apk" AndroidManifest.xml > merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.RainbowIme' merged-manifest.txt
           grep -F 'android.permission.BIND_INPUT_METHOD' merged-manifest.txt
           grep -F 'tw.rainbow.zhuyin.SettingsActivity' merged-manifest.txt
@@ -2639,7 +2872,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
-          p=Path("release/Fold8 Ultr七彩高級設定V431-378.apk")
+          p=Path("release/Fold8 Ultr七彩高級設定V431-379.apk")
           fixed={"apps","flashlight","wifi","bank"}
           styles=("glass","crystal","luxe","aurora","diamond","neon","pearl")
           with ZipFile(p) as z:
@@ -2671,6 +2904,6 @@ jobs:
       - name: Upload main APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fold8 Ultr七彩高級設定V431-378
-          path: release/Fold8 Ultr七彩高級設定V431-378.apk
+          name: Fold8 Ultr七彩高級設定V431-379
+          path: release/Fold8 Ultr七彩高級設定V431-379.apk
           if-no-files-found: error
