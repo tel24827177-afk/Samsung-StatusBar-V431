@@ -2041,7 +2041,7 @@ jobs:
           p=root/"preview/RainbowDashboard.java"
           s=get(p)
           s=one(s,'Runnable[] ba={()->open(GlassThemeActivity.class),','Runnable[] ba={()->a.startActivity(new Intent(a,GlassThemeActivity.class).putExtra("preview_icons391",true)),')
-          s=one(s,'if(i==0)open(tw.rainbow.zhuyin.SettingsActivity.class);else if(i==1)open(GlassThemeActivity.class);else backup(2);','if(i==0)open(tw.rainbow.zhuyin.ThemeActivity.class);else if(i==1)open(GlassThemeActivity.class);else backup(2);')
+          # Retain the original keyboard theme import route and context.
           # The native main menu uses labels, the photo menu retains its baked-in labels.
           s=one(s,'"主題預覽","匯入主題","備份設定","還原設定","恢復原廠主題","版本資訊"','"圖示預覽","匯入主題","備份設定","還原設定","恢復原廠主題","版本資訊"')
           put(p,s)
@@ -2059,7 +2059,8 @@ jobs:
           s=one(s,'智慧掃描／搜尋 APP・原有七種本機合成風格','新 APP 圖示掃描（七款本機合成）')
           s=one(s,'開啟原有影片動態桌布設定','前往影片動態桌布')
           s=one(s,'匯出兩種風格原圖案 ZIP（供整組圖示包編譯）','匯出兩種風格原圖 ZIP（圖示包製作工具）')
-          s=one(s,'        styleSettings(root);\n    }','        styleSettings(root);\n        if(getIntent().getBooleanExtra("preview_icons391",false))scroll.post(()->scroll.smoothScrollTo(0,iconStyle.getTop()));\n    }')
+          # Use the actual icon selector insertion, not a formatting-dependent method tail.
+          s=one(s,'root.addView(iconStyle);','root.addView(iconStyle);if(getIntent().getBooleanExtra("preview_icons391",false))scroll.post(()->scroll.smoothScrollTo(0,iconStyle.getTop()));')
           put(p,s)
           # Old feature titles are misleading; retain all actual download routes and browser checks.
           p=root/"preview/VideoWallpaperActivity.java"
@@ -2073,7 +2074,7 @@ jobs:
           s=one(s,a,'  official391=button(root,"YouTube 官方下載（自己上傳的影片）",()->{')
           s=one(s,' private void updateDownloadButtons(){',' private View official391;\n private void updateDownloadButtons(){')
           s=one(s,'  boolean yt=isYoutubeInput();','  boolean yt=isYoutubeInput();\n  if(official391!=null)official391.setVisibility(yt||link.getText().toString().trim().isEmpty()?View.VISIBLE:View.GONE);')
-          s=one(s,'  styleSettings(root);\n  if(saved==null)handleSharedMedia(incoming);','  styleSettings(root);\n  updateDownloadButtons();\n  if(saved==null)handleSharedMedia(incoming);')
+          s=one(s,'if(saved==null)handleSharedMedia(incoming);','updateDownloadButtons();\n  if(saved==null)handleSharedMedia(incoming);')
           put(p,s)
           # Edge: two genuinely different renderers, do not merge or rewrite their preferences.
           p=root/"preview/MainActivity.java"
@@ -2092,7 +2093,7 @@ jobs:
           s=one(s,'private void render(){','private void render(){clockViews391.clear();')
           off=' Button off=new Button(this);off.setText("關閉自訂時鐘");root.addView(off);off.setOnClickListener(v->{p.edit().putBoolean("enabled",false).apply();Toast.makeText(this,"若曾隱藏原廠時鐘，請在 LockStar 恢復。",Toast.LENGTH_LONG).show();render();});'
           assert s.count(off)==1
-          s=s.replace(off,' updateClock391();')
+          s=s.replace(off,' updateClock391();').replace('"診斷與關閉"','"鎖屏診斷"')
           s=one(s,'p.edit().putBoolean(key,c).apply();preview.invalidate();','p.edit().putBoolean(key,c).apply();preview.invalidate();if("enabled".equals(key)&&!c)Toast.makeText(this,"若曾隱藏原廠時鐘，請在 LockStar 恢復。",Toast.LENGTH_LONG).show();updateClock391();')
           s=one(s,'private void choice(String key,String label,String[] items){text(label);','private void choice(String key,String label,String[] items){int first391=root.getChildCount();text(label);')
           s=one(s,'root.addView(sp);sp.setOnItemSelectedListener','root.addView(sp);recordClock391(key,first391);sp.setOnItemSelectedListener')
@@ -2122,7 +2123,12 @@ jobs:
           # Existing theme-specific state and color values remain intact.
           p=kb/"SettingsActivity.java"
           s=get(p)
-          s=one(s,'syncingColors=false;}', 'syncingColors=false;updateLegacyText391();}')
+          # Anchor specifically to the sync method, not every assignment of syncingColors.
+          start=s.index('void syncColorSwitches(){')
+          end=s.index('}',start)+1
+          block=s[start:end]
+          assert block.count('syncingColors=false;')==1
+          s=s[:start]+block.replace('syncingColors=false;','syncingColors=false;updateLegacyText391();')+s[end:]
           s=one(s,'    void fontDialog(){','    void updateLegacyText391(){boolean inherited=!p.contains("fontMode")||p.getInt("fontMode",0)==0;if(rainbowTextSwitch!=null)rainbowTextSwitch.setVisibility(inherited?android.view.View.VISIBLE:android.view.View.GONE);if(fixedTextSwitch!=null)fixedTextSwitch.setVisibility(inherited?android.view.View.VISIBLE:android.view.View.GONE);}\n    void fontDialog(){')
           s=one(s,'dialog.setOnDismissListener(d->p.unregisterOnSharedPreferenceChangeListener(sample));\n        dialog.show();','dialog.setOnDismissListener(d->{p.unregisterOnSharedPreferenceChangeListener(sample);syncColorSwitches();});\n        dialog.show();')
           s=s.replace('主題文字使用七彩','沿用主題時：七彩文字').replace('使用自訂固定文字色','沿用主題時：固定文字色').replace('按鍵字體・漸層與粗細','按鍵字體色彩模式・漸層與粗細')
