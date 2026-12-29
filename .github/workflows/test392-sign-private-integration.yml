@@ -22,20 +22,41 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          if [[ "$ACCESS" != *"|"* || "$STATUSBAR_SIGNING" != *:* ]]; then
-            echo "::error::Missing repository access or existing signing secret. No signing performed."
-            exit 1
-          fi
+          fail(){ echo "::error::$1"; exit 1; }
+          [[ -n "$ACCESS" ]] || fail "LLE64_INTEGRATION_ACCESS is missing."
+          [[ "$STATUSBAR_SIGNING" == *:* ]] || fail "Original signing secret is missing or malformed."
           WORK="$(mktemp -d)"
           trap 'rm -rf "$WORK"; unset STATUSBAR_PASS GH_TOKEN ACCESS STATUSBAR_SIGNING' EXIT
-          IFS='|' read -r PRIVATE_REPO PRIVATE_TOKEN <<< "$ACCESS"
-          [[ "$PRIVATE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && -n "$PRIVATE_TOKEN" ]]
-          printf '::add-mask::%s\n' "$PRIVATE_REPO" "$PRIVATE_TOKEN"
-          unset ACCESS
+          # Normalize accidental whitespace; accept either the documented prefix or the token alone.
+          ACCESS="$(printf '%s' "$ACCESS" | tr -d '[:space:]')"
+          EXPECTED_REPO_HASH=04f9a5a90671c209f40869bc0ca6c01aed183ae77cdee2dfb5ba3a9b36104d95
+          repo_matches(){ [[ "$(printf '%s' "$1" | sha256sum | cut -d' ' -f1)" == "$EXPECTED_REPO_HASH" ]]; }
+          PRIVATE_REPO=""
+          if [[ "$ACCESS" == *"|"* ]]; then
+            PRIVATE_REPO="${ACCESS%%|*}"
+            PRIVATE_TOKEN="${ACCESS#*|}"
+            repo_matches "$PRIVATE_REPO" || fail "Repository prefix is incorrect. Save only the newly generated token in the existing access secret."
+          else
+            PRIVATE_TOKEN="$ACCESS"
+          fi
+          [[ "$PRIVATE_TOKEN" =~ ^github_pat_[A-Za-z0-9_]+$ ]] || fail "Access secret does not contain a complete fine-grained personal access token. Replace its value with the token only."
+          printf '::add-mask::%s\n' "$PRIVATE_TOKEN"
           export GH_TOKEN="$PRIVATE_TOKEN"
-          unset PRIVATE_TOKEN
-          [[ "$(gh api "repos/$PRIVATE_REPO" --jq '.private')" == true ]]
-          gh api "repos/$PRIVATE_REPO/actions/artifacts/18179892058/zip" > "$WORK/merged.zip"
+          unset ACCESS PRIVATE_TOKEN
+          echo "Access format validated; checking scoped private repository."
+          if [[ -z "$PRIVATE_REPO" ]]; then
+            CANDIDATES="$(gh api 'user/repos?per_page=100&visibility=private&affiliation=owner,collaborator,organization_member' --paginate --jq '.[] | select(.private==true) | .full_name' 2>/dev/null)" || fail "Token could not list its accessible repositories. Check that it is valid and not expired."
+            while IFS= read -r candidate; do
+              if repo_matches "$candidate"; then PRIVATE_REPO="$candidate"; break; fi
+            done <<< "$CANDIDATES"
+            unset CANDIDATES
+          fi
+          [[ -n "$PRIVATE_REPO" ]] || fail "Token lacks access to the intended private repository."
+          printf '::add-mask::%s\n' "$PRIVATE_REPO"
+          VISIBILITY="$(gh api "repos/$PRIVATE_REPO" --jq '.private' 2>/dev/null)" || fail "Cannot access the intended private repository. Check token repository selection."
+          [[ "$VISIBILITY" == true ]] || fail "Destination must be private."
+          echo "Private repository access verified; downloading pinned integration."
+          gh api "repos/$PRIVATE_REPO/actions/artifacts/18179892058/zip" > "$WORK/merged.zip" 2>/dev/null || fail "Artifact download failed. Verify Actions read permission and artifact retention."
           (cd "$WORK" && echo '8edf4c0e12f9ce75c0de016793b9162557b5177d76947490a965850f3742a62b  merged.zip' | sha256sum -c -)
           python3 - "$WORK" <<'PY'
           import pathlib,zipfile,sys,shutil
@@ -46,6 +67,7 @@ jobs:
               with z.open(name) as src,(root/"unsigned.apk").open("wb") as dst:
                   shutil.copyfileobj(src,dst)
           PY
+          echo "Pinned archive verified; preparing original signing key."
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0' >/dev/null
           SDK="$ANDROID_HOME/build-tools/35.0.0"
           EXPECTED=aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1
@@ -58,7 +80,8 @@ jobs:
           rm -f "$WORK/key.p12"
           unset STATUSBAR_PASS
           "$SDK/apksigner" verify --verbose --print-certs "$OUTPUT" > "$WORK/cert.txt"
-          grep -qi "certificate SHA-256 digest: $EXPECTED" "$WORK/cert.txt"
+          grep -qi "certificate SHA-256 digest: $EXPECTED" "$WORK/cert.txt" || fail "Certificate differs from the original TEST391 key."
+          echo "Original certificate verified."
           "$SDK/zipalign" -c -P 16 4 "$OUTPUT"
           "$SDK/aapt" dump badging "$OUTPUT" > "$WORK/badging.txt"
           grep -Fq "name='com.samsung.colorstatusbar.v431test' versionCode='795' versionName='4.31-TEST392'" "$WORK/badging.txt"
