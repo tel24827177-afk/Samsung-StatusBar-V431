@@ -1,0 +1,79 @@
+name: TEST392 sign verified integration with existing host key
+on:
+  push:
+    branches: [test392-private-artifact-signing]
+    paths: ['.github/workflows/test392-sign-private-integration.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify and sign pinned integration; return to private repository only
+        env:
+          ACCESS: ${{ secrets.LLE64_INTEGRATION_ACCESS }}
+          STATUSBAR_SIGNING: ${{ secrets.STATUSBAR_SIGNING }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          if [[ "$ACCESS" != *"|"* || "$STATUSBAR_SIGNING" != *:* ]]; then
+            echo "::error::Missing repository access or existing signing secret. No signing performed."
+            exit 1
+          fi
+          WORK="$(mktemp -d)"
+          trap 'rm -rf "$WORK"; unset STATUSBAR_PASS GH_TOKEN ACCESS STATUSBAR_SIGNING' EXIT
+          IFS='|' read -r PRIVATE_REPO PRIVATE_TOKEN <<< "$ACCESS"
+          [[ "$PRIVATE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && -n "$PRIVATE_TOKEN" ]]
+          printf '::add-mask::%s\n' "$PRIVATE_REPO" "$PRIVATE_TOKEN"
+          unset ACCESS
+          export GH_TOKEN="$PRIVATE_TOKEN"
+          unset PRIVATE_TOKEN
+          [[ "$(gh api "repos/$PRIVATE_REPO" --jq '.private')" == true ]]
+          gh api "repos/$PRIVATE_REPO/actions/artifacts/18179892058/zip" > "$WORK/merged.zip"
+          (cd "$WORK" && echo '8edf4c0e12f9ce75c0de016793b9162557b5177d76947490a965850f3742a62b  merged.zip' | sha256sum -c -)
+          python3 - "$WORK" <<'PY'
+          import pathlib,zipfile,sys,shutil
+          root=pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(root/"merged.zip") as z:
+              name="TEST392-UNSIGNED-NOT-FOR-INSTALL.apk"
+              assert name in z.namelist() and z.testzip() is None
+              with z.open(name) as src,(root/"unsigned.apk").open("wb") as dst:
+                  shutil.copyfileobj(src,dst)
+          PY
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0' >/dev/null
+          SDK="$ANDROID_HOME/build-tools/35.0.0"
+          EXPECTED=aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1
+          export STATUSBAR_PASS="${STATUSBAR_SIGNING%%:*}"
+          printf '::add-mask::%s\n' "$STATUSBAR_PASS"
+          printf '%s' "${STATUSBAR_SIGNING#*:}" | base64 --decode > "$WORK/key.p12"
+          unset STATUSBAR_SIGNING
+          OUTPUT="$WORK/Fold8 Ultr七彩高級設定V431-392.apk"
+          "$SDK/apksigner" sign --ks "$WORK/key.p12" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out "$OUTPUT" "$WORK/unsigned.apk"
+          rm -f "$WORK/key.p12"
+          unset STATUSBAR_PASS
+          "$SDK/apksigner" verify --verbose --print-certs "$OUTPUT" > "$WORK/cert.txt"
+          grep -qi "certificate SHA-256 digest: $EXPECTED" "$WORK/cert.txt"
+          "$SDK/zipalign" -c -P 16 4 "$OUTPUT"
+          "$SDK/aapt" dump badging "$OUTPUT" > "$WORK/badging.txt"
+          grep -Fq "name='com.samsung.colorstatusbar.v431test' versionCode='795' versionName='4.31-TEST392'" "$WORK/badging.txt"
+          "$SDK/aapt" dump xmltree "$OUTPUT" AndroidManifest.xml > "$WORK/manifest.txt"
+          for component in com.codex.lle.ControlActivity com.codex.lle.ChargingAccessibilityService com.samsung.colorstatusbar.OverlayService tw.rainbow.zhuyin.RainbowIme; do
+            grep -Fq "$component" "$WORK/manifest.txt"
+          done
+          python3 - "$WORK/unsigned.apk" "$OUTPUT" <<'PY'
+          import zipfile,sys,hashlib
+          def payload(p):
+              with zipfile.ZipFile(p) as z:
+                  assert z.testzip() is None
+                  return {n:hashlib.sha256(z.read(n)).digest() for n in z.namelist() if n.startswith(("assets/","lib/","classes","res/")) or n in ("resources.arsc","AndroidManifest.xml")}
+          assert payload(sys.argv[1])==payload(sys.argv[2]),"Signed APK contents changed"
+          PY
+          [[ "$(gh api "repos/$PRIVATE_REPO" --jq '.private')" == true ]]
+          gh release create test392-signed-private "$OUTPUT" --repo "$PRIVATE_REPO" --draft --target ec1464c212a22151662479a2a15b3f8821064a0a --title 'TEST392 signed integration' --notes 'Original host certificate and merged contents verified. Device testing required.' >/dev/null
+          echo 'Original certificate and package verified. Signed APK returned to private draft release. No public artifact uploaded.'
