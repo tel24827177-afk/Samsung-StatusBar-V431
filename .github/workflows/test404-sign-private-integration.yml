@@ -58,7 +58,7 @@ jobs:
           [[ "$VISIBILITY" == true ]] || fail "Destination must be private."
           echo "Private repository access verified; downloading pinned integration."
           RUN=52679445202
-          EXPECTED_COMMIT=f59e80a645b2b5c474b1c351ee2c811ded18c1
+          EXPECTED_COMMIT=f59e80a645b2b2b5c474b1c351ee2c811ded18c1
           for i in $(seq 1 120); do
             RUN_JSON="$(gh api "repos/$PRIVATE_REPO/actions/runs/$RUN")"
             [[ "$(jq -r .head_sha <<< "$RUN_JSON")" == "$EXPECTED_COMMIT" ]] || fail "Unexpected private build commit"
@@ -125,6 +125,6 @@ jobs:
           PY
           [[ "$(gh api "repos/$PRIVATE_REPO" --jq '.private')" == true ]]
           # Create draft against existing branch, then upload separately.
-          gh release create test404-signed-private --repo "$PRIVATE_REPO" --draft --target test404-live-icon-integration --title 'Fold8 Ultr七彩高級設定V431-404' --notes 'Verified original certificate; build f59e80a645b2b5c474b1c351ee2c811ded18c1' >/dev/null
+          gh release create test404-signed-private --repo "$PRIVATE_REPO" --draft --target test404-live-icon-integration --title 'Fold8 Ultr七彩高級設定V431-404' --notes 'Verified original certificate; build f59e80a645b2b2b5c474b1c351ee2c811ded18c1' >/dev/null
           gh release upload test404-signed-private "$OUTPUT#Fold8 Ultr七彩高級設定V431-404.apk" --repo "$PRIVATE_REPO"
           echo 'Original certificate and package verified. Signed APK returned to private draft release. No public artifact uploaded.'
