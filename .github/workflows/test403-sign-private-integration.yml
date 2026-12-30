@@ -124,5 +124,7 @@ jobs:
           print("TEST403 signed raw sound file descriptor packaging verified")
           PY
           [[ "$(gh api "repos/$PRIVATE_REPO" --jq '.private')" == true ]]
-          gh release create test403-signed-private "$OUTPUT#Fold8 Ultr七彩高級設定V431-403.apk" --repo "$PRIVATE_REPO" --draft --target 6ae42d9c3588a1eb1795cf19b30edd07474c6f23 --title 'Fold8 Ultr七彩高級設定V431-403' --notes 'Original host certificate and merged contents verified. Device testing required.' >/dev/null
+          # Create draft against existing branch, then upload separately.
+          gh release create test403-signed-private --repo "$PRIVATE_REPO" --draft --target test392-rainbow-integration --title 'Fold8 Ultr七彩高級設定V431-403' --notes 'Verified original certificate; build 6ae42d9c3588a1eb1795cf19b30edd07474c6f23' >/dev/null
+          gh release upload test403-signed-private "$OUTPUT#Fold8 Ultr七彩高級設定V431-403.apk" --repo "$PRIVATE_REPO"
           echo 'Original certificate and package verified. Signed APK returned to private draft release. No public artifact uploaded.'
