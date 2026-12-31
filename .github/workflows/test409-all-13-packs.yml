@@ -1,0 +1,117 @@
+name: TEST409 十三套主題包・主程式及九宮格
+on:
+  push:
+    branches: [test392-private-artifact-signing]
+    paths: ['.github/workflows/test409-all-13-packs.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify and sign pinned integration; return to private repository only
+        env:
+          ACCESS: ${{ secrets.LLE64_INTEGRATION_ACCESS }}
+          STATUSBAR_SIGNING: ${{ secrets.STATUSBAR_SIGNING }}
+          HOST_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          fail(){ echo "::error::$1"; exit 1; }
+          [[ -n "$ACCESS" ]] || fail "LLE64_INTEGRATION_ACCESS is missing."
+          [[ "$STATUSBAR_SIGNING" == *:* ]] || fail "Original signing secret is missing or malformed."
+          WORK="$(mktemp -d)"
+          trap 'rm -rf "$WORK"; unset STATUSBAR_PASS GH_TOKEN ACCESS STATUSBAR_SIGNING' EXIT
+          # Normalize accidental whitespace; accept either the documented prefix or the token alone.
+          ACCESS="$(printf '%s' "$ACCESS" | tr -d '[:space:]')"
+          EXPECTED_REPO_HASH=04f9a5a90671c209f40869bc0ca6c01aed183ae77cdee2dfb5ba3a9b36104d95
+          repo_matches(){ [[ "$(printf '%s' "$1" | sha256sum | cut -d' ' -f1)" == "$EXPECTED_REPO_HASH" ]]; }
+          PRIVATE_REPO=""
+          if [[ "$ACCESS" == *"|"* ]]; then
+            PRIVATE_REPO="${ACCESS%%|*}"
+            PRIVATE_TOKEN="${ACCESS#*|}"
+            repo_matches "$PRIVATE_REPO" || fail "Repository prefix is incorrect. Save only the newly generated token in the existing access secret."
+          else
+            PRIVATE_TOKEN="$ACCESS"
+          fi
+          [[ "$PRIVATE_TOKEN" =~ ^github_pat_[A-Za-z0-9_]+$ ]] || fail "Access secret does not contain a complete fine-grained personal access token. Replace its value with the token only."
+          printf '::add-mask::%s\n' "$PRIVATE_TOKEN"
+          export GH_TOKEN="$PRIVATE_TOKEN"
+          unset ACCESS PRIVATE_TOKEN
+          echo "Access format validated; checking scoped private repository."
+          if [[ -z "$PRIVATE_REPO" ]]; then
+            CANDIDATES="$(gh api 'user/repos?per_page=100&visibility=private&affiliation=owner,collaborator,organization_member' --paginate --jq '.[] | select(.private==true) | .full_name' 2>/dev/null)" || fail "Token could not list its accessible repositories. Check that it is valid and not expired."
+            while IFS= read -r candidate; do
+              if repo_matches "$candidate"; then PRIVATE_REPO="$candidate"; break; fi
+            done <<< "$CANDIDATES"
+            unset CANDIDATES
+          fi
+          [[ -n "$PRIVATE_REPO" ]] || fail "Token lacks access to the intended private repository."
+          printf '::add-mask::%s\n' "$PRIVATE_REPO"
+          VISIBILITY="$(gh api "repos/$PRIVATE_REPO" --jq '.private' 2>/dev/null)" || fail "Cannot access the intended private repository. Check token repository selection."
+          [[ "$VISIBILITY" == true ]] || fail "Destination must be private."
+          REL=505450281
+          REL_JSON="$(gh api "repos/$PRIVATE_REPO/releases/$REL")"
+          [[ "$(jq -r .draft <<< "$REL_JSON")" == true ]]
+          [[ "$(jq -r .tag_name <<< "$REL_JSON")" == test408-signed-private ]]
+          [[ "$(jq -r .target_commitish <<< "$REL_JSON")" == da2d75087ad7526c114986bb041b6e62f69ba422 ]]
+          for row in "978452745:be5d728ee4b88583c88569cd4309108fb9ef374e20ecb6662e06887dac785748:main.zip" "978553328:4216a6d09967bffe35f402fe527d5083c511bf54654eebc023ece2dc04729595:packs.zip"; do
+            IFS=: read -r ID HASH NAME <<< "$row"
+            [[ "$(jq --argjson id "$ID" '.assets|map(select(.id==$id and .state=="uploaded"))|length' <<< "$REL_JSON")" == 1 ]]
+            gh api -H 'Accept: application/octet-stream' "repos/$PRIVATE_REPO/releases/assets/$ID" > "$WORK/$NAME"
+            (cd "$WORK" && printf '%s  %s\n' "$HASH" "$NAME" | sha256sum -c -)
+          done
+          for path in tools/test408/manifest_version.py tools/test409/patch_packs.py; do
+            gh api "repos/$PRIVATE_REPO/contents/$path?ref=2f391aa9faf3228047d491c151a6d978a9f0daab" --jq .content | tr -d '\n' | base64 --decode > "$WORK/$(basename "$path")"
+          done
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0' >/dev/null
+          SDK="$ANDROID_HOME/build-tools/35.0.0"
+          python3 -m pip install Pillow numpy
+          python3 "$WORK/patch_packs.py" "$WORK" "$SDK" "$ANDROID_HOME/platforms/android-35/android.jar"
+          EXPECTED=aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1
+          export STATUSBAR_PASS="${STATUSBAR_SIGNING%%:*}"
+          printf '::add-mask::%s\n' "$STATUSBAR_PASS"
+          printf '%s' "${STATUSBAR_SIGNING#*:}" | base64 --decode > "$WORK/key.p12"
+          unset STATUSBAR_SIGNING
+          for style in glass crystal luxe aurora diamond neon pearl neon26 ice26 jelly26 pearl26 obsidian26 galaxy26; do
+            BASE="$WORK/base/$style.apk"
+            "$SDK/apksigner" verify --print-certs "$BASE" > "$WORK/cert.txt"
+            grep -qi "certificate SHA-256 digest: $EXPECTED" "$WORK/cert.txt"
+            "$SDK/aapt" dump badging "$BASE" > "$WORK/base-badging.txt"
+            case "$style" in glass) TITLE=原版玻璃;; crystal) TITLE=立體水晶;; luxe) TITLE=七彩水晶玻璃;; aurora) TITLE=七彩極光漸層;; diamond) TITLE=七彩鑽石琉璃;; neon) TITLE=七彩霓虹能量;; pearl) TITLE=七彩珍珠幻彩;; neon26) TITLE=霓虹七彩;; ice26) TITLE=冰晶極光;; jelly26) TITLE=果凍糖彩;; pearl26) TITLE=珍珠貝殼;; obsidian26) TITLE=黑曜霓虹;; galaxy26) TITLE=宇宙星河;; esac
+            case "$style" in *26) OLD=1.2-TEST408A; NEW=1.2-TEST409A;; *) OLD=1.2-TEST408; NEW=1.2-TEST409;; esac
+            grep -Fq "name='tw.rainbow.iconpack.$style' versionCode='3' versionName='$OLD'" "$WORK/base-badging.txt"
+            "$SDK/zipalign" -f -P 16 4 "$WORK/unsigned/$style.apk" "$WORK/aligned.apk"
+            DEST="$WORK/signed/$TITLE-原圖-TEST409.apk"
+            "$SDK/apksigner" sign --ks "$WORK/key.p12" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out "$DEST" "$WORK/aligned.apk"
+            "$SDK/apksigner" verify --print-certs "$DEST" > "$WORK/cert.txt"
+            grep -qi "certificate SHA-256 digest: $EXPECTED" "$WORK/cert.txt"
+            "$SDK/aapt" dump badging "$DEST" > "$WORK/new-badging.txt"
+            grep -Fq "name='tw.rainbow.iconpack.$style' versionCode='4' versionName='$NEW'" "$WORK/new-badging.txt"
+            "$SDK/zipalign" -c -P 16 4 "$DEST"
+          done
+          rm -f "$WORK/key.p12"
+          unset STATUSBAR_PASS
+          python3 - "$WORK" <<'PY'
+          import sys,pathlib,zipfile,hashlib
+          w=pathlib.Path(sys.argv[1])
+          for folder,filename,number in (("signed","TEST409-13-theme-packs.zip",13),("manual","TEST409-26-icons.zip",26)):
+              files=sorted((w/folder).iterdir())
+              assert len(files)==number
+              with zipfile.ZipFile(w/filename,"w",zipfile.ZIP_DEFLATED,compresslevel=1) as z:
+                  for p in files:z.write(p,p.name)
+              with zipfile.ZipFile(w/filename) as z:
+                  assert z.testzip() is None and len(z.namelist())==number
+                  assert all(hashlib.sha256(z.read(p.name)).digest()==hashlib.sha256(p.read_bytes()).digest() for p in files)
+          PY
+          [[ "$(gh api "repos/$PRIVATE_REPO" --jq .private)" == true ]]
+          gh release create test409-signed-private --draft --repo "$PRIVATE_REPO" --target 2f391aa9faf3228047d491c151a6d978a9f0daab --title 'TEST409 十三套七彩主題包' --notes '13 same-signature icon pack updates. Current launcher mapping verified. Apps artwork is retained and exposed first in the picker; system automatic Apps mapping not verified. Companion PNGs for manual selection.' 
+          gh release upload test409-signed-private "$WORK/TEST409-13-theme-packs.zip#TEST409 十三套七彩主題包.zip" "$WORK/TEST409-26-icons.zip#TEST409 主程式及九宮格圖示（26張）.zip" --repo "$PRIVATE_REPO"
+          echo "Thirteen original-signed packages with Chinese filenames verified. Apps auto-application requires device confirmation."
