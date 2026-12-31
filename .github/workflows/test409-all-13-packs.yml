@@ -90,7 +90,7 @@ jobs:
             grep -Fq "name='tw.rainbow.iconpack.$style' versionCode='3' versionName='$OLD'" "$WORK/base-badging.txt"
             "$SDK/zipalign" -f -P 16 4 "$WORK/unsigned/$style.apk" "$WORK/aligned.apk"
             DEST="$WORK/signed/$TITLE-原圖-TEST409.apk"
-            "$SDK/apksigner" sign --ks "$WORK/key.p12" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out "$DEST" "$WORK/aligned.apk"
+            "$SDK/apksigner" sign --v4-signing-enabled false --ks "$WORK/key.p12" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out "$DEST" "$WORK/aligned.apk"
             "$SDK/apksigner" verify --print-certs "$DEST" > "$WORK/cert.txt"
             grep -qi "certificate SHA-256 digest: $EXPECTED" "$WORK/cert.txt"
             "$SDK/aapt" dump badging "$DEST" > "$WORK/new-badging.txt"
@@ -103,8 +103,11 @@ jobs:
           import sys,pathlib,zipfile,hashlib
           w=pathlib.Path(sys.argv[1])
           for folder,filename,number in (("signed","TEST409-13-theme-packs.zip",13),("manual","TEST409-26-icons.zip",26)):
-              files=sorted((w/folder).iterdir())
-              assert len(files)==number
+              suffix=".apk" if folder=="signed" else ".png"
+              files=sorted(p for p in (w/folder).iterdir() if p.is_file() and p.suffix==suffix)
+              print(folder, "expected",number,"matching files",len(files),"all entries",sorted(p.name for p in (w/folder).iterdir()))
+              assert len(files)==number,(folder,len(files),number)
+              if folder=="signed":assert all(p.name.endswith("-原圖-TEST409.apk") for p in files)
               with zipfile.ZipFile(w/filename,"w",zipfile.ZIP_DEFLATED,compresslevel=1) as z:
                   for p in files:z.write(p,p.name)
               with zipfile.ZipFile(w/filename) as z:
