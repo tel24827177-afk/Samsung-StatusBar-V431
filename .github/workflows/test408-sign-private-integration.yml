@@ -58,8 +58,8 @@ jobs:
           VISIBILITY="$(gh api "repos/$PRIVATE_REPO" --jq '.private' 2>/dev/null)" || fail "Cannot access the intended private repository. Check token repository selection."
           [[ "$VISIBILITY" == true ]] || fail "Destination must be private."
           echo "Private repository access verified; downloading pinned integration."
-          RUN=52980170245
-          EXPECTED_COMMIT=28b5447bd2d96a69cb3f2f62be10ceaa1828f5d9
+          RUN=52980333683
+          EXPECTED_COMMIT=da2d75087ad7526c114986bb041b6e62f69ba422
           for i in $(seq 1 120); do
             RUN_JSON="$(gh api "repos/$PRIVATE_REPO/actions/runs/$RUN")"
             [[ "$(jq -r .head_sha <<< "$RUN_JSON")" == "$EXPECTED_COMMIT" ]] || fail "Unexpected private build commit"
@@ -72,7 +72,7 @@ jobs:
           done
           [[ "$(jq -r .status <<< "$RUN_JSON")" == completed ]] || fail "Pinned private build not completed"
           # Fetch only the private draft matching the exact successful build commit.
-          REL="$(gh api "repos/$PRIVATE_REPO/releases?per_page=100" --jq '[.[] | select(.draft==true and .tag_name=="test408-unsigned-28b5447bd2d96a69cb3f2f62be10ceaa1828f5d9" and .target_commitish=="28b5447bd2d96a69cb3f2f62be10ceaa1828f5d9")]')"
+          REL="$(gh api "repos/$PRIVATE_REPO/releases?per_page=100" --jq '[.[] | select(.draft==true and .tag_name=="test408-unsigned-da2d75087ad7526c114986bb041b6e62f69ba422" and .target_commitish=="da2d75087ad7526c114986bb041b6e62f69ba422")]')"
           [[ "$(jq length <<< "$REL")" == 1 ]] || fail "Expected exactly one pinned unsigned private draft"
           ART="$(jq '[.[].assets[] | select(.name=="TEST408-UNSIGNED-NOT-FOR-INSTALL.apk" and .state=="uploaded")]' <<< "$REL")"
           [[ "$(jq length <<< "$ART")" == 1 ]] || fail "Expected exactly one unsigned APK"
@@ -118,7 +118,7 @@ jobs:
           PY
           [[ "$(gh api "repos/$PRIVATE_REPO" --jq '.private')" == true ]]
           # Create draft against existing branch, then upload separately.
-          gh release create test408-signed-private --repo "$PRIVATE_REPO" --draft --target 28b5447bd2d96a69cb3f2f62be10ceaa1828f5d9 --title 'Fold8 Ultr七彩高級設定V431-408' --notes 'Verified original certificate; build 28b5447bd2d96a69cb3f2f62be10ceaa1828f5d9' >/dev/null
+          gh release create test408-signed-private --repo "$PRIVATE_REPO" --draft --target da2d75087ad7526c114986bb041b6e62f69ba422 --title 'Fold8 Ultr七彩高級設定V431-408' --notes 'Verified original certificate; build da2d75087ad7526c114986bb041b6e62f69ba422' >/dev/null
           ZIP="$WORK/Fold8 Ultr七彩高級設定V431-408.apk.zip"
           python3 - "$OUTPUT" "$ZIP" <<'PY'
           import pathlib,sys,zipfile,hashlib
