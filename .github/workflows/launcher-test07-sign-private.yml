@@ -189,9 +189,24 @@ jobs:
           if prefix: require(hashlib.sha256(prefix.encode()).hexdigest()==os.environ["SOURCE_NAME_SHA256"], "Destination prefix mismatch.")
           print("::add-mask::"+token, flush=True)
           api_env=dict(os.environ, GH_TOKEN=token)
-          def command(args):
+          def command(args, operation="Fixed private repository lookup"):
               p=subprocess.run(["gh"]+args,env=api_env,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
-              require(p.returncode==0, "Private APK delivery failed; existing releases were not overwritten.")
+              if p.returncode:
+                  # Report only fixed diagnostic categories, never raw credential-bearing output.
+                  diagnostic=(p.stderr+p.stdout).decode("utf-8",errors="replace")
+                  status=re.search(r"HTTP (\d{3})",diagnostic)
+                  category=next((s for s in ["Resource not accessible by personal access token","Resource not accessible by integration","Bad credentials","Validation Failed","Not Found","API rate limit exceeded"] if s.lower() in diagnostic.lower()),"unclassified command failure")
+                  print(operation+": "+category+"; HTTP "+(status.group(1) if status else "unknown"),flush=True)
+                  try:
+                      error=json.loads(p.stdout)
+                      for item in error.get("errors",[]):
+                          if isinstance(item,dict):
+                              field=item.get("field","")
+                              code=item.get("code","")
+                              if field in ("tag_name","target_commitish","draft","name","body") and code in ("already_exists","invalid","missing","missing_field","unprocessable","custom"):
+                                  print("Validation field="+field+" code="+code,flush=True)
+                  except (ValueError,AttributeError): pass
+                  raise SystemExit("Private APK delivery stopped; no existing release was overwritten.")
               return p.stdout
           def api(endpoint):
               return json.loads(command(["api","--hostname","github.com",endpoint]))
@@ -204,9 +219,9 @@ jobs:
           body={"tag_name":tag,"target_commitish":os.environ["SOURCE_COMMIT"],"name":"Fold8 Ultr七彩高級桌面-TEST07","draft":True,"prerelease":False,"body":"TEST07: landscape layout and finger-follow paging. Original update certificate, exact production payload and 12 runtime touch checks verified.\nAPK SHA256: "+receipt["sha256"]}
           request=work/"private-release.json"
           request.write_text(json.dumps(body,ensure_ascii=False))
-          release=json.loads(command(["api","--hostname","github.com","--method","POST","repos/"+name+"/releases","--input",str(request)]))
+          release=json.loads(command(["api","--hostname","github.com","--method","POST","repos/"+name+"/releases","--input",str(request)],"Create private TEST07 draft"))
           require(release["draft"] is True and release["tag_name"]==tag and release["target_commitish"]==os.environ["SOURCE_COMMIT"], "Private draft creation returned an unexpected destination.")
-          command(["release","upload",tag,str(output),"--repo",name])
+          command(["release","upload",tag,str(output),"--repo",name],"Upload verified TEST07 APK")
           uploaded=api("repos/"+name+"/releases/"+str(release["id"]))
           require(uploaded["draft"] is True and uploaded["target_commitish"]==os.environ["SOURCE_COMMIT"], "Private draft changed unexpectedly.")
           assets=[a for a in uploaded["assets"] if a["name"]==output.name]
