@@ -1,0 +1,141 @@
+name: TEST416 sign verified integration with existing host key
+on:
+  push:
+    branches: [test392-private-artifact-signing]
+    paths: ['.github/workflows/test416-sign-private-integration.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify and sign pinned integration; return to private repository only
+        env:
+          ACCESS: ${{ secrets.LLE64_INTEGRATION_ACCESS }}
+          STATUSBAR_SIGNING: ${{ secrets.STATUSBAR_SIGNING }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          fail(){ echo "::error::$1"; exit 1; }
+          [[ -n "$ACCESS" ]] || fail "LLE64_INTEGRATION_ACCESS is missing."
+          [[ "$STATUSBAR_SIGNING" == *:* ]] || fail "Original signing secret is missing or malformed."
+          WORK="$(mktemp -d)"
+          trap 'rm -rf "$WORK"; unset STATUSBAR_PASS GH_TOKEN ACCESS STATUSBAR_SIGNING' EXIT
+          # Normalize accidental whitespace; accept either the documented prefix or the token alone.
+          ACCESS="$(printf '%s' "$ACCESS" | tr -d '[:space:]')"
+          EXPECTED_REPO_HASH=04f9a5a90671c209f40869bc0ca6c01aed183ae77cdee2dfb5ba3a9b36104d95
+          repo_matches(){ [[ "$(printf '%s' "$1" | sha256sum | cut -d' ' -f1)" == "$EXPECTED_REPO_HASH" ]]; }
+          PRIVATE_REPO=""
+          if [[ "$ACCESS" == *"|"* ]]; then
+            PRIVATE_REPO="${ACCESS%%|*}"
+            PRIVATE_TOKEN="${ACCESS#*|}"
+            repo_matches "$PRIVATE_REPO" || fail "Repository prefix is incorrect. Save only the newly generated token in the existing access secret."
+          else
+            PRIVATE_TOKEN="$ACCESS"
+          fi
+          [[ "$PRIVATE_TOKEN" =~ ^github_pat_[A-Za-z0-9_]+$ ]] || fail "Access secret does not contain a complete fine-grained personal access token. Replace its value with the token only."
+          printf '::add-mask::%s\n' "$PRIVATE_TOKEN"
+          export GH_TOKEN="$PRIVATE_TOKEN"
+          unset ACCESS PRIVATE_TOKEN
+          echo "Access format validated; checking scoped private repository."
+          if [[ -z "$PRIVATE_REPO" ]]; then
+            CANDIDATES="$(gh api 'user/repos?per_page=100&visibility=private&affiliation=owner,collaborator,organization_member' --paginate --jq '.[] | select(.private==true) | .full_name' 2>/dev/null)" || fail "Token could not list its accessible repositories. Check that it is valid and not expired."
+            while IFS= read -r candidate; do
+              if repo_matches "$candidate"; then PRIVATE_REPO="$candidate"; break; fi
+            done <<< "$CANDIDATES"
+            unset CANDIDATES
+          fi
+          [[ -n "$PRIVATE_REPO" ]] || fail "Token lacks access to the intended private repository."
+          printf '::add-mask::%s\n' "$PRIVATE_REPO"
+          VISIBILITY="$(gh api "repos/$PRIVATE_REPO" --jq '.private' 2>/dev/null)" || fail "Cannot access the intended private repository. Check token repository selection."
+          [[ "$VISIBILITY" == true ]] || fail "Destination must be private."
+          echo "Private repository access verified; downloading pinned integration."
+          RUN=53059155717
+          EXPECTED_COMMIT=252537b12914feac59e2710ae98389325d3283f5
+          for i in $(seq 1 120); do
+            RUN_JSON="$(gh api "repos/$PRIVATE_REPO/actions/runs/$RUN")"
+            [[ "$(jq -r .head_sha <<< "$RUN_JSON")" == "$EXPECTED_COMMIT" ]] || fail "Unexpected private build commit"
+            [[ "$(jq -r .path <<< "$RUN_JSON")" == .github/workflows/test416-arm64-slim.yml ]] || fail "Unexpected build workflow"
+            if [[ "$(jq -r .status <<< "$RUN_JSON")" == completed ]]; then
+              [[ "$(jq -r .conclusion <<< "$RUN_JSON")" == success ]] || fail "Pinned TEST416 build failed; no APK signed."
+              break
+            fi
+            sleep 15
+          done
+          [[ "$(jq -r .status <<< "$RUN_JSON")" == completed ]] || fail "Pinned private build not completed"
+          # Fetch only the private draft matching the exact successful build commit.
+          REL="$(gh api "repos/$PRIVATE_REPO/releases?per_page=100" --jq '[.[] | select(.draft==true and .tag_name=="test416-unsigned-252537b12914feac59e2710ae98389325d3283f5" and .target_commitish=="252537b12914feac59e2710ae98389325d3283f5")]')"
+          [[ "$(jq length <<< "$REL")" == 1 ]] || fail "Expected exactly one pinned unsigned private draft"
+          ART="$(jq '[.[].assets[] | select(.name=="TEST416-UNSIGNED-NOT-FOR-INSTALL.apk" and .state=="uploaded")]' <<< "$REL")"
+          [[ "$(jq length <<< "$ART")" == 1 ]] || fail "Expected exactly one unsigned APK"
+          ART_ID="$(jq -r '.[0].id' <<< "$ART")"
+          DIGEST="$(jq -r '.[0].digest' <<< "$ART")"
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "Missing APK SHA256"
+          gh api -H 'Accept: application/octet-stream' "repos/$PRIVATE_REPO/releases/assets/$ART_ID" > "$WORK/unsigned.apk" 2>/dev/null || fail "Private transfer download failed."
+          (cd "$WORK" && printf '%s  unsigned.apk\n' "${DIGEST#sha256:}" | sha256sum -c -)
+          echo "Pinned archive verified; preparing original signing key."
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0' >/dev/null
+          SDK="$ANDROID_HOME/build-tools/35.0.0"
+          EXPECTED=aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1
+          export STATUSBAR_PASS="${STATUSBAR_SIGNING%%:*}"
+          printf '::add-mask::%s\n' "$STATUSBAR_PASS"
+          printf '%s' "${STATUSBAR_SIGNING#*:}" | base64 --decode > "$WORK/key.p12"
+          unset STATUSBAR_SIGNING
+          OUTPUT="$WORK/Fold8 Ultr七彩高級設定V431-416.apk"
+          "$SDK/apksigner" sign --ks "$WORK/key.p12" --ks-type PKCS12 --ks-key-alias statusbar --ks-pass env:STATUSBAR_PASS --key-pass env:STATUSBAR_PASS --out "$OUTPUT" "$WORK/unsigned.apk"
+          rm -f "$WORK/key.p12"
+          unset STATUSBAR_PASS
+          "$SDK/apksigner" verify --verbose --print-certs "$OUTPUT" > "$WORK/cert.txt"
+          grep -qi "certificate SHA-256 digest: $EXPECTED" "$WORK/cert.txt" || fail "Certificate differs from the original TEST391 key."
+          echo "Original certificate verified."
+          "$SDK/zipalign" -c -P 16 4 "$OUTPUT"
+          "$SDK/aapt" dump badging "$OUTPUT" > "$WORK/badging.txt"
+          grep -Fq "name='com.samsung.colorstatusbar.v431test' versionCode='818' versionName='4.31-TEST416'" "$WORK/badging.txt"
+          "$SDK/aapt" dump xmltree "$OUTPUT" AndroidManifest.xml > "$WORK/manifest.txt"
+          for component in com.codex.lle.ControlActivity com.codex.lle.ChargingAccessibilityService com.samsung.colorstatusbar.OverlayService tw.rainbow.zhuyin.RainbowIme; do
+            grep -Fq "$component" "$WORK/manifest.txt"
+          done
+          python3 - "$WORK/unsigned.apk" "$OUTPUT" <<'PY'
+          import zipfile,sys,hashlib
+          def payload(p):
+              with zipfile.ZipFile(p) as z:
+                  assert z.testzip() is None
+                  return {n:hashlib.sha256(z.read(n)).digest() for n in z.namelist() if n.startswith(("assets/","lib/","classes","res/")) or n in ("resources.arsc","AndroidManifest.xml")}
+          assert payload(sys.argv[1])==payload(sys.argv[2]),"Signed APK contents changed"
+          import re
+          for p in sys.argv[1:]:
+              with zipfile.ZipFile(p) as z:
+                  raw=[i for i in z.infolist() if re.match(r"^res/raw(?:-[^/]+)?/",i.filename) and not i.is_dir()]
+                  assert raw and all(i.compress_type==zipfile.ZIP_STORED for i in raw)
+                  assert z.getinfo("res/raw/lens_flare_lock.ogg").compress_type==zipfile.ZIP_STORED
+          print("TEST416 signed raw sound file descriptor packaging verified")
+          PY
+          [[ "$(gh api "repos/$PRIVATE_REPO" --jq '.private')" == true ]]
+          # Create draft against existing branch, then upload separately.
+          gh release create test416-signed-private --repo "$PRIVATE_REPO" --draft --target 252537b12914feac59e2710ae98389325d3283f5 --title 'Fold8 Ultr七彩高級設定V431-416' --notes 'Verified original certificate; build 252537b12914feac59e2710ae98389325d3283f5' >/dev/null
+          ZIP="$WORK/Fold8 Ultr七彩高級設定V431-416.apk.zip"
+          python3 - "$OUTPUT" "$ZIP" <<'PY'
+          import pathlib,sys,zipfile,hashlib
+          apk=pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(sys.argv[2],"w",compression=zipfile.ZIP_DEFLATED,compresslevel=1) as z:
+              z.write(apk,apk.name)
+          with zipfile.ZipFile(sys.argv[2]) as z:
+              assert z.namelist()==["Fold8 Ultr七彩高級設定V431-416.apk"]
+              assert z.testzip() is None
+              with z.open(apk.name) as f:
+                  d=hashlib.sha256()
+                  for block in iter(lambda:f.read(1048576),b""):d.update(block)
+              with apk.open("rb") as f:
+                  d2=hashlib.sha256()
+                  for block in iter(lambda:f.read(1048576),b""):d2.update(block)
+              assert d.digest()==d2.digest()
+          PY
+          gh release upload test416-signed-private "$ZIP#Fold8 Ultr七彩高級設定V431-416.apk.zip" --repo "$PRIVATE_REPO"
+          echo 'Verified original certificate and Chinese APK inside private ZIP; no Actions artifact storage used.'
