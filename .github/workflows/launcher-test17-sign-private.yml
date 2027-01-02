@@ -1,0 +1,239 @@
+name: Launcher TEST17 sign one verified artifact with the existing key
+on:
+  push:
+    branches: [test392-private-artifact-signing]
+    paths: ['.github/workflows/launcher-test17-sign-private.yml']
+permissions: {}
+concurrency:
+  group: launcher-test17-fixed-artifact-signing
+  cancel-in-progress: false
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SOURCE_REPOSITORY_ID: '1422750101'
+      SOURCE_NAME_SHA256: 04f9a5a90671c209f40869bc0ca6c01aed183ae77cdee2dfb5ba3a9b36104d95
+      SOURCE_COMMIT: 4550b1ef1ef8752cb1c92af57c71d17eca3b8d8b
+      UNSIGNED_SHA256: dfb822dba01fb33bd79b61efea6a27d654daa553fe32d4fff6d4cf79f0e8a973
+      SIGNER_SHA256: aa30485317c35227abdd99318e7e760749fe852304cee9d33ebb822ea8fa98c1
+    steps:
+      # No private-source checkout, repository discovery, or signing secret during setup.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare trusted Android tools before credentials are supplied
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir "$RUNNER_TEMP/launcher-test17-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0' >/dev/null
+      - name: Download only the fixed successful TEST17 build
+        env:
+          ACCESS: ${{ secrets.LLE64_INTEGRATION_ACCESS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re, subprocess
+          def require(ok, message):
+              if not ok: raise SystemExit(message)
+          work=pathlib.Path(os.environ["RUNNER_TEMP"])/("launcher-test17-"+os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"])
+          access="".join(os.environ.pop("ACCESS").split())
+          prefix, sep, token=access.partition("|")
+          if not sep: token, prefix=prefix, ""
+          require(re.fullmatch(r"github_pat_[A-Za-z0-9_]+", token), "The existing access credential is missing or invalid.")
+          if prefix:
+              require(hashlib.sha256(prefix.encode()).hexdigest()==os.environ["SOURCE_NAME_SHA256"], "The configured repository prefix is not the allowed destination.")
+          print("::add-mask::"+token, flush=True)
+          api_env=dict(os.environ, GH_TOKEN=token)
+          def api(endpoint, binary=False):
+              cmd=["gh","api","--hostname","github.com"]
+              if binary: cmd += ["-H","Accept: application/octet-stream"]
+              p=subprocess.run(cmd+[endpoint], env=api_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+              require(p.returncode==0, "Fixed private artifact lookup or download failed.")
+              return p.stdout if binary else json.loads(p.stdout)
+          # A fixed repository ID replaces account-wide user/repos enumeration.
+          repo=api("repositories/"+os.environ["SOURCE_REPOSITORY_ID"])
+          require(repo["id"]==1422750101 and repo["private"] is True, "The fixed source repository must be private.")
+          name=repo["full_name"]
+          require(hashlib.sha256(name.encode()).hexdigest()==os.environ["SOURCE_NAME_SHA256"], "Repository identity mismatch.")
+          print("::add-mask::"+name, flush=True)
+          base="repos/"+name
+          commit=os.environ["SOURCE_COMMIT"]
+          build=api(base+"/actions/runs/53223222889")
+          require(build["repository"]["id"]==1422750101 and build["head_sha"]==commit and build["path"]==".github/workflows/launcher-test17.yml" and build["event"]=="push" and build["status"]=="completed" and build["conclusion"]=="success", "The exact production build has not passed.")
+          release=api(base+"/releases/507069264")
+          require(release["id"]==507069264 and release["draft"] is True and release["tag_name"]=="launcher-test17-unsigned-"+commit and release["target_commitish"]==commit, "Pinned unsigned release identity mismatch.")
+          selected=[a for a in release["assets"] if a["id"]==986715854]
+          require(len(selected)==1, "The fixed unsigned asset is unavailable.")
+          asset=selected[0]
+          require(asset["name"]=="Launcher-TEST17-UNSIGNED-NOT-FOR-INSTALL.apk" and asset["state"]=="uploaded" and asset["size"]==8220320 and asset["digest"]=="sha256:"+os.environ["UNSIGNED_SHA256"], "Pinned unsigned asset metadata mismatch.")
+          data=api(base+"/releases/assets/986715854", binary=True)
+          require(len(data)==8220320 and hashlib.sha256(data).hexdigest()==os.environ["UNSIGNED_SHA256"], "Unsigned APK bytes differ from the independently pinned digest.")
+          (work/"unsigned.apk").write_bytes(data)
+          print("Exact successful TEST17 build and artifact matched.")
+          PY
+      - name: Validate unsigned APK before using the signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import hashlib, os, pathlib, subprocess, zipfile
+          def require(ok, message):
+              if not ok: raise SystemExit(message)
+          work=pathlib.Path(os.environ["RUNNER_TEMP"])/("launcher-test17-"+os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"])
+          apk=work/"unsigned.apk"
+          require(hashlib.sha256(apk.read_bytes()).hexdigest()==os.environ["UNSIGNED_SHA256"], "Unsigned digest changed.")
+          sdk=pathlib.Path(os.environ["ANDROID_HOME"])/"build-tools/35.0.0"
+          subprocess.run([str(sdk/"zipalign"),"-c","-P","16","4",str(apk)], check=True)
+          badging=subprocess.check_output([str(sdk/"aapt"),"dump","badging",str(apk)], text=True)
+          require("name='tw.rainbow.foldlauncher' versionCode='17' versionName='1.0-TEST17'" in badging, "Wrong package or version.")
+          require("sdkVersion:'26'" in badging and "targetSdkVersion:'35'" in badging, "Wrong SDK compatibility.")
+          manifest=subprocess.check_output([str(sdk/"aapt"),"dump","xmltree",str(apk),"AndroidManifest.xml"], text=True)
+          require(all(c in manifest for c in ["HomeActivity","android.intent.category.HOME","android.intent.category.DEFAULT","android.intent.category.LAUNCHER"]), "Launcher registration is incomplete.")
+          with zipfile.ZipFile(apk) as z:
+              names=z.namelist()
+              require(len(names)==len(set(names)) and z.testzip() is None, "Invalid or duplicate ZIP entries.")
+              require(sum(n.startswith("assets/icon_plates/") and n.endswith(".png") for n in names)==13, "Theme plates changed.")
+              require(sum(n.startswith("assets/approved_icons407/") and n.endswith(".png") for n in names)==52, "Theme icons changed.")
+              require(not any(n.startswith(("lib/","META-INF/")) for n in names), "Unexpected native code or pre-existing signature metadata.")
+              dex=z.read("classes.dex")
+              require(all(c in dex for c in [b"Ltw/rainbow/foldlauncher/HomeActivity;",b"Ltw/rainbow/foldlauncher/Widgets05;",b"Ltw/rainbow/foldlauncher/MonthWidget13;",b"Ltw/rainbow/foldlauncher/DockNav14;",b"Ltw/rainbow/foldlauncher/FoldSync15;",b"Ltw/rainbow/foldlauncher/FoldGeometry15;",b"Ltw/rainbow/foldlauncher/NativeGeometry16;",b"Ltw/rainbow/foldlauncher/NavStyle17;",b"Ltw/rainbow/foldlauncher/FolderStore17;",b"Ltw/rainbow/foldlauncher/CalendarData17;",b"Ltw/rainbow/foldlauncher/SmoothPager07;",b"Ltw/rainbow/foldlauncher/LayoutGeometry07;",b"Landroid/appwidget/AppWidgetHost;"]), "Expected production components are missing.")
+          (work/"preflight.ok").write_text(os.environ["UNSIGNED_SHA256"])
+          print("Package, TEST17 version, launcher intents, original themes and ZIP integrity passed before signing.")
+          PY
+      - name: Sign locally with only the existing signing credential
+        # No access token and no network operations in this step.
+        env:
+          STATUSBAR_SIGNING: ${{ secrets.STATUSBAR_SIGNING }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import base64, hashlib, json, os, pathlib, re, subprocess, tempfile, zipfile
+          def require(ok, message):
+              if not ok: raise SystemExit(message)
+          work=pathlib.Path(os.environ["RUNNER_TEMP"])/("launcher-test17-"+os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"])
+          unsigned=work/"unsigned.apk"
+          require((work/"preflight.ok").read_text()==os.environ["UNSIGNED_SHA256"] and hashlib.sha256(unsigned.read_bytes()).hexdigest()==os.environ["UNSIGNED_SHA256"], "Pre-sign validation is missing or stale.")
+          sdk=pathlib.Path(os.environ["ANDROID_HOME"])/"build-tools/35.0.0"
+          output=work/"Fold8-Ultr-TEST17.apk"
+          secret=os.environ.pop("STATUSBAR_SIGNING")
+          password, sep, encoded=secret.partition(":")
+          require(sep and password and encoded, "The existing signing credential is missing or malformed.")
+          print("::add-mask::"+password, flush=True)
+          sign_env={k:v for k,v in os.environ.items() if k in ("PATH","JAVA_HOME","LANG","LC_ALL","TMPDIR")}
+          sign_env["STATUSBAR_PASS"]=password
+          def local_command(args):
+              p=subprocess.run(args, env=sign_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+              require(p.returncode==0, "Local signing or certificate validation failed; private material was not logged.")
+              return p.stdout
+          try:
+              with tempfile.TemporaryDirectory(prefix="signing-key-",dir=work) as key_dir:
+                  key=pathlib.Path(key_dir)/"key.p12"
+                  key.write_bytes(base64.b64decode("".join(encoded.split()), validate=True))
+                  key.chmod(0o600)
+                  secret=encoded=""
+                  cert=local_command(["keytool","-exportcert","-keystore",str(key),"-storetype","PKCS12","-alias","statusbar","-storepass:env","STATUSBAR_PASS"])
+                  require(hashlib.sha256(cert).hexdigest()==os.environ["SIGNER_SHA256"], "The available key does not match the established update certificate.")
+                  local_command([str(sdk/"apksigner"),"sign","--ks",str(key),"--ks-type","PKCS12","--ks-key-alias","statusbar","--ks-pass","env:STATUSBAR_PASS","--key-pass","env:STATUSBAR_PASS","--v4-signing-enabled","false","--out",str(output),str(unsigned)])
+          finally:
+              sign_env.pop("STATUSBAR_PASS",None)
+              password=secret=encoded=""
+          # The temporary keystore is already deleted before verification or delivery.
+          verified=subprocess.check_output([str(sdk/"apksigner"),"verify","--verbose","--print-certs",str(output)], text=True)
+          certs=re.findall(r"Signer #\d+ certificate SHA-256 digest: ([0-9a-f]+)",verified)
+          require(certs==[os.environ["SIGNER_SHA256"]], "Signed certificate mismatch.")
+          subprocess.run([str(sdk/"zipalign"),"-c","-P","16","4",str(output)], check=True)
+          def payload(path):
+              with zipfile.ZipFile(path) as z:
+                  require(z.testzip() is None and len(z.namelist())==len(set(z.namelist())), "Signed ZIP failed integrity checks.")
+                  return {n:hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist() if not n.startswith("META-INF/")}
+          require(payload(unsigned)==payload(output), "APK payload changed during signing.")
+          require(not list(work.glob("signing-key-*")), "Temporary key cleanup did not complete.")
+          receipt={"package":"tw.rainbow.foldlauncher","versionCode":17,"versionName":"1.0-TEST17","certificateSha256":os.environ["SIGNER_SHA256"],"sha256":hashlib.sha256(output.read_bytes()).hexdigest(),"size":output.stat().st_size}
+          (work/"verified.json").write_text(json.dumps(receipt))
+          print("Original update certificate, unchanged APK payload, signature and alignment verified.")
+          PY
+      - name: Return only the verified APK to the same private repository
+        env:
+          ACCESS: ${{ secrets.LLE64_INTEGRATION_ACCESS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re, subprocess, zipfile
+          def require(ok, message):
+              if not ok: raise SystemExit(message)
+          work=pathlib.Path(os.environ["RUNNER_TEMP"])/("launcher-test17-"+os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"])
+          output=work/"Fold8-Ultr-TEST17.apk"
+          receipt=json.loads((work/"verified.json").read_text())
+          require(receipt["package"]=="tw.rainbow.foldlauncher" and receipt["versionCode"]==17 and receipt["certificateSha256"]==os.environ["SIGNER_SHA256"] and receipt["sha256"]==hashlib.sha256(output.read_bytes()).hexdigest() and receipt["size"]==output.stat().st_size, "Verified APK receipt mismatch.")
+          require(not list(work.glob("signing-key-*")), "A signing key directory unexpectedly remains.")
+          access="".join(os.environ.pop("ACCESS").split())
+          prefix, sep, token=access.partition("|")
+          if not sep: token, prefix=prefix, ""
+          require(re.fullmatch(r"github_pat_[A-Za-z0-9_]+",token), "The existing access credential is invalid.")
+          if prefix: require(hashlib.sha256(prefix.encode()).hexdigest()==os.environ["SOURCE_NAME_SHA256"], "Destination prefix mismatch.")
+          print("::add-mask::"+token, flush=True)
+          api_env=dict(os.environ, GH_TOKEN=token)
+          def command(args, operation="Fixed private repository lookup"):
+              p=subprocess.run(["gh"]+args,env=api_env,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+              if p.returncode:
+                  # Report only fixed diagnostic categories, never raw credential-bearing output.
+                  diagnostic=(p.stderr+p.stdout).decode("utf-8",errors="replace")
+                  status=re.search(r"HTTP (\d{3})",diagnostic)
+                  category=next((s for s in ["Resource not accessible by personal access token","Resource not accessible by integration","Bad credentials","Validation Failed","Not Found","API rate limit exceeded"] if s.lower() in diagnostic.lower()),"unclassified command failure")
+                  print(operation+": "+category+"; HTTP "+(status.group(1) if status else "unknown"),flush=True)
+                  try:
+                      error=json.loads(p.stdout)
+                      for item in error.get("errors",[]):
+                          if isinstance(item,dict):
+                              field=item.get("field","")
+                              code=item.get("code","")
+                              if field in ("tag_name","target_commitish","draft","name","body") and code in ("already_exists","invalid","missing","missing_field","unprocessable","custom"):
+                                  print("Validation field="+field+" code="+code,flush=True)
+                  except (ValueError,AttributeError): pass
+                  raise SystemExit("Private APK delivery stopped; no existing release was overwritten.")
+              return p.stdout
+          def api(endpoint):
+              return json.loads(command(["api","--hostname","github.com",endpoint]))
+          repo=api("repositories/"+os.environ["SOURCE_REPOSITORY_ID"])
+          require(repo["id"]==1422750101 and repo["private"] is True, "Delivery destination must be the fixed private repository.")
+          name=repo["full_name"]
+          require(hashlib.sha256(name.encode()).hexdigest()==os.environ["SOURCE_NAME_SHA256"], "Delivery repository identity mismatch.")
+          print("::add-mask::"+name,flush=True)
+          tag="launcher-test17-signed-private"
+          body={"tag_name":tag,"target_commitish":os.environ["SOURCE_COMMIT"],"name":"Fold8 Ultr七彩高級桌面-TEST17","draft":True,"prerelease":False,"body":"TEST17: preserve existing launcher layout and calendar; add inner-screen same-row tappable navigation with native fallback. Original update certificate. Production build and exact payload verified; device runtime testing pending.\nAPK SHA256: "+receipt["sha256"]}
+          request=work/"private-release.json"
+          request.write_text(json.dumps(body,ensure_ascii=False))
+          release=json.loads(command(["api","--hostname","github.com","--method","POST","repos/"+name+"/releases","--input",str(request)],"Create private TEST17 draft"))
+          require(release["draft"] is True and release["tag_name"]==tag and release["target_commitish"]==os.environ["SOURCE_COMMIT"], "Private draft creation returned an unexpected destination.")
+          archive=work/"Fold8-Ultr-TEST17.zip"
+          chinese_name="Fold8 Ultr七彩高級桌面-TEST17.apk"
+          with zipfile.ZipFile(archive,"w",compression=zipfile.ZIP_DEFLATED) as z:
+              z.write(output,arcname=chinese_name)
+          with zipfile.ZipFile(archive) as z:
+              require(z.namelist()==[chinese_name] and z.testzip() is None and hashlib.sha256(z.read(chinese_name)).hexdigest()==receipt["sha256"],"Chinese-named APK ZIP validation failed.")
+          command(["release","upload",tag,str(output),str(archive),"--repo",name],"Upload verified TEST17 APK and ZIP")
+          uploaded=api("repos/"+name+"/releases/"+str(release["id"]))
+          require(uploaded["draft"] is True and uploaded["target_commitish"]==os.environ["SOURCE_COMMIT"], "Private draft changed unexpectedly.")
+          assets=[a for a in uploaded["assets"] if a["name"]==output.name]
+          require(len(assets)==1 and assets[0]["state"]=="uploaded" and assets[0]["size"]==receipt["size"] and assets[0]["digest"]=="sha256:"+receipt["sha256"], "Uploaded APK integrity mismatch.")
+          archives=[a for a in uploaded["assets"] if a["name"]==archive.name]
+          require(len(archives)==1 and archives[0]["state"]=="uploaded" and archives[0]["size"]==archive.stat().st_size and archives[0]["digest"]=="sha256:"+hashlib.sha256(archive.read_bytes()).hexdigest(),"Uploaded ZIP integrity mismatch.")
+          print("TEST17 signed APK and Chinese-named ZIP uploaded and verified in the original private repository.")
+          PY
+      - name: Always remove temporary APKs and signing material
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf -- "$RUNNER_TEMP/launcher-test17-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
